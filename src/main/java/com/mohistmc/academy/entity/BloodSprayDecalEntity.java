@@ -13,7 +13,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /** Short-lived synchronized presentation decal; deliberately not persisted. */
-public final class BloodSprayDecalEntity extends Entity {
+public final class BloodSprayDecalEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
     public static final int LIFE_TICKS=40;
     private static final EntityDataAccessor<Integer> FACE=SynchedEntityData.defineId(BloodSprayDecalEntity.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> VARIANT=SynchedEntityData.defineId(BloodSprayDecalEntity.class,EntityDataSerializers.INT);

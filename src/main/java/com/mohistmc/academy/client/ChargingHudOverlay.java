@@ -5,7 +5,9 @@ import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.Skill;
+import com.mohistmc.academy.skill.SkillPreset;
 import com.mohistmc.academy.skill.SkillRegistry;
+import com.mohistmc.academy.world.entity.CoinEntity;
 import com.mohistmc.academy.utils.RenderUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
@@ -52,13 +54,17 @@ public class ChargingHudOverlay {
     }
 
     public static void render(GuiGraphics graphics, DeltaTracker partialTick) {
-        if (!STATE.active()) return;
         if (!ACConfig.Client.showHud() || !ACConfig.Client.showChargingHud()) return;
 
         if (Minecraft.getInstance().screen != null) return;
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui) return;
+
+        if (!STATE.active()) {
+            renderCoinTiming(graphics, mc);
+            return;
+        }
 
         int screenWidth = mc.getWindow().getGuiScaledWidth();
         int screenHeight = mc.getWindow().getGuiScaledHeight();
@@ -117,6 +123,39 @@ public class ChargingHudOverlay {
                         hintY, 0xFFB8D8FF);
             }
         }
+    }
+
+    /** While the own coin is airborne: toss progress, with the part Railgun accepts marked. */
+    private static void renderCoinTiming(GuiGraphics graphics, Minecraft mc) {
+        PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
+        if (!data.hasAbility() || !data.isAbilityActive() || !hasInPreset(data, "railgun")) return;
+        var coins = mc.player.level().getEntitiesOfClass(CoinEntity.class,
+                mc.player.getBoundingBox().inflate(2, 16, 2),
+                coin -> coin.getThrower() == mc.player && !coin.isReturning());
+        if (coins.isEmpty()) return;
+        CoinEntity coin = coins.get(0);
+
+        int barWidth = 120;
+        int barHeight = 8;
+        int x = (mc.getWindow().getGuiScaledWidth() - barWidth) / 2;
+        int y = mc.getWindow().getGuiScaledHeight() - 84;
+        float progress = Math.clamp(coin.syncedProgress(), 0, 1);
+        int windowX = x + (int) (barWidth * coin.windowStart());
+        boolean open = progress > coin.windowStart();
+        graphics.fill(x, y, x + barWidth, y + barHeight, 0xFF333333);
+        graphics.fill(windowX, y, x + barWidth, y + barHeight, 0xFF1E5F70);
+        graphics.fill(x, y, x + (int) (barWidth * progress), y + barHeight, open ? 0xFF66EEFF : 0xFFFFFF00);
+        graphics.fill(windowX, y - 2, windowX + 1, y + barHeight + 2, 0xFFFFFFFF);
+        graphics.renderOutline(x, y, barWidth, barHeight, 0xFFFFFFFF);
+        Component hint = Component.translatable(open ? "hud.academy.charge.release" : "hud.academy.charge.hold");
+        graphics.drawString(mc.font, hint, (mc.getWindow().getGuiScaledWidth() - mc.font.width(hint)) / 2,
+                y + barHeight + 3, 0xFFB8D8FF);
+    }
+
+    private static boolean hasInPreset(PlayerAbilityData data, String skillId) {
+        for (int i = 0; i < SkillPreset.SLOT_COUNT; i++)
+            if (skillId.equals(data.getCurrentPreset().getSlot(i))) return true;
+        return false;
     }
 
     private static Component chargeHint(String skillId, float progress) {

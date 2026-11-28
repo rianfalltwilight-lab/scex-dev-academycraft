@@ -27,6 +27,14 @@ public class CoinEntity extends Entity {
     private static final EntityDataAccessor<Boolean> IS_RETURNING =
             SynchedEntityData.defineId(CoinEntity.class, EntityDataSerializers.BOOLEAN);
 
+    private static final EntityDataAccessor<Float> PROGRESS =
+            SynchedEntityData.defineId(CoinEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> WINDOW_START =
+            SynchedEntityData.defineId(CoinEntity.class, EntityDataSerializers.FLOAT);
+    /** 1.0.7 accepted the shot after 70% of the toss, a window of a few ticks; MODERN opens it at 60%. */
+    private static final float LEGACY_WINDOW_START = 0.7F;
+    private static final float MODERN_WINDOW_START = 0.6F;
+
     private static final Map<UUID, CoinEntity> playerCoins = new HashMap<>();
 
     private float rotationY = 0;
@@ -55,6 +63,8 @@ public class CoinEntity extends Entity {
         builder.define(LIFETIME, 120);
         builder.define(THROWER_UUID, "");
         builder.define(IS_RETURNING, false);
+        builder.define(PROGRESS, 0.0F);
+        builder.define(WINDOW_START, LEGACY_WINDOW_START);
     }
 
     public static boolean hasPlayerCoinInAir(Player player) {
@@ -69,13 +79,22 @@ public class CoinEntity extends Entity {
     }
 
     /**
-     * The legacy coin becomes actionable after 60% of its toss and remains so
+     * The coin becomes actionable once its toss passes {@link #windowStart()} and remains so
      * until it is returned.  Derive progress from the server-owned lifetime;
      * clients cannot nominate an entity id or forge the timing.
      */
     public boolean isInRailgunWindow(Player player) {
         return !level().isClientSide && getThrower() == player && isAlive()
-                && !isReturning() && getProgress() > 0.7D;
+                && !isReturning() && (float) getProgress() > windowStart();
+    }
+
+    /** Server progress mirrored for the owner's timing bar; presentation only. */
+    public float syncedProgress() {
+        return entityData.get(PROGRESS);
+    }
+
+    public float windowStart() {
+        return entityData.get(WINDOW_START);
     }
 
     /** Exact legacy kinematic definition, normalized to this entity's launch velocity. */
@@ -141,6 +160,7 @@ public class CoinEntity extends Entity {
 
                 int lifetime = getLifetime() - 1;
                 setLifetime(lifetime);
+                this.entityData.set(PROGRESS, (float) getProgress());
             }
         }
     }
@@ -201,6 +221,9 @@ public class CoinEntity extends Entity {
     public void setThrower(Player player) {
         this.entityData.set(THROWER_UUID, player.getUUID().toString());
         playerCoins.put(player.getUUID(), this);
+        this.entityData.set(WINDOW_START,
+                com.mohistmc.academy.config.BalanceProfile.current() == com.mohistmc.academy.config.BalanceProfile.MODERN
+                        ? MODERN_WINDOW_START : LEGACY_WINDOW_START);
         refundItem = !player.getAbilities().instabuild;
         initialY = getY();
         maximumY = initialY;

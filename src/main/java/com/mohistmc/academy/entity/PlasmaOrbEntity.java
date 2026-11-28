@@ -25,7 +25,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Server-authoritative 1.0.7 plasma body: charging overhead, then moving toward an immutable destination. */
-public final class PlasmaOrbEntity extends Entity implements ItemSupplier {
+public final class PlasmaOrbEntity extends Entity implements ItemSupplier, com.mohistmc.academy.entity.PresentationEntity {
     private static final EntityDataAccessor<Float> DEST_X = SynchedEntityData.defineId(PlasmaOrbEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DEST_Y = SynchedEntityData.defineId(PlasmaOrbEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DEST_Z = SynchedEntityData.defineId(PlasmaOrbEntity.class, EntityDataSerializers.FLOAT);

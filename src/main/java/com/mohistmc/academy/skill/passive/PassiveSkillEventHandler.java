@@ -110,6 +110,7 @@ public final class PassiveSkillEventHandler {
      */
     private static boolean vectorEntity(ServerPlayer player, Entity entity) {
         if (!entity.isAlive() || entity == player || marked(entity)) return false;
+        if (entity instanceof com.mohistmc.academy.entity.PresentationEntity) return false;
         if (entity.getType().is(VECTOR_IMMUNE)) return false;
         boolean legacyDefault = !(entity instanceof LivingEntity)
                 && !(entity instanceof ItemEntity)

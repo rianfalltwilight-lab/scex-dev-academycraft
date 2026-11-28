@@ -267,11 +267,12 @@ public class RailgunEffect implements ChargingSkillEffect, MobCastable {
         for (double x = -RADIUS; x <= RADIUS; x += .9) for (double y = -RADIUS; y <= RADIUS; y += .9)
             if (x * x + y * y <= RADIUS * RADIUS) origins.add(rayStart.add(right.scale(x)).add(vertical.scale(y)));
         double lineEnergy = energy / Math.max(1, origins.size());
+        // Ahead of the destruction: every broken block queues its own sound in the same tick.
+        AcademySounds.playSound(level, caster.getX(), caster.getY(), caster.getZ(),
+                AcademySounds.EM_RAILGUN, caster instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE, 0.5f, 1.0f);
         if (mayDestroyBlocks)
             for (Vec3 origin : origins) destroyLine(level, caster, origin, lookVec, stopDistance, lineEnergy);
 
-        AcademySounds.playSound(level, caster.getX(), caster.getY(), caster.getZ(),
-                AcademySounds.EM_RAILGUN, caster instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE, 0.5f, 1.0f);
         return hitEntity;
     }
 

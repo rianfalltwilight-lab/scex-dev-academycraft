@@ -12,7 +12,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 
 /** Persistent server-owned Meltdowner charge ball used by Scatter Bomb and Electron Missile. */
-public final class MdBallEntity extends Entity {
+public final class MdBallEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
     /** EntityMdBall(EntityPlayer) in 1.0.7 used this effectively-unbounded life. */
     public static final int HELD_LIFETIME = 2_333_333;
     private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(MdBallEntity.class, EntityDataSerializers.OPTIONAL_UUID);

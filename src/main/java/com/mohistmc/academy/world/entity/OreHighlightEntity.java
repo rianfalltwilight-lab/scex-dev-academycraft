@@ -13,7 +13,7 @@ import java.util.UUID;
 /**
  * 单个矿物高亮实体 —— 固定在矿石方块位置，渲染一个带颜色着色的纹理立方体后自动消失。
  */
-public class OreHighlightEntity extends Entity {
+public class OreHighlightEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
 
     private static final EntityDataAccessor<Integer> DATA_HARVEST_LEVEL =
             SynchedEntityData.defineId(OreHighlightEntity.class, EntityDataSerializers.INT);

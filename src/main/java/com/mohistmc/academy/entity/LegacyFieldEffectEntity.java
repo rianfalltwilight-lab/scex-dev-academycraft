@@ -10,7 +10,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /** Short-lived, non-persistent synchronized geometry used by legacy ability presentations. */
-public class LegacyFieldEffectEntity extends Entity {
+public class LegacyFieldEffectEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
     public static final int ARC=0, SHOCKWAVE=1, WAVE=2, WIND=3, PSYCHO=4, TETHER=5, JET=6, INTENSIFY=7,
             TEXTURED_WAVE=8;
     private static final int LIFE_TICKS=12;

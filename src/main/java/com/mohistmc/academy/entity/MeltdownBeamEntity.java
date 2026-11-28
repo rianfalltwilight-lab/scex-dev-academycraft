@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerLevel;
 
 /** Side-neutral synchronized state for the client-only legacy beam renderer. */
-public class MeltdownBeamEntity extends Entity {
+public class MeltdownBeamEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
     public static final int MAIN = 0;
     public static final int LUCK = 1;
     public static final int EXPERT = 2;
