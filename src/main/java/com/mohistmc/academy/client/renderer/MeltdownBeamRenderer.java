@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
@@ -51,6 +52,15 @@ public class MeltdownBeamRenderer extends EntityRenderer<MeltdownBeamEntity> {
         if (entity.getBeamLength() <= 0) return;
 
         Vec3 dir = entity.getBeamDirection().normalize();
+        Vec3 startPos = entity.getStartPos();
+        Player owner = entity.followsPlayer() ? entity.followingOwner() : null;
+        if (owner != null) {
+            // A ray starting at the eye is seen end-on in first person and covers no pixels.
+            Vec3 eye = owner.getEyePosition(partialTick);
+            Vec3 look = owner.getViewVector(partialTick);
+            startPos = handOrigin(eye, look, owner.getViewYRot(partialTick));
+            dir = eye.add(look.scale(entity.getBeamLength())).subtract(startPos).normalize();
+        }
         float age = entity.tickCount + partialTick;
         float remaining = entity.getLifetime() - age;
         // Every 1.0.7 Meltdowner ray grew to full length over 200 ms. Alpha
@@ -62,9 +72,10 @@ public class MeltdownBeamRenderer extends EntityRenderer<MeltdownBeamEntity> {
                 || entity.getVariant() == MeltdownBeamEntity.BARRAGE_PRE ? 10f : 6f;
         float widthScale = Mth.clamp(remaining / shrinkTicks, 0f, 1f);
 
-        Vec3 startPos = entity.getStartPos();
+        // The pose already sits at the entity's interpolated position.
+        Vec3 origin = entity.getPosition(partialTick);
         poseStack.pushPose();
-        poseStack.translate(startPos.x - entity.getX(), startPos.y - entity.getY(), startPos.z - entity.getZ());
+        poseStack.translate(startPos.x - origin.x, startPos.y - origin.y, startPos.z - origin.z);
 
         Matrix4f matrix = poseStack.last().pose();
 
@@ -93,6 +104,13 @@ public class MeltdownBeamRenderer extends EntityRenderer<MeltdownBeamEntity> {
 
         poseStack.popPose();
         super.render(entity, yaw, partialTick, poseStack, buffer, packedLight);
+    }
+
+    /** Right of, below and ahead of the eye; the same offset the Railgun beam starts from. */
+    static Vec3 handOrigin(Vec3 eye, Vec3 look, float yaw) {
+        // Derived from yaw so it stays defined when looking straight up or down.
+        Vec3 right = Vec3.directionFromRotation(0, yaw + 90);
+        return eye.add(right.scale(0.3)).add(0, -0.2, 0).add(look.scale(0.3));
     }
 
     /** Exact widths/tints from the four 1.0.7 RendererRayComposite subclasses. */

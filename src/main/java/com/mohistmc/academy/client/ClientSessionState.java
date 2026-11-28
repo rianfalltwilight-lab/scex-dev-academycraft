@@ -17,6 +17,7 @@ public final class ClientSessionState {
         ChargingHudOverlay.resetClientSession();
         ThunderClapMovementController.resetClientSession();
         StormWingInputSender.resetClientSession();
+        com.mohistmc.academy.client.gui.AbilityHudOverlay.resetClientSession();
         com.mohistmc.academy.client.gui.LegacyVectorWaveOverlay.reset();
         com.mohistmc.academy.client.sound.AbilityLoopSoundManager.resetClientSession();
         com.mohistmc.academy.client.sound.MachineLoopSoundManager.resetClientSession();

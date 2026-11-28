@@ -571,8 +571,10 @@ public class KeyInputHandler {
 
     private static boolean isToggleContextSkill(String skillId) {
         // ExtraAcC Paper Drill used KeyDelegates.contextActivate: press to start, press again to stop.
+        // electron_missile departs from 1.0.7 on purpose: it is cast on the move, so holding is awkward.
         return "storm_wing".equals(skillId) || "vec_deviation".equals(skillId)
-                || "vec_reflection".equals(skillId) || "paper_drill".equals(skillId);
+                || "vec_reflection".equals(skillId) || "paper_drill".equals(skillId)
+                || "electron_missile".equals(skillId);
     }
 
     private static int chargingSlot(String skillId) {
