@@ -9,6 +9,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerLevel;
@@ -84,7 +85,8 @@ public class MeltdownBeamEntity extends Entity {
     public int getVariant() { return entityData.get(VARIANT); }
     public float getLifeProgress() { return Math.min((float) tickCount / getLifetime(), 1); }
     public boolean followsPlayer() { return entityData.get(FOLLOW_OWNER).isPresent(); }
-    private Entity followingOwner() {
+    /** The followed player, or null for a fixed ray or an owner this side cannot see. */
+    public Player followingOwner() {
         UUID owner = entityData.get(FOLLOW_OWNER).orElse(null);
         return owner == null ? null : level().getPlayerByUUID(owner);
     }

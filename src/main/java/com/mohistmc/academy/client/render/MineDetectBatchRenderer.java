@@ -3,6 +3,7 @@ package com.mohistmc.academy.client.render;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.client.ClientPacketBridge;
 import com.mohistmc.academy.network.MineDetectResultPacket;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -84,7 +85,15 @@ public final class MineDetectBatchRenderer {
             box(out, matrix, entry.pos().getX(), entry.pos().getY(), entry.pos().getZ(),
                     color[0], color[1], color[2], alpha);
         }
-        buffers.endBatch(TYPE);
+        // The skill blinds its caster, and this shader applies fog, so markers past a few blocks
+        // would turn black. 1.12.2 drew them without fog.
+        float fogStart = RenderSystem.getShaderFogStart();
+        RenderSystem.setShaderFogStart(Float.MAX_VALUE);
+        try {
+            buffers.endBatch(TYPE);
+        } finally {
+            RenderSystem.setShaderFogStart(fogStart);
+        }
         pose.popPose();
     }
 

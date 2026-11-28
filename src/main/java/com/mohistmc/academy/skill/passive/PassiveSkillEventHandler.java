@@ -267,6 +267,16 @@ public final class PassiveSkillEventHandler {
             vectorCue(player, player.position().add(0, player.getBbHeight() * .6, 0), false);
         } else if (valid(player, data, "vec_reflection", VecDefenseRuntime.Mode.REFLECTION)) {
             float proficiency = data.getProficiency("vec_reflection");
+            Entity direct = event.getSource().getDirectEntity();
+            java.util.UUID directId = direct == null ? null : direct.getUUID();
+            String type = event.getSource().getMsgId();
+            long tick = player.level().getGameTime();
+            if (VecDefenseRuntime.repeatsFullReflection(player.getUUID(), type, directId, amount, tick)) {
+                // Still protected, but no second debit, counter-damage, cue or proficiency.
+                event.setAmount(0);
+                event.setCanceled(true);
+                return;
+            }
             if (!payForced(data, "vec_reflection",
                     VecDefenseLegacyMath.reflectionDamageCost(proficiency, amount))) return;
             float reflected = VecDefenseLegacyMath.reflectedDamage(proficiency, amount);
@@ -290,6 +300,9 @@ public final class PassiveSkillEventHandler {
             }
             AbilityMutationService.addSkillExp(player, data, "vec_reflection", amount * .0004f);
             LegacyAdvancementBridge.award(player, "vecmanip/vec_reflection");
+            // Recorded after the counter-damage, so hits nested inside it settle normally.
+            if (event.isCanceled())
+                VecDefenseRuntime.rememberFullReflection(player.getUUID(), type, directId, amount, tick);
         }
 
         player.setData(AcademyAttachments.PLAYER_ABILITY, data);

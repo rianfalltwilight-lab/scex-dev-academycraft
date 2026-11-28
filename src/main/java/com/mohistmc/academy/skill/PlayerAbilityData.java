@@ -534,17 +534,6 @@ public class PlayerAbilityData {
         return cooldowns.remove(skillId) != null;
     }
 
-    /** 获取技能最大冷却 tick（用于 HUD 显示） */
-    public int getMaxCooldownTicks(String skillId) {
-        // 从 cooldowns 中我们只有剩余值，最大冷却存储在 setCooldown 时
-        // 这里返回一个近似值（skill effect 的 cooldown）
-        Skill skill = SkillRegistry.getSkill(currentAbility, skillId);
-        if (skill != null && skill.getEffect() != null) {
-            return skill.getEffect().getCooldownTicks(getProficiency(skillId));
-        }
-        return 100; // fallback
-    }
-
     public boolean canUseSkill(Skill skill) {
         var tuning = ACConfig.Server.skill(skill.getId());
         if (!tuning.enabled()) return false;

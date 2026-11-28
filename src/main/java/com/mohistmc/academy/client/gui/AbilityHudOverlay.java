@@ -40,6 +40,11 @@ public class AbilityHudOverlay {
     private static final int ICON_SIZE = 18;
     private static final int SLOT_SPACING = 6;
     private static final int MARGIN = 12;
+    private static final CooldownDial COOLDOWNS = new CooldownDial();
+
+    public static void resetClientSession() {
+        COOLDOWNS.clear();
+    }
 
     public static void render(GuiGraphics graphics, DeltaTracker partialTick) {
         Minecraft mc = Minecraft.getInstance();
@@ -142,9 +147,8 @@ public class AbilityHudOverlay {
 
                     // 冷却遮罩 — 原版风格：从上往下覆盖，随冷却减少向上收缩
                     int cdTicks = data.getCooldownTicks(skillId);
+                    float cdProgress = COOLDOWNS.fraction(skillId, cdTicks);
                     if (cdTicks > 0) {
-                        int maxCd = data.getMaxCooldownTicks(skillId);
-                        float cdProgress = maxCd > 0 ? (float) cdTicks / maxCd : 0;
                         // cdProgress: 0=冷却完毕, 1=冷却刚开始
                         // 遮罩从顶部向下覆盖，高度 = 剩余冷却比例
                         int cdH = (int) (ICON_SIZE * cdProgress);

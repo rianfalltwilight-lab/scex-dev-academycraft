@@ -45,7 +45,9 @@ public class Coin extends AcademyItem {
                 coinEntity.discard();
                 return InteractionResultHolder.fail(itemstack);
             }
-            player.playSound(AcademySounds.ENTITY_FLIPCOIN.value(), 0.5F, 1.0F);
+            // Player.playSound on the server skips that player, who must hear their own toss.
+            level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                    AcademySounds.ENTITY_FLIPCOIN.value(), SoundSource.PLAYERS, 0.5F, 1.0F);
 
             if (!player.getAbilities().instabuild) {
                 itemstack.shrink(1);

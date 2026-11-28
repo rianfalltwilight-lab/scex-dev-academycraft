@@ -519,10 +519,12 @@ public class SkillTreeGui extends AcademyScreen {
                 centerX, iconY + iconSize + scaled(4), 0xFFFFFFFF);
         int stimulations = ProgressionData.levelUpStimulations(data.getPlayerLevel());
         int cost = devType.actualEnergyPerStimulation() * stimulations;
-        graphics.drawCenteredString(font, energy < cost && pendingSkillId == null
-                        ? Component.translatable("ac.skill_tree.noenergy").getString()
-                        : Component.translatable("ac.skill_tree.level_question").getString() + "  " + cost + " IF",
-                centerX, iconY + iconSize + scaled(17), 0xFFDDDDDD);
+        // While the session runs (or after it failed) the server's progress line replaces the question.
+        Component prompt = pendingSkillId != null || sessionSpent ? serverFeedback
+                : energy < cost ? Component.translatable("ac.skill_tree.noenergy")
+                : Component.literal(Component.translatable("ac.skill_tree.level_question").getString()
+                        + "  " + cost + " IF");
+        graphics.drawCenteredString(font, prompt, centerX, iconY + iconSize + scaled(17), 0xFFDDDDDD);
         boolean enabled = data.canLevelUp() && energy >= cost
                 && pendingSkillId == null && sessionNonce != null && !sessionSpent;
         actionWidth = scaled(36);
