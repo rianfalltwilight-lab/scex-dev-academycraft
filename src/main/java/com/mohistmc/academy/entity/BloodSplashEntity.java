@@ -9,7 +9,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 
 /** Synchronized ten-frame counterpart of 1.0.7's client-only EntityBloodSplash. */
-public final class BloodSplashEntity extends Entity {
+public final class BloodSplashEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
     public static final int FRAME_COUNT = 10;
     private static final EntityDataAccessor<Float> SCALE = SynchedEntityData.defineId(
             BloodSplashEntity.class, EntityDataSerializers.FLOAT);

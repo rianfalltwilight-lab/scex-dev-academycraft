@@ -94,6 +94,42 @@ public final class VecDefenseGameTests {
     }
 
     @GameTest(template = EMPTY)
+    public static void reflectionDoesNotTargetItsOwnWaveCue(GameTestHelper helper) {
+        assertCueIsNotATarget(helper, "vec_reflection", new VecReflectionEffect());
+    }
+
+    @GameTest(template = EMPTY)
+    public static void deviationDoesNotTargetItsOwnWaveCue(GameTestHelper helper) {
+        assertCueIsNotATarget(helper, "vec_deviation", new VecDeviationEffect());
+    }
+
+    /** A cue spawns an entity beside the defender; treating it as a target would chain forever. */
+    private static void assertCueIsNotATarget(GameTestHelper helper, String skill,
+                                              com.mohistmc.academy.skill.ChargingSkillEffect effect) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.setPos(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+        PlayerAbilityData data = vector(player, skill, 1, 8_000);
+        Snowball snowball = new Snowball(helper.getLevel(), player);
+        snowball.setPos(player.getX() + 1, player.getEyeY(), player.getZ());
+        helper.getLevel().addFreshEntity(snowball);
+
+        effect.onChargingStart(player, data);
+        for (int i = 0; i < 3; i++) PassiveSkillEventHandler.tick(new PlayerTickEvent.Post(player));
+
+        var cues = helper.getLevel().getEntitiesOfClass(
+                com.mohistmc.academy.entity.LegacyFieldEffectEntity.class, player.getBoundingBox().inflate(3));
+        boolean targeted = cues.stream().anyMatch(cue -> cue.getPersistentData().getBoolean(VECTOR_MARK));
+        VecDefenseRuntime.stop(player.getUUID());
+        if (cues.isEmpty()) {
+            helper.fail("the projectile produced no wave cue, so nothing was exercised"); return;
+        }
+        if (targeted) {
+            helper.fail(skill + " took its own wave cue as a new target: cues=" + cues.size()); return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
     public static void zeroCpStillReflectsRaysAndIncomingDamageWithForcedDebit(GameTestHelper helper) {
         ServerPlayer reflector = helper.makeMockServerPlayerInLevel();
         PlayerAbilityData data = vector(reflector, "vec_reflection", 1, 0);

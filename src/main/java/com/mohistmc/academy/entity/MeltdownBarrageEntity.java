@@ -9,7 +9,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 
 /** One synchronized render batch for the 25..29 rays in the 1.0.7 barrage. */
-public final class MeltdownBarrageEntity extends Entity {
+public final class MeltdownBarrageEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
     public static final int LIFE_TICKS = 50;
     public static final double RAY_LENGTH = 15.0D;
     private static final EntityDataAccessor<Float> YAW = SynchedEntityData.defineId(MeltdownBarrageEntity.class, EntityDataSerializers.FLOAT);

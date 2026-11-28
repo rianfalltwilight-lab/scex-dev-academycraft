@@ -12,7 +12,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /** Owner-following presentation of the flat EntityMdShield from 1.0.7. */
-public final class ShieldEffectEntity extends Entity {
+public final class ShieldEffectEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
     public static final float SIZE = 1.8f;
     private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(
             ShieldEffectEntity.class, EntityDataSerializers.OPTIONAL_UUID);

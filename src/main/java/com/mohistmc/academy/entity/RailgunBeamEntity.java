@@ -9,7 +9,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-public class RailgunBeamEntity extends Entity {
+public class RailgunBeamEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
 
     private static final int MAX_LIFE = 50;
 

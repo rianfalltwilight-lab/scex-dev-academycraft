@@ -12,7 +12,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
 /** Synchronized owner-following lifetime for the four 1.0.7 StormWing vortices. */
-public final class StormWingVisualEntity extends Entity {
+public final class StormWingVisualEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
     private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(
             StormWingVisualEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Integer> CHARGE_TICKS = SynchedEntityData.defineId(

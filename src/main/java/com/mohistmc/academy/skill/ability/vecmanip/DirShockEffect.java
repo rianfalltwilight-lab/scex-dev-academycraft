@@ -62,7 +62,9 @@ public class DirShockEffect implements ChargingSkillEffect, MobCastable {
     public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
         float cp = lerpf(50, 100, data.getProficiency(getId()));
         float overload = lerpf(18, 12, data.getProficiency(getId()));
-        return ChargingSkillEffect.super.canRelease(player, data, ticks)
+        // 1.0.7 lost the strike after MAX_TICKS, the very moment the meter showed full. Damage does
+        // not scale with the charge, so it stays armed until the session times out.
+        return ticks >= MIN_TICKS && ticks <= MAX_TOLERANT_TICKS
                 && DynamicSkillRules.canPay(data, getId(), cp, overload);
     }
 
@@ -83,9 +85,7 @@ public class DirShockEffect implements ChargingSkillEffect, MobCastable {
 
     @Override
     public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (ticks < MIN_TICKS || ticks > MAX_TICKS) {
-            return;
-        }
+        if (ticks < MIN_TICKS || ticks > MAX_TOLERANT_TICKS) return;
 
         float exp = data.getProficiency(getId());
         float cp = lerpf(50, 100, exp);
