@@ -81,12 +81,6 @@ public class ChargingHudOverlay {
         String currentSkillId = STATE.skill();
         int progressWidth = (int) (barWidth * progress);
         int color = progress >= 1.0f ? 0xFF00FF00 : 0xFFFFFF00;
-        if ("railgun".equals(currentSkillId) && progress >= 0.65f) {
-            // A deliberately broad, readable QTE window cue. It is presentation only:
-            // the server still decides whether a coin and the release timing are valid.
-            color = com.mohistmc.academy.config.ACConfig.Client.reduceFlashing()
-                    || ((System.currentTimeMillis() / 120L) & 1L) == 0L ? 0xFF66EEFF : 0xFFFFFFFF;
-        }
         graphics.fill(x, y, x + progressWidth, y + barHeight, color);
 
         graphics.renderOutline(x, y, barWidth, barHeight, 0xFFFFFFFF);
@@ -112,7 +106,7 @@ public class ChargingHudOverlay {
                 RenderUtils.render(16, 16, x - 18, y - 3,
                         graphics, skill.getIconLocation());
                 if ("railgun".equals(currentSkillId)) {
-                    // The old railgun charge identity: coin/ray art and a server-neutral QTE cue.
+                    // The old railgun charge identity: coin/ray art.
                     RenderUtils.render(16, 16, x + barWidth + 3, y - 3,
                             graphics, RAILGUN_ICON);
                 }
@@ -159,9 +153,9 @@ public class ChargingHudOverlay {
     }
 
     private static Component chargeHint(String skillId, float progress) {
-        if ("railgun".equals(skillId)) {
-            return Component.translatable(progress >= 0.65f ? "hud.academy.charge.release" : "hud.academy.charge.hold");
-        }
+        // Only the iron-ammunition shot shows this bar for long (a coin shot fires on key-down).
+        // The server fires it when the hold completes; letting go earlier cancels it.
+        if ("railgun".equals(skillId)) return Component.translatable("hud.academy.charge.hold");
         if ("light_shield".equals(skillId)) return Component.translatable("hud.academy.charge.shield");
         if ("electron_missile".equals(skillId)) return Component.translatable("hud.academy.charge.missiles");
         if ("ray_barrage".equals(skillId)) return Component.translatable("hud.academy.charge.targeting");
