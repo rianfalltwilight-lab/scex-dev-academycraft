@@ -6,7 +6,6 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
-import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
@@ -143,9 +142,9 @@ public class ThunderBoltEffect implements SkillEffect, MobCastable {
 
         // The official client spawned three overlapping strong main arcs.
         Vec3 fullArcEnd = eyePos.add(lookVec.scale(RANGE));
-        for(int i=0;i<3;i++) EffectHelper.electricTether(level, eyePos, fullArcEnd, 20);
+        for(int i=0;i<3;i++) com.mohistmc.academy.world.effect.ArcEffects.fromHand(level, com.mohistmc.academy.world.effect.ArcStyle.STRONG, caster, fullArcEnd, 20);
         for (Entity e : aoes) {
-            EffectHelper.electricTether(level, impactPoint,
+            com.mohistmc.academy.world.effect.ArcEffects.beam(level, com.mohistmc.academy.world.effect.ArcStyle.AOE, impactPoint,
                     e.position().add(0,e.getEyeHeight(),0),15+level.random.nextInt(11));
         }
 

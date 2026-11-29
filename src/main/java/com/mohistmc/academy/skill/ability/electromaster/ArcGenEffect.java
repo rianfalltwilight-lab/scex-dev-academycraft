@@ -11,7 +11,6 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
-import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -137,7 +136,7 @@ public class ArcGenEffect implements SkillEffect, MobCastable {
             if (result.isEntity && result.entity != null) visualEnd = result.entity.getEyePosition();
             else if (result.hitPos != null) visualEnd = result.hitPos;
         }
-        EffectHelper.electricTether(level, eyePos, visualEnd, 10);
+        com.mohistmc.academy.world.effect.ArcEffects.fromHand(level, com.mohistmc.academy.world.effect.ArcStyle.WEAK, caster, visualEnd, 10);
 
         AcademySounds.playSound(level, caster.getX(), caster.getY(), caster.getZ(),
                 AcademySounds.EM_ARC_WEAK, caster instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE,

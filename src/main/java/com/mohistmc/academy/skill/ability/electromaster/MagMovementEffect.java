@@ -8,7 +8,6 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.world.AcademySounds;
-import com.mohistmc.academy.world.effect.EffectHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -92,7 +91,7 @@ public class MagMovementEffect implements ChargingSkillEffect {
         if (!DynamicSkillRules.tryPay(data,getId(),cp,0)) return false;
         moveTowards(player, target);
         if (ticks % 3 == 0) {
-            EffectHelper.electricTether(player.serverLevel(), player.getEyePosition(), target, 3);
+            com.mohistmc.academy.world.effect.ArcEffects.tether(player.serverLevel(), com.mohistmc.academy.world.effect.ArcStyle.CONTINUOUS, player, target, 6);
         }
         // MovementContext in 1.0.7 remains held after reaching the anchor and
         // continues paying CP until key-up or exhaustion. Reaching one block
