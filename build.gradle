@@ -78,6 +78,14 @@ neoForge {
             programArguments.addAll '--quickPlayMultiplayer', '127.0.0.1:25566'
         }
 
+        // Screenshots of every effect preview; needs a save named VfxGate in the game directory.
+        clientVfxGate {
+            client()
+            gameDirectory = project.file(acceptanceRunRoot == null ? 'run-vfx-gate' : acceptanceRunRoot + '/vfx')
+            systemProperty 'academy.vfxGate', 'true'
+            programArguments.addAll '--quickPlaySingleplayer', 'VfxGate'
+        }
+
         clientRecipeGate {
             client()
             gameDirectory = project.file('run')

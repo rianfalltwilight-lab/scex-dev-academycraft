@@ -87,7 +87,7 @@ class LegacyPresentationContractTest {
         String effects=java("com/mohistmc/academy/world/effect/EffectHelper.java");
         String movement=java("com/mohistmc/academy/skill/ability/electromaster/MagMovementEffect.java");
         String presentation=java("com/mohistmc/academy/client/render/LegacyAbilityPresentationRenderer.java");
-        assertTrue(movement.contains("electricTether")&&!movement.contains("EffectHelper.mdRay"));
+        assertTrue(movement.contains("ArcEffects.tether")&&!movement.contains("EffectHelper.mdRay"));
         assertTrue(effects.contains("LegacyFieldEffectEntity.TETHER")&&effects.contains("LegacyFieldEffectEntity.JET"));
         assertTrue(presentation.contains("jet_engine")&&presentation.contains("textures/effects/ripple.png"));
         assertTrue(Files.isRegularFile(asset("textures/effects/ripple.png")));

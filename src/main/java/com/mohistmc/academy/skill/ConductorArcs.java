@@ -2,7 +2,6 @@ package com.mohistmc.academy.skill;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.api.event.AbilityEvents;
-import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -26,7 +25,7 @@ public final class ConductorArcs {
     public static final TagKey<Block> ARC_CONDUCTORS = TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "arc_conductors"));
     static final int RADIUS = 5;
-    /** 1.0.7 allowed 100; each arc is a synced effect entity, so the nearest 32 are drawn. */
+    /** 1.0.7 allowed 100; each arc is one message to every viewer, so the nearest 32 are drawn. */
     static final int MAX_ARCS = 32;
     private static final int ARC_TICKS = 20;
 
@@ -51,7 +50,8 @@ public final class ConductorArcs {
     static int spawn(ServerLevel level, BlockPos centre) {
         List<BlockPos> conductors = conductors(level, centre);
         for (BlockPos pos : conductors)
-            EffectHelper.arcSpark(level, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, 1, .5, ARC_TICKS);
+            com.mohistmc.academy.world.effect.ArcEffects.surround(level, com.mohistmc.academy.world.effect.ArcStyle.SURROUND_THIN,
+                    net.minecraft.world.phys.Vec3.atCenterOf(pos), 1, 1, null, ARC_TICKS);
         return conductors.size();
     }
 }

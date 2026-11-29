@@ -1,0 +1,54 @@
+package com.mohistmc.academy.command;
+
+import com.mohistmc.academy.world.effect.ArcEffects;
+import com.mohistmc.academy.world.effect.ArcStyle;
+import com.mohistmc.academy.world.effect.EffectHelper;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Plays one effect side-on in front of a player, for looking at presentation without casting.
+ * The {@code old_} entries are the line effects the arcs replaced, kept for comparison.
+ */
+public final class VfxPreview {
+    public static final int LIFE = 60;
+
+    private interface Effect { void play(ServerPlayer viewer, Vec3 centre, Vec3 from, Vec3 to); }
+
+    private static final Map<String, Effect> EFFECTS = new LinkedHashMap<>();
+
+    static {
+        for (ArcStyle style : ArcStyle.values()) {
+            String name = style.surround() ? style.name().toLowerCase(java.util.Locale.ROOT)
+                    : "arc_" + style.name().toLowerCase(java.util.Locale.ROOT);
+            EFFECTS.put(name, style.surround()
+                    ? (viewer, centre, from, to) -> ArcEffects.surround(viewer.serverLevel(), style, centre,
+                            1.2, 2.2, null, LIFE)
+                    : (viewer, centre, from, to) -> ArcEffects.beam(viewer.serverLevel(), style, from, to, LIFE));
+        }
+        EFFECTS.put("old_tether", (viewer, centre, from, to) ->
+                EffectHelper.electricTether(viewer.serverLevel(), from, to, LIFE));
+        EFFECTS.put("old_spark", (viewer, centre, from, to) ->
+                EffectHelper.arcSpark(viewer.serverLevel(), centre.x, centre.y, centre.z, 3, .6, LIFE));
+    }
+
+    private VfxPreview() {}
+
+    public static List<String> names() {
+        return List.copyOf(EFFECTS.keySet());
+    }
+
+    /** False for an unknown name. */
+    public static boolean play(ServerPlayer viewer, String name) {
+        Effect effect = EFFECTS.get(name);
+        if (effect == null) return false;
+        Vec3 look = viewer.getLookAngle();
+        Vec3 right = Vec3.directionFromRotation(0, viewer.getYRot() + 90);
+        Vec3 centre = viewer.getEyePosition().add(look.scale(5));
+        effect.play(viewer, centre, centre.subtract(right.scale(3.5)), centre.add(right.scale(3.5)));
+        return true;
+    }
+}

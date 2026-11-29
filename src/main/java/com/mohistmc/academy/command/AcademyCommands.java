@@ -128,6 +128,17 @@ public final class AcademyCommands {
                                 .then(skillArg().then(Commands.argument("raw", FloatArgumentType.floatArg(0))
                                         .executes(AcademyCommands::debugDamage)))))));
 
+        root.then(admin("debug").then(Commands.literal("vfx")
+                .then(Commands.argument("effect", StringArgumentType.word())
+                        .suggests((c, builder) -> SharedSuggestionProvider.suggest(VfxPreview.names(), builder))
+                        .executes(c -> {
+                            String name = StringArgumentType.getString(c, "effect");
+                            if (VfxPreview.play(c.getSource().getPlayerOrException(), name)) return 1;
+                            c.getSource().sendFailure(Component.literal(
+                                    "Unknown effect '" + name + "': " + String.join(", ", VfxPreview.names())));
+                            return 0;
+                        }))));
+
         root.then(AcademyMobCommands.build().requires(AcademyCommands::isAdmin));
 
         dispatcher.register(root);

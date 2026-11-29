@@ -10,7 +10,6 @@ import com.mohistmc.academy.capability.IFEnergyStorage;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.world.AcademySounds;
-import com.mohistmc.academy.world.effect.EffectHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -168,14 +167,17 @@ public class ChargingEffect implements ChargingSkillEffect {
                 // The old charging arc always reached the ray endpoint (or the
                 // full 15-block miss), while the surround arc was visible only
                 // on a supported receiver.
-                EffectHelper.electricTether(player.serverLevel(), eye, visualEnd, 2);
+                // Lives outlast the two-tick cadence, so the arc keeps its flicker state between reports.
+                com.mohistmc.academy.world.effect.ArcEffects.tether(player.serverLevel(), com.mohistmc.academy.world.effect.ArcStyle.CHARGING, player, visualEnd, 5);
                 if (supported) {
-                    EffectHelper.arcSpark(player.serverLevel(), visualEnd.x, visualEnd.y,
-                            visualEnd.z, 3, .08, 2);
+                    // 1.0.7 wrapped the receiving block; step past the face that was hit to find it.
+                    Vec3 into = player.getLookAngle().scale(.01);
+                    Vec3 centre = Vec3.atCenterOf(net.minecraft.core.BlockPos.containing(
+                            visualEnd.x + into.x, visualEnd.y + into.y, visualEnd.z + into.z));
+                    com.mohistmc.academy.world.effect.ArcEffects.surround(player.serverLevel(), com.mohistmc.academy.world.effect.ArcStyle.SURROUND_NORMAL, centre, 1, 1, player, 5);
                 }
             } else {
-                EffectHelper.arcSpark(player.serverLevel(), player.getX(),
-                        player.getY() + .8, player.getZ(), 3, .08, 2);
+                com.mohistmc.academy.world.effect.ArcEffects.surround(player.serverLevel(), com.mohistmc.academy.world.effect.ArcStyle.SURROUND_THIN, player, 5);
             }
         }
         DynamicSkillRules.addExp(player,data, getId(),

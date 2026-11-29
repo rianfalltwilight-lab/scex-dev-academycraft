@@ -85,7 +85,7 @@ public class AcademyCraft {
     public static final String MODID = "academy";
     /** Strict and mandatory on both peers: NeoForge rejects any unequal protocol before play payloads. */
     /** Payload layout generation; bump whenever any play payload or synced data schema changes. */
-    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v26-data-v4";
+    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v27-data-v4";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public AcademyCraft(IEventBus modEventBus, ModContainer modContainer) {
@@ -419,6 +419,9 @@ public class AcademyCraft {
         );
         registrar.playToServer(SettingsConfigPacket.TYPE,
                 SettingsConfigPacket.STREAM_CODEC, SettingsConfigPacket::handle);
+        registrar.playToClient(com.mohistmc.academy.network.ArcEffectPacket.TYPE,
+                com.mohistmc.academy.network.ArcEffectPacket.STREAM_CODEC,
+                com.mohistmc.academy.network.ArcEffectPacket::handle);
         registrar.playToClient(CoinTossResultPacket.TYPE,
                 CoinTossResultPacket.STREAM_CODEC, CoinTossResultPacket::handle);
         registrar.playToClient(TeleporterCriticalPacket.TYPE,

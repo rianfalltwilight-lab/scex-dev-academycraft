@@ -58,7 +58,7 @@ public class MeltdownBeamRenderer extends EntityRenderer<MeltdownBeamEntity> {
             // A ray starting at the eye is seen end-on in first person and covers no pixels.
             Vec3 eye = owner.getEyePosition(partialTick);
             Vec3 look = owner.getViewVector(partialTick);
-            startPos = handOrigin(eye, look, owner.getViewYRot(partialTick));
+            startPos = com.mohistmc.academy.world.effect.ArcEffects.handOrigin(eye, look, owner.getViewYRot(partialTick));
             dir = eye.add(look.scale(entity.getBeamLength())).subtract(startPos).normalize();
         }
         float age = entity.tickCount + partialTick;
@@ -104,13 +104,6 @@ public class MeltdownBeamRenderer extends EntityRenderer<MeltdownBeamEntity> {
 
         poseStack.popPose();
         super.render(entity, yaw, partialTick, poseStack, buffer, packedLight);
-    }
-
-    /** Right of, below and ahead of the eye; the same offset the Railgun beam starts from. */
-    static Vec3 handOrigin(Vec3 eye, Vec3 look, float yaw) {
-        // Derived from yaw so it stays defined when looking straight up or down.
-        Vec3 right = Vec3.directionFromRotation(0, yaw + 90);
-        return eye.add(right.scale(0.3)).add(0, -0.2, 0).add(look.scale(0.3));
     }
 
     /** Exact widths/tints from the four 1.0.7 RendererRayComposite subclasses. */

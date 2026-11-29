@@ -7,7 +7,6 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 
-import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import java.util.List;
@@ -58,8 +57,13 @@ public class ThunderClapEffect implements ChargingSkillEffect, MobCastable {
         float overload = lerpf(390, 252, exp);
         if (!DynamicSkillRules.tryPay(data,getId(),0,overload)) return;
 
-        ServerLevel level = player.serverLevel();
-        EffectHelper.arcSpark(level, player.getX(), player.getY() + 1, player.getZ(), 20, 0.5);
+        showCharge(player.serverLevel(), player);
+    }
+
+    /** 1.0.7 kept bold arcs around the caster for the whole charge. */
+    private static void showCharge(ServerLevel level, LivingEntity caster) {
+        com.mohistmc.academy.world.effect.ArcEffects.surround(level,
+                com.mohistmc.academy.world.effect.ArcStyle.SURROUND_BOLD, caster, 10);
     }
 
     @Override
@@ -69,6 +73,7 @@ public class ThunderClapEffect implements ChargingSkillEffect, MobCastable {
 
         if (ElectromasterRules.shouldConsumeThunderClapTick(ticks)
                 && !DynamicSkillRules.tryPay(data,getId(),consumption,0)) return false;
+        if (ticks % 5 == 0) showCharge(player.serverLevel(), player);
         return true;
     }
 
@@ -117,10 +122,7 @@ public class ThunderClapEffect implements ChargingSkillEffect, MobCastable {
 
     @Override
     public boolean mobChargeTick(MobCastContext context, int tick) {
-        if (tick == 1) {
-            LivingEntity caster = context.caster();
-            EffectHelper.arcSpark(context.level(), caster.getX(), caster.getY() + 1, caster.getZ(), 20, 0.5);
-        }
+        if (tick == 1 || tick % 5 == 0) showCharge(context.level(), context.caster());
         return true;
     }
 
