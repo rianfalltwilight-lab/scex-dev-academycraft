@@ -128,6 +128,9 @@ public class KeyInputHandler {
 
     // 记录上一帧的 isDown() 状态，用于边缘检测（按下/抬起）
     private static final boolean[] WAS_DOWN = new boolean[SKILL_KEYS.length];
+    // Set by a real release event since the last tick. A click while the key stays down is only a
+    // new press when one happened: holding a keyboard key also yields clicks through OS auto-repeat.
+    private static final boolean[] RELEASED_SINCE_TICK = new boolean[SKILL_KEYS.length];
     private static boolean flashingActive = false;
     private static int flashingHeldDirection = -1;
     private static float penetrateDistance = Float.NaN;
@@ -151,6 +154,7 @@ public class KeyInputHandler {
             CHARGING_TOMBSTONES[i] = false;
             CANCEL_PENDING[i] = false;
             WAS_DOWN[i] = SKILL_KEYS[i].isDown();
+            RELEASED_SINCE_TICK[i] = false;
         }
 
         screenWasOpen = false;
@@ -275,6 +279,10 @@ public class KeyInputHandler {
     public static void onKeyInput(net.neoforged.neoforge.client.event.InputEvent.Key event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
+        if (event.getAction() == GLFW.GLFW_RELEASE) {
+            for (int i = 0; i < SKILL_KEYS.length; i++)
+                if (SKILL_KEYS[i].matches(event.getKey(), event.getScanCode())) RELEASED_SINCE_TICK[i] = true;
+        }
         int direction = flashingDirection(mc, event.getKey(), event.getScanCode());
         handleAuxiliaryInput(mc, event.getAction(), direction);
     }
@@ -283,6 +291,10 @@ public class KeyInputHandler {
     public static void onMouseButton(net.neoforged.neoforge.client.event.InputEvent.MouseButton.Post event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
+        if (event.getAction() == GLFW.GLFW_RELEASE) {
+            for (int i = 0; i < SKILL_KEYS.length; i++)
+                if (SKILL_KEYS[i].matchesMouse(event.getButton())) RELEASED_SINCE_TICK[i] = true;
+        }
         int direction = flashingMouseDirection(mc, event.getButton());
         handleAuxiliaryInput(mc, event.getAction(), direction);
     }
@@ -304,6 +316,13 @@ public class KeyInputHandler {
             return;
         }
 
+        if (action == GLFW.GLFW_REPEAT) {
+            // Vanilla counts every auto-repeat as a click; left queued, the next unrelated key
+            // press would act on it.
+            while (OPEN_TERMINAL.consumeClick()) { /* drain */ }
+            while (OPEN_SKILL_SLOT.consumeClick()) { /* drain */ }
+            while (SWITCH_PRESET.consumeClick()) { /* drain */ }
+        }
         if (action != GLFW.GLFW_PRESS) return;
 
         if (OPEN_TERMINAL.consumeClick()) {
@@ -425,6 +444,7 @@ public class KeyInputHandler {
             for (int i=0;i<SKILL_KEYS.length;i++) {
                 while (SKILL_KEYS[i].consumeClick()) { /* drain queued clicks while UI/unfocused */ }
                 WAS_DOWN[i]=SKILL_KEYS[i].isDown();
+                RELEASED_SINCE_TICK[i] = false;
             }
             while (TOGGLE_ABILITY.consumeClick()) { /* drain queued clicks while UI/unfocused */ }
             toggleWasDown = TOGGLE_ABILITY.isDown();
@@ -459,7 +479,8 @@ public class KeyInputHandler {
             boolean down = SKILL_KEYS[i].isDown();
             boolean clicked = false;
             while (SKILL_KEYS[i].consumeClick()) { clicked = true; }
-            boolean rePressed = WAS_DOWN[i] && down && clicked;
+            boolean rePressed = WAS_DOWN[i] && down && clicked && RELEASED_SINCE_TICK[i];
+            RELEASED_SINCE_TICK[i] = false;
             if (rePressed) {
                 if (CHARGING_SLOTS[i] && !isToggleContextSkill(CHARGING_SKILLS[i])) {
                     if (CHARGING_EPOCHS[i] != 0)
