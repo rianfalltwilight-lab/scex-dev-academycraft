@@ -12,37 +12,46 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
-/** Procedural emissive line geometry replacing the temporary vanilla-particle fallback. */
+/** The textured wave entity, and the shapes drawn as ribbons by FieldEffectRenderer. */
 public class LegacyFieldEffectRenderer extends EntityRenderer<LegacyFieldEffectEntity> {
     private static final ResourceLocation NONE=ResourceLocation.withDefaultNamespace("textures/misc/white.png");
     private static final ResourceLocation GLOW_CIRCLE=ResourceLocation.fromNamespaceAndPath(
             "academy","textures/effects/glow_circle.png");
     public LegacyFieldEffectRenderer(EntityRendererProvider.Context c){super(c);}
     @Override public void render(LegacyFieldEffectEntity e,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
-        float a=e.alpha(partial);if(a<=.01f)return;int c=e.color();float r=((c>>16)&255)/255f,g=((c>>8)&255)/255f,b=(c&255)/255f;
-        if(e.kind()==LegacyFieldEffectEntity.TEXTURED_WAVE){
-            texturedWave(buffers.getBuffer(RenderType.entityTranslucentEmissive(GLOW_CIRCLE)),
-                    pose.last().pose(),e,partial);super.render(e,yaw,partial,pose,buffers,light);return;
-        }
-        VertexConsumer vc=buffers.getBuffer(RenderType.lines());Matrix4f m=pose.last().pose();
-        switch(e.kind()){
-            case LegacyFieldEffectEntity.ARC -> arcs(vc,m,e.size(),r,g,b,a,e.getId());
-            case LegacyFieldEffectEntity.SHOCKWAVE -> rings(vc,m,e.size(),3,r,g,b,a,false);
-            case LegacyFieldEffectEntity.WAVE -> wave(vc,m,e.direction(),e.size(),r,g,b,a);
-            case LegacyFieldEffectEntity.WIND -> rings(vc,m,e.size(),4,r,g,b,a,true);
-            case LegacyFieldEffectEntity.PSYCHO -> {rings(vc,m,e.size(),3,r,g,b,a,false);vertical(vc,m,e.size(),r,g,b,a);}
-            case LegacyFieldEffectEntity.TETHER -> tether(vc,m,e.direction(),e.size(),r,g,b,a,e.getId());
-            case LegacyFieldEffectEntity.JET -> jet(vc,m,e.direction(),e.size(),r,g,b,a);
-            case LegacyFieldEffectEntity.INTENSIFY -> intensify(vc,m,e.tickCount+partial,r,g,b,e.getId());
-        }super.render(e,yaw,partial,pose,buffers,light);
+        // Only the textured wave is still an entity; every other kind arrives as a FieldEffectPacket.
+        if(e.kind()!=LegacyFieldEffectEntity.TEXTURED_WAVE||e.alpha(partial)<=.01f)return;
+        texturedWave(buffers.getBuffer(RenderType.entityTranslucentEmissive(GLOW_CIRCLE)),
+                pose.last().pose(),e,partial);super.render(e,yaw,partial,pose,buffers,light);
     }
-    private static void line(VertexConsumer v,Matrix4f m,Vec3 p,Vec3 q,float r,float g,float b,float a){v.addVertex(m,(float)p.x,(float)p.y,(float)p.z).setColor(r,g,b,a).setNormal(0,1,0);v.addVertex(m,(float)q.x,(float)q.y,(float)q.z).setColor(r,g,b,a).setNormal(0,1,0);}
-    private static void arcs(VertexConsumer v,Matrix4f m,float s,float r,float g,float b,float a,int seed){for(int arm=0;arm<7;arm++){Vec3 last=Vec3.ZERO;double angle=arm*Math.PI*2/7+(seed%17)*.03;for(int i=1;i<=7;i++){double t=i/7d,j=Math.sin((seed+arm*13+i*7)*12.9898)*.11*s;Vec3 q=new Vec3(Math.cos(angle)*s*t+j,(i%2==0?j:-j)+.15,Math.sin(angle)*s*t-j);line(v,m,last,q,r,g,b,a);last=q;}}}
-    private static void rings(VertexConsumer v,Matrix4f m,float s,int n,float r,float g,float b,float a,boolean spiral){for(int ring=0;ring<n;ring++){double radius=s*(.45+.18*ring);Vec3 last=null;for(int i=0;i<=32;i++){double x=i*Math.PI*2/32;Vec3 q=new Vec3(Math.cos(x)*radius,spiral?(i/32d-.5)*s*.45:ring*.035,Math.sin(x)*radius);if(last!=null)line(v,m,last,q,r,g,b,a);last=q;}}}
-    private static void vertical(VertexConsumer v,Matrix4f m,float s,float r,float g,float b,float a){for(int axis=0;axis<2;axis++){Vec3 last=null;for(int i=0;i<=32;i++){double x=i*Math.PI*2/32;Vec3 q=axis==0?new Vec3(Math.cos(x)*s,Math.sin(x)*s,0):new Vec3(0,Math.sin(x)*s,Math.cos(x)*s);if(last!=null)line(v,m,last,q,r,g,b,a);last=q;}}}
-    private static void wave(VertexConsumer v,Matrix4f m,Vec3 f,float s,float r,float g,float b,float a){Vec3 flat=new Vec3(f.x,0,f.z);if(flat.lengthSqr()<1e-6)flat=new Vec3(0,0,1);flat=flat.normalize();Vec3 side=new Vec3(-flat.z,0,flat.x);for(int band=1;band<=3;band++){Vec3 last=null;for(int i=-8;i<=8;i++){double lateral=i/8d*band*.85,depth=band*s/3d*(1-Math.abs(i)/32d);Vec3 q=flat.scale(depth).add(side.scale(lateral));if(last!=null)line(v,m,last,q,r,g,b,a);last=q;}}}
-    private static void tether(VertexConsumer v,Matrix4f m,Vec3 direction,float length,float r,float g,float b,float a,int seed){Vec3 f=direction.normalize(),side=f.cross(Math.abs(f.y)<.9?new Vec3(0,1,0):new Vec3(1,0,0)).normalize(),up=side.cross(f).normalize();for(int strand=0;strand<2;strand++){Vec3 last=Vec3.ZERO;for(int i=1;i<=18;i++){double t=i/18d,w=Math.sin((seed+strand*31+i*17)*12.9898)*.035*(1-Math.abs(t-.5));Vec3 q=f.scale(length*t).add(side.scale(w)).add(up.scale(Math.sin(t*Math.PI*8+strand)*.025));line(v,m,last,q,r,g,b,a);last=q;}}}
-    private static void jet(VertexConsumer v,Matrix4f m,Vec3 direction,float length,float r,float g,float b,float a){Vec3 f=direction.normalize(),side=f.cross(Math.abs(f.y)<.9?new Vec3(0,1,0):new Vec3(1,0,0)).normalize(),up=side.cross(f).normalize();for(int rail=0;rail<6;rail++){double angle=rail*Math.PI/3;Vec3 rim=side.scale(Math.cos(angle)*.25).add(up.scale(Math.sin(angle)*.25));line(v,m,rim,f.scale(-length),r,g,b,a);if(rail>0){double prev=(rail-1)*Math.PI/3;Vec3 old=side.scale(Math.cos(prev)*.25).add(up.scale(Math.sin(prev)*.25));line(v,m,old,rim,r,g,b,a);}}}
+
+    /** Receives each segment of a shape, relative to its origin. */
+    @FunctionalInterface public interface Segments { void segment(Vec3 from, Vec3 to); }
+
+    /** Ribbon width in blocks. */
+    public static double width(int kind){return switch(kind){
+        // The glow_line texture's bright core is under a fifth of the ribbon.
+        case LegacyFieldEffectEntity.SHOCKWAVE -> .34;
+        case LegacyFieldEffectEntity.TETHER -> .18;
+        default -> .24;
+    };}
+
+    public static void shape(int kind,float size,Vec3 direction,int seed,Segments out){
+        switch(kind){
+            case LegacyFieldEffectEntity.SHOCKWAVE -> rings(out,size,3,false);
+            case LegacyFieldEffectEntity.WAVE -> wave(out,direction,size);
+            case LegacyFieldEffectEntity.WIND -> rings(out,size,4,true);
+            case LegacyFieldEffectEntity.PSYCHO -> {rings(out,size,3,false);vertical(out,size);}
+            case LegacyFieldEffectEntity.TETHER -> tether(out,direction,size,seed);
+            case LegacyFieldEffectEntity.JET -> jet(out,direction,size);
+            default -> { }
+        }
+    }
+    private static void rings(Segments v,float s,int n,boolean spiral){for(int ring=0;ring<n;ring++){double radius=s*(.45+.18*ring);Vec3 last=null;for(int i=0;i<=32;i++){double x=i*Math.PI*2/32;Vec3 q=new Vec3(Math.cos(x)*radius,spiral?(i/32d-.5)*s*.45:ring*.035,Math.sin(x)*radius);if(last!=null)v.segment(last,q);last=q;}}}
+    private static void vertical(Segments v,float s){for(int axis=0;axis<2;axis++){Vec3 last=null;for(int i=0;i<=32;i++){double x=i*Math.PI*2/32;Vec3 q=axis==0?new Vec3(Math.cos(x)*s,Math.sin(x)*s,0):new Vec3(0,Math.sin(x)*s,Math.cos(x)*s);if(last!=null)v.segment(last,q);last=q;}}}
+    private static void wave(Segments v,Vec3 f,float s){Vec3 flat=new Vec3(f.x,0,f.z);if(flat.lengthSqr()<1e-6)flat=new Vec3(0,0,1);flat=flat.normalize();Vec3 side=new Vec3(-flat.z,0,flat.x);for(int band=1;band<=3;band++){Vec3 last=null;for(int i=-8;i<=8;i++){double lateral=i/8d*band*.85,depth=band*s/3d*(1-Math.abs(i)/32d);Vec3 q=flat.scale(depth).add(side.scale(lateral));if(last!=null)v.segment(last,q);last=q;}}}
+    private static void tether(Segments v,Vec3 direction,float length,int seed){Vec3 f=direction.normalize(),side=f.cross(Math.abs(f.y)<.9?new Vec3(0,1,0):new Vec3(1,0,0)).normalize(),up=side.cross(f).normalize();for(int strand=0;strand<2;strand++){Vec3 last=Vec3.ZERO;for(int i=1;i<=18;i++){double t=i/18d,w=Math.sin((seed+strand*31+i*17)*12.9898)*.035*(1-Math.abs(t-.5));Vec3 q=f.scale(length*t).add(side.scale(w)).add(up.scale(Math.sin(t*Math.PI*8+strand)*.025));v.segment(last,q);last=q;}}}
+    private static void jet(Segments v,Vec3 direction,float length){Vec3 f=direction.normalize(),side=f.cross(Math.abs(f.y)<.9?new Vec3(0,1,0):new Vec3(1,0,0)).normalize(),up=side.cross(f).normalize();for(int rail=0;rail<6;rail++){double angle=rail*Math.PI/3;Vec3 rim=side.scale(Math.cos(angle)*.25).add(up.scale(Math.sin(angle)*.25));v.segment(rim,f.scale(-length));if(rail>0){double prev=(rail-1)*Math.PI/3;Vec3 old=side.scale(Math.cos(prev)*.25).add(up.scale(Math.sin(prev)*.25));v.segment(old,rim);}}}
     private static void texturedWave(VertexConsumer v,Matrix4f m,LegacyFieldEffectEntity e,float partial){
         float age=e.tickCount+partial,global=waveAlpha(age/15f);Vec3 forward=e.direction().normalize();
         Vec3 axis=Math.abs(forward.y)<.9?new Vec3(0,1,0):new Vec3(1,0,0);
@@ -62,16 +71,5 @@ public class LegacyFieldEffectRenderer extends EntityRenderer<LegacyFieldEffectE
     private static float waveAlpha(float t){if(t<=0||t>=1)return 0;if(t<.2f)return t/.2f;if(t<=.8f)return 1;return(1-t)/.2f;}
     private static float waveScale(float t){if(t<=.2f)return .4f+t*2;return .8f+(t-.2f)*(1.5f-.8f)/(2.5f-.2f);}
     private static void waveVertex(VertexConsumer v,Matrix4f m,Vec3 p,float u,float vv,float a){v.addVertex(m,(float)p.x,(float)p.y,(float)p.z).setColor(1f,1f,1f,a*.7f).setUv(u,vv).setOverlay(OverlayTexture.NO_OVERLAY).setUv2(0xF0,0xF0).setNormal(0,0,1);}
-    /** Seven scheduled 3-tick arc clusters descending around the caster, as in EntityIntensifyEffect. */
-    private static void intensify(VertexConsumer v,Matrix4f m,float age,float r,float g,float b,int seed){
-        double[] heights={2,1.8,1.5,1,.5,0,-.1};int[] starts={0,1,3,4,6,7,8};
-        for(int layer=0;layer<heights.length;layer++){
-            float local=age-starts[layer];if(local<0||local>=3)continue;float alpha=1-local/3f;
-            for(int arm=0;arm<4;arm++){
-                double theta=(seed%23)*.11+arm*Math.PI*.5+layer*.37;Vec3 last=new Vec3(Math.cos(theta)*.52,heights[layer],Math.sin(theta)*.52);
-                for(int i=1;i<=4;i++){double a=theta+(i-2.5)*.15,j=Math.sin((seed+layer*31+arm*13+i*7)*12.9898)*.08;Vec3 q=new Vec3(Math.cos(a)*(.52+j),heights[layer]+j,Math.sin(a)*(.52+j));line(v,m,last,q,r,g,b,alpha);last=q;}
-            }
-        }
-    }
     @Override public ResourceLocation getTextureLocation(LegacyFieldEffectEntity e){return NONE;}
 }

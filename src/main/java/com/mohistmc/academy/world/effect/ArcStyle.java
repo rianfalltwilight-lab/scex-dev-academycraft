@@ -13,7 +13,11 @@ public enum ArcStyle {
     CONTINUOUS(false, true, 1F, .1F, .6F),
     SURROUND_THIN(true, true, 0, 0, 0),
     SURROUND_NORMAL(true, true, 0, 0, 0),
-    SURROUND_BOLD(true, true, 0, 0, 0);
+    SURROUND_BOLD(true, true, 0, 0, 0),
+    /** {@code EntityIntensifyEffect}: thin sparks laid down in rings from head to feet. */
+    INTENSIFY(true, false, 0, 0, 0);
+
+    public static final int INTENSIFY_LIFE = 15;
 
     private final boolean surround, sustained;
     private final float textureWiggle, showWiggle, hideWiggle;

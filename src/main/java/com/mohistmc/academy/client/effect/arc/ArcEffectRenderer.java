@@ -3,6 +3,7 @@ package com.mohistmc.academy.client.effect.arc;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.network.ArcEffectPacket;
 import com.mohistmc.academy.world.effect.ArcEffects;
+import com.mohistmc.academy.world.effect.ArcStyle;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -38,10 +39,12 @@ public final class ArcEffectRenderer {
             DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP, VertexFormat.Mode.QUADS, 1 << 16, false, true,
             RenderType.CompositeState.builder()
                     .setShaderState(RenderStateShard.POSITION_COLOR_TEX_LIGHTMAP_SHADER)
-                    .setTextureState(new RenderStateShard.TextureStateShard(TEXTURE, false, false))
+                    // Linear filtering: the bright core is a few texels wide and shimmers away when point-sampled.
+                    .setTextureState(new RenderStateShard.TextureStateShard(TEXTURE, true, false))
                     .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
                     .setCullState(RenderStateShard.NO_CULL)
-                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                    // Writes depth, as particles do: clouds are drawn later and would otherwise wash over it.
+                    .setWriteMaskState(RenderStateShard.COLOR_DEPTH_WRITE)
                     .createCompositeState(false));
     /** Oldest effects are dropped beyond this, so a busy fight cannot grow without bound. */
     private static final int MAX_ACTIVE = 192;
@@ -97,7 +100,8 @@ public final class ArcEffectRenderer {
             Entity owner = packet.follow() ? mc.level.getEntity(packet.ownerId()) : null;
             if (packet.style().surround()) {
                 Vec3 centre = owner == null ? packet.from()
-                        : owner.getPosition(partial).add(0, owner.getBbHeight() / 2, 0);
+                        : owner.getPosition(partial).add(0,
+                        packet.style() == ArcStyle.INTENSIFY ? 0 : owner.getBbHeight() / 2, 0);
                 for (ArcInstance.Spark spark : arc.sparks) {
                     if (!spark.visible) continue;
                     ArcShape shape = ArcPatterns.templates(packet.style()).get(spark.template);

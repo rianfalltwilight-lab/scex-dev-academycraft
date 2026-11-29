@@ -80,6 +80,9 @@ public final class ClientPacketBridge {
         mineDetectSnapshot = p;
     }
     public static MineDetectResultPacket mineDetectSnapshot() { return mineDetectSnapshot; }
+    public static void field(com.mohistmc.academy.network.FieldEffectPacket p) {
+        com.mohistmc.academy.client.effect.FieldEffectRenderer.accept(p);
+    }
     public static void arc(com.mohistmc.academy.network.ArcEffectPacket p) {
         com.mohistmc.academy.client.effect.arc.ArcEffectRenderer.accept(p);
     }

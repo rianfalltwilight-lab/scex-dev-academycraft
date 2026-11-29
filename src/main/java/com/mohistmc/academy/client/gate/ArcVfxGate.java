@@ -21,7 +21,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
  */
 @EventBusSubscriber(modid = AcademyCraft.MODID, value = Dist.CLIENT)
 public final class ArcVfxGate {
-    private static final List<Integer> FRAMES = List.of(8, 14, 23, 31, 44);
+    private static final List<Integer> FRAMES = List.of(2, 4, 6, 8, 10);
     /** Longer than a preview lives, so one never shows in the next one's frames. */
     private static final int SPACING = VfxPreview.LIFE + 20;
     private static int warmup, index, age;
@@ -55,7 +55,9 @@ public final class ArcVfxGate {
             return;
         }
         if (warmup < 200) return;
-        List<String> names = VfxPreview.names();
+        // -Dacademy.vfxGate.only=<prefix> narrows the run.
+        String prefix = System.getProperty("academy.vfxGate.only", "");
+        List<String> names = VfxPreview.names().stream().filter(n -> n.startsWith(prefix)).toList();
         if (index >= names.size()) {
             if (++age == 40) mc.stop();
             return;

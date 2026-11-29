@@ -109,11 +109,11 @@ class LegacyPresentationContractTest {
 
     @Test void bodyIntensifyUsesItsDescendingArcEntityInsteadOfGenericParticles() throws Exception {
         String effect=java("com/mohistmc/academy/skill/ability/electromaster/BodyIntensifyEffect.java");
-        String entity=java("com/mohistmc/academy/entity/LegacyFieldEffectEntity.java");
-        String renderer=java("com/mohistmc/academy/client/renderer/LegacyFieldEffectRenderer.java");
         assertTrue(effect.contains("intensifyActivation")&&!effect.contains("lightningBurst"));
-        assertTrue(entity.contains("INTENSIFY=7")&&renderer.contains("case LegacyFieldEffectEntity.INTENSIFY"));
-        assertTrue(renderer.contains("double[] heights={2,1.8,1.5,1,.5,0,-.1}"));
+        String arcs=java("com/mohistmc/academy/client/effect/arc/ArcInstance.java");
+        assertTrue(java("com/mohistmc/academy/world/effect/EffectHelper.java").contains("ArcEffects.intensify"));
+        assertTrue(arcs.contains("INTENSIFY_HEIGHTS = {2, 1.8, 1.5, 1, .5, 0, -.1}"));
+        assertTrue(arcs.contains("INTENSIFY_TICKS = {0, 1, 3, 4, 6, 7, 8}"));
     }
 
     @Test void plasmaUsesItsLegacyBodyAndTornadoInsteadOfAnItemRenderer() throws Exception {
