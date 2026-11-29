@@ -19,7 +19,15 @@ class Phase2InputRouterContractTest {
         assertTrue(input.contains("InputEvent.MouseButton.Post"));
         assertTrue(input.contains("flashingMouseDirection(mc, event.getButton())"));
         assertTrue(input.contains("handleAuxiliaryInput(mc, event.getAction(), direction)"));
-        assertTrue(input.contains("boolean rePressed = WAS_DOWN[i] && down && clicked;"));
+    }
+
+    @Test
+    void autoRepeatClicksAreNotTreatedAsANewPress() throws Exception {
+        String input = source("client/KeyInputHandler.java");
+        assertTrue(input.contains("boolean rePressed = WAS_DOWN[i] && down && clicked && RELEASED_SINCE_TICK[i];"),
+                "a held keyboard key repeats and must not release its own charge");
+        assertTrue(input.contains("if (action == GLFW.GLFW_REPEAT)"),
+                "repeat clicks must not stay queued for the preset and terminal keys");
     }
 
     @Test
