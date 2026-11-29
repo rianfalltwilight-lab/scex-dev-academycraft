@@ -39,12 +39,9 @@ public final class EffectHelper {
         burst(l, dust(color, (float)Math.max(.25, size)), x,y,z,n,spread,.02);
     }
     public static void smokeBurst(Level l,double x,double y,double z,int n,double spread){burst(l,ParticleTypes.SMOKE,x,y,z,n,spread,.02);}
-    private static void field(Level l,double x,double y,double z,int kind,double size,int color,Vec3 direction){field(l,x,y,z,kind,size,color,direction,kind==LegacyFieldEffectEntity.INTENSIFY?15:12);}
-    private static void field(Level l,double x,double y,double z,int kind,double size,int color,Vec3 direction,int lifetime){if(l instanceof ServerLevel s){LegacyFieldEffectEntity e=new LegacyFieldEffectEntity(AcademyEntities.LEGACY_FIELD_EFFECT.get(),s).configure(kind,(float)size,color,direction,lifetime);e.setPos(x,y,z);s.addFreshEntity(e);}}
-    public static void arcSpark(Level l,double x,double y,double z,int n,double spread){field(l,x,y,z,LegacyFieldEffectEntity.ARC,Math.max(.25,spread*2),0x99ddff,new Vec3(0,1,0));}
-    public static void arcSpark(Level l,double x,double y,double z,int n,double spread,int lifetime){field(l,x,y,z,LegacyFieldEffectEntity.ARC,Math.max(.25,spread*2),0x99ddff,new Vec3(0,1,0),lifetime);}
-    public static void lightningBurst(Level l,double x,double y,double z){field(l,x,y,z,LegacyFieldEffectEntity.ARC,1.45,0xddeeff,new Vec3(0,1,0));}
-    public static void intensifyActivation(Level l,double x,double y,double z){field(l,x,y,z,LegacyFieldEffectEntity.INTENSIFY,1,0x99ddff,new Vec3(0,1,0));}
+    private static void field(Level l,double x,double y,double z,int kind,double size,int color,Vec3 direction){field(l,x,y,z,kind,size,color,direction,12);}
+    private static void field(Level l,double x,double y,double z,int kind,double size,int color,Vec3 direction,int lifetime){if(l instanceof ServerLevel s)ArcEffects.field(s,new com.mohistmc.academy.network.FieldEffectPacket(kind,new Vec3(x,y,z),direction.lengthSqr()<1e-6?new Vec3(0,0,1):direction.normalize(),(float)Math.clamp(size,.05,32),color,Math.clamp(lifetime,1,100)));}
+    public static void intensifyActivation(net.minecraft.world.entity.Entity target){if(target.level() instanceof ServerLevel s)ArcEffects.intensify(s,target.position(),target);}
     public static void meltdownBurst(Level l,double x,double y,double z,int n,double spread){burst(l,AcademyParticles.MELTDOWN.get(),x,y,z,n,spread,.04);}
     public static void meltdownMovingParticle(Level l,Vec3 position,Vec3 velocity){if(l instanceof ServerLevel s)s.sendParticles(AcademyParticles.MELTDOWN.get(),position.x,position.y,position.z,0,velocity.x,velocity.y,velocity.z,1.0);}
     public static void raySpark(Level l,double x,double y,double z,int n){burst(l,AcademyParticles.MELTDOWN.get(),x,y,z,n,.1,.02);}

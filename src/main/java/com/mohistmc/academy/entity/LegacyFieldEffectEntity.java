@@ -11,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Short-lived, non-persistent synchronized geometry used by legacy ability presentations. */
 public class LegacyFieldEffectEntity extends Entity implements com.mohistmc.academy.entity.PresentationEntity {
-    public static final int ARC=0, SHOCKWAVE=1, WAVE=2, WIND=3, PSYCHO=4, TETHER=5, JET=6, INTENSIFY=7,
+    public static final int ARC=0, SHOCKWAVE=1, WAVE=2, WIND=3, PSYCHO=4, TETHER=5, JET=6,
             TEXTURED_WAVE=8;
     private static final int LIFE_TICKS=12;
     private static final EntityDataAccessor<Integer> KIND=SynchedEntityData.defineId(LegacyFieldEffectEntity.class,EntityDataSerializers.INT);
@@ -25,7 +25,7 @@ public class LegacyFieldEffectEntity extends Entity implements com.mohistmc.acad
 
     public LegacyFieldEffectEntity(EntityType<?> type, Level level){super(type,level);noPhysics=true;noCulling=true;}
     public LegacyFieldEffectEntity configure(int kind,float size,int color,Vec3 direction){
-        return configure(kind,size,color,direction,kind==INTENSIFY?15:LIFE_TICKS);
+        return configure(kind,size,color,direction,LIFE_TICKS);
     }
     public LegacyFieldEffectEntity configure(int kind,float size,int color,Vec3 direction,int lifetime){
         entityData.set(KIND,kind);entityData.set(SIZE,Math.max(.05f,Math.min(size,32f)));entityData.set(COLOR,color);

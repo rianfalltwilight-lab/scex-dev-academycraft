@@ -128,7 +128,7 @@ public class BodyIntensifyEffect implements ChargingSkillEffect, MobCastable {
             data.setCooldown(getId(), getCooldownTicks(data.getProficiency(getId())));
         }
         AcademySounds.playSound(player, AcademySounds.EM_INTENSIFY_ACTIVATE, 0.5f, 1.0f);
-        EffectHelper.intensifyActivation(player.serverLevel(), player.getX(), player.getY(), player.getZ());
+        EffectHelper.intensifyActivation(player);
     }
 
     /** Mob cast: a full 40-tick charge, then the same self buffs and hunger; needs no target. */
@@ -138,7 +138,7 @@ public class BodyIntensifyEffect implements ChargingSkillEffect, MobCastable {
         intensify(caster, context.proficiency(), Math.max(MIN_TICKS, context.chargeTicks()));
         AcademySounds.playSound(context.level(), caster.getX(), caster.getY(), caster.getZ(),
                 AcademySounds.EM_INTENSIFY_ACTIVATE, SoundSource.HOSTILE, 0.5f, 1.0f);
-        EffectHelper.intensifyActivation(context.level(), caster.getX(), caster.getY(), caster.getZ());
+        EffectHelper.intensifyActivation(caster);
         return true;
     }
 

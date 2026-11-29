@@ -1,6 +1,7 @@
 package com.mohistmc.academy.world.effect;
 
 import com.mohistmc.academy.network.ArcEffectPacket;
+import com.mohistmc.academy.network.FieldEffectPacket;
 import com.mohistmc.academy.network.SafePayloadSender;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,6 +41,19 @@ public final class ArcEffects {
         send(level, new ArcEffectPacket(style, target.position().add(0, target.getBbHeight() / 2, 0),
                 new Vec3(target.getBbWidth() * 1.3, target.getBbHeight() * 1.3, target.getBbWidth() * 1.3),
                 target.getId(), true, life));
+    }
+
+    /** Body Intensify: arcs stepping down the body; {@code owner} lets them follow it. */
+    public static void intensify(ServerLevel level, Vec3 feet, Entity owner) {
+        send(level, new ArcEffectPacket(ArcStyle.INTENSIFY, feet, Vec3.ZERO,
+                owner == null ? ArcEffectPacket.NO_OWNER : owner.getId(), owner != null,
+                ArcStyle.INTENSIFY_LIFE));
+    }
+
+    public static void field(ServerLevel level, FieldEffectPacket packet) {
+        for (ServerPlayer viewer : level.players())
+            if (viewer.position().distanceToSqr(packet.position()) <= VIEW_RANGE_SQ)
+                SafePayloadSender.send(viewer, packet);
     }
 
     /** Right of, below and ahead of the eye. */

@@ -11,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Plays one effect side-on in front of a player, for looking at presentation without casting.
- * The {@code old_} entries are the line effects the arcs replaced, kept for comparison.
+ * The {@code field_} entries are the wind, mind-force, ring, jet and intensify effects.
  */
 public final class VfxPreview {
     public static final int LIFE = 60;
@@ -22,6 +22,7 @@ public final class VfxPreview {
 
     static {
         for (ArcStyle style : ArcStyle.values()) {
+            if (style == ArcStyle.INTENSIFY) continue;
             String name = style.surround() ? style.name().toLowerCase(java.util.Locale.ROOT)
                     : "arc_" + style.name().toLowerCase(java.util.Locale.ROOT);
             EFFECTS.put(name, style.surround()
@@ -29,10 +30,19 @@ public final class VfxPreview {
                             1.2, 2.2, null, LIFE)
                     : (viewer, centre, from, to) -> ArcEffects.beam(viewer.serverLevel(), style, from, to, LIFE));
         }
-        EFFECTS.put("old_tether", (viewer, centre, from, to) ->
+        // Horizontal rings are placed below eye level, or they would be seen edge-on.
+        EFFECTS.put("field_shockwave", (viewer, centre, from, to) ->
+                EffectHelper.shockwaveRing(viewer.serverLevel(), centre.x, centre.y - 1.5, centre.z, 2, 1.8));
+        EFFECTS.put("field_wind", (viewer, centre, from, to) ->
+                EffectHelper.windBurst(viewer.serverLevel(), centre.x, centre.y - 1, centre.z, 20, 1.4));
+        EFFECTS.put("field_psycho", (viewer, centre, from, to) ->
+                EffectHelper.psychoBurst(viewer.serverLevel(), centre.x, centre.y - 1, centre.z, 20, 1.2));
+        EFFECTS.put("field_tether", (viewer, centre, from, to) ->
                 EffectHelper.electricTether(viewer.serverLevel(), from, to, LIFE));
-        EFFECTS.put("old_spark", (viewer, centre, from, to) ->
-                EffectHelper.arcSpark(viewer.serverLevel(), centre.x, centre.y, centre.z, 3, .6, LIFE));
+        EFFECTS.put("field_jet", (viewer, centre, from, to) ->
+                EffectHelper.jetMesh(viewer.serverLevel(), centre, to));
+        EFFECTS.put("field_intensify", (viewer, centre, from, to) ->
+                ArcEffects.intensify(viewer.serverLevel(), centre.subtract(0, 1, 0), null));
     }
 
     private VfxPreview() {}

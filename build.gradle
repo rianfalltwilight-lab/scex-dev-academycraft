@@ -83,6 +83,7 @@ neoForge {
             client()
             gameDirectory = project.file(acceptanceRunRoot == null ? 'run-vfx-gate' : acceptanceRunRoot + '/vfx')
             systemProperty 'academy.vfxGate', 'true'
+            systemProperty 'academy.vfxGate.only', providers.gradleProperty('vfxOnly').getOrElse('')
             programArguments.addAll '--quickPlaySingleplayer', 'VfxGate'
         }
 

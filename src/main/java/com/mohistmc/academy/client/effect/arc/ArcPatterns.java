@@ -14,12 +14,14 @@ final class ArcPatterns {
     private ArcPatterns() {}
 
     static List<ArcShape> templates(ArcStyle style) {
-        return TEMPLATES.computeIfAbsent(style, ArcPatterns::generate);
+        ArcStyle shared = style == ArcStyle.INTENSIFY ? ArcStyle.SURROUND_THIN : style;
+        return TEMPLATES.computeIfAbsent(shared, ArcPatterns::generate);
     }
 
     static int sparkCount(ArcStyle style) {
         return switch (style) {
             case SURROUND_THIN -> 4;
+            case INTENSIFY -> 0;
             case SURROUND_NORMAL -> 6;
             case SURROUND_BOLD -> 5;
             default -> 0;
@@ -34,6 +36,7 @@ final class ArcPatterns {
             case CHARGING -> set(ArcShape.Settings.of(.1, 1.2, 5, .3), 20, 20, 20, random);
             case STRONG -> set(ArcShape.Settings.of(.3, 1.4, 5, .3), 20, 20, 20, random);
             case AOE -> set(ArcShape.Settings.of(.13, 1.2, 5, .28), 20, 20, 20, random);
+            case INTENSIFY -> throw new IllegalStateException("shares the thin surround templates");
             case SURROUND_THIN -> set(ArcShape.Settings.of(.2, .8, 3, .7).withWidthShrink(.9), 10, 1.5, 2, random);
             case SURROUND_NORMAL -> set(ArcShape.Settings.of(.3, .8, 3, .7).withWidthShrink(.9), 10, 3, 4, random);
             case SURROUND_BOLD -> set(ArcShape.Settings.of(.35, 1.2, 3, .45).withWidthShrink(.9), 10, 3.5, 4.5, random);
