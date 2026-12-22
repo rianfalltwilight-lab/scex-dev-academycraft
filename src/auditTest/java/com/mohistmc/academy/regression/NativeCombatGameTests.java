@@ -4,6 +4,7 @@ import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
 import com.mohistmc.academy.skill.AbilityCategory;
+import com.mohistmc.academy.skill.PlayerAbilityDataCodec;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -221,14 +222,14 @@ public final class NativeCombatGameTests {
         f.ready(() -> {
             f.prepareAttack(0, false);
             PlayerAbilityData data = f.armour(f.target);
-            var before = data.toSyncTag().copy();
+            var before = PlayerAbilityDataCodec.save(data);
             f.faceTarget(180);
             check(f.target.isBlocking(), "Shield never reached its native use threshold");
             Arrow front = new Arrow(h.getLevel(), f.actor(0), new ItemStack(Items.ARROW), null);
             front.setBaseDamage(2);
             f.collide(front);
             near(f.target.getHealth(), 100, "Front arrow passed through shield");
-            check(energy(chest) == ImagEnergyArmorItem.MAX_ENERGY && before.equals(data.toSyncTag()),
+            check(energy(chest) == ImagEnergyArmorItem.MAX_ENERGY && before.equals(PlayerAbilityDataCodec.save(data)),
                     "Fully blocked actual arrow paid IF/CP/proficiency");
             check(f.target.getOffhandItem().getDamageValue() > 0 && front.getDeltaMovement().z < 0,
                     "Native shield durability/arrow rebound did not execute");
@@ -264,7 +265,7 @@ public final class NativeCombatGameTests {
                 ServerPlayer attacker = f.prepareAttack(i, false);
                 ItemStack chest = f.chargedChest(attacker);
                 PlayerAbilityData data = f.armour(attacker);
-                var before = data.toSyncTag().copy();
+                var before = PlayerAbilityDataCodec.save(data);
                 float cp = data.getCurrentCp(), overload = data.getCurrentOverload();
                 f.observer.cancelMelee = i == 1;
                 f.faceTarget(i == 2 ? 180 : 0);
@@ -288,7 +289,7 @@ public final class NativeCombatGameTests {
                     LogUtils.getLogger().info("NATIVE_COMBAT_THORNS raw={} cpCost={} ifCost={} abilityContext={}",
                             hit.amount, cp - data.getCurrentCp(), ImagEnergyArmorItem.MAX_ENERGY - energy(chest), hit.ability);
                 } else {
-                    check(reflected.isEmpty() && before.equals(data.toSyncTag()) && energy(chest) == ImagEnergyArmorItem.MAX_ENERGY,
+                    check(reflected.isEmpty() && before.equals(PlayerAbilityDataCodec.save(data)) && energy(chest) == ImagEnergyArmorItem.MAX_ENERGY,
                             "Canceled/shielded actual melee triggered Thorns or paid attacker defenses");
                     near(f.target.getHealth(), 100, "Rejected melee damaged the shield/Thorns wearer");
                     check(attacker.getMainHandItem().getDamageValue() == 0,

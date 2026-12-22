@@ -4,7 +4,7 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.network.LocationTeleportActionPacket;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
-import com.mohistmc.academy.skill.PlayerAbilityData.TeleportLocation;
+import com.mohistmc.academy.skill.TeleportLocation;
 import com.mohistmc.academy.world.AcademySounds;
 import java.util.List;
 import java.util.Locale;

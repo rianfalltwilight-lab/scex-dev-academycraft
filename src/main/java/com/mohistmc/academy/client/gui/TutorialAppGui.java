@@ -407,7 +407,7 @@ public class TutorialAppGui extends AcademyScreen {
     private String resolveMisaka(String text) {
         if (!text.contains("{@MISAKANAME@}")) return text;
         Minecraft mc = Minecraft.getInstance();
-        int id = mc.player != null ? mc.player.getData(AcademyAttachments.PLAYER_ABILITY).getMisakaId() : -1;
+        int id = mc.player != null ? mc.player.getData(AcademyAttachments.PLAYER_ABILITY).terminal().getMisakaId() : -1;
         String name = id >= 0 ? Component.translatable("academy.tutorial.misaka", id).getString() : "misaka0000";
         return text.replace("{@MISAKANAME@}", "§l" + name + "§r");
     }

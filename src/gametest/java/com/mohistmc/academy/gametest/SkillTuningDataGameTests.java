@@ -121,13 +121,6 @@ public final class SkillTuningDataGameTests {
             data.setCooldownRaw("mag_movement", 50);
             if (data.getCooldownTicks("mag_movement") != 50) { helper.fail("raw setter scaled"); return; }
 
-            int synced = PlayerAbilityData.fromSyncTag(data.toSyncTag()).getCooldownTicks("arc_gen");
-            if (synced != 200) { helper.fail("fromSyncTag re-scaled to " + synced); return; }
-            PlayerAbilityData runtime = detached(AbilityCategory.ELECTROMASTER, 1);
-            runtime.applyRuntimeSyncTag(data.toRuntimeSyncTag());
-            if (runtime.getCooldownTicks("arc_gen") != 200) {
-                helper.fail("applyRuntimeSyncTag re-scaled to " + runtime.getCooldownTicks("arc_gen")); return;
-            }
             var provider = helper.getLevel().registryAccess();
             CompoundTag saved = PlayerAbilityDataCodec.INSTANCE.write(data, provider);
             int loaded = PlayerAbilityDataCodec.INSTANCE.read(player, saved, provider).getCooldownTicks("arc_gen");

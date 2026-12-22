@@ -3,6 +3,7 @@ package com.mohistmc.academy.gametest.recheck;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.skill.AbilityCategory;
+import com.mohistmc.academy.skill.PlayerAbilityDataCodec;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -95,7 +96,7 @@ public final class RecheckCompatDamageGameTests {
                 worn = WornCloak.equip(player);
                 player.setHealth(player.getMaxHealth()); player.invulnerableTime = 0;
                 float healthBefore = player.getHealth();
-                CompoundTag before = data.toSyncTag().copy();
+                CompoundTag before = PlayerAbilityDataCodec.save(data);
                 DamageSource source = mode.equals("lightning_insulation")
                         ? player.damageSources().lightningBolt()
                         : mode.equals("offense_armour") ? player.damageSources().playerAttack(attacker.player())
@@ -104,7 +105,7 @@ public final class RecheckCompatDamageGameTests {
                         ? AcademyDamageHelper.hurt(attacker.player(), player, source, 8)
                         : player.hurt(source, 8);
                 boolean cloakUsed = player.getCooldowns().isOnCooldown(worn.item);
-                CompoundTag after = data.toSyncTag();
+                CompoundTag after = PlayerAbilityDataCodec.save(data);
                 LogUtils.getLogger().info("RECHECK_COMPAT_CLOAK mode={} incoming={} accepted={} health={}=>{} cloakCooldown={} cp={}=>{} zeroAtLowest={} canceledAtLowest={}",
                         mode, observer.seen, accepted, healthBefore, player.getHealth(), cloakUsed,
                         before.getFloat("cp"), after.getFloat("cp"), observer.amount == 0, observer.canceled);

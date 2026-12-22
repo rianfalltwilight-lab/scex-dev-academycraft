@@ -42,11 +42,11 @@ public final class TutorialUnlocks {
     /** Returns the newly activated tutorial id, or {@code null} if unchanged. */
     public static String activateForItem(PlayerAbilityData data, String itemId) {
         String tutorialId = tutorialForItem(itemId);
-        return tutorialId != null && data.activateTutorial(tutorialId) ? tutorialId : null;
+        return tutorialId != null && data.tutorial().activate(tutorialId) ? tutorialId : null;
     }
 
     /** Migrates existing obtained-item history without replaying old notifications. */
     public static void reconcile(PlayerAbilityData data) {
-        for (String itemId : data.getObtainedItems()) activateForItem(data, itemId);
+        for (String itemId : data.tutorial().obtained().keys()) activateForItem(data, itemId);
     }
 }

@@ -36,7 +36,7 @@ public final class AbilityDataSyncGameTests {
         var data = seed(peer.player);
         data.syncFullTo(peer.player);
         var initial = peer.drain();
-        h.assertTrue(initial.size() == 1 && initial.getFirst() instanceof SyncAbilityDataPacket,
+        h.assertTrue(initial.size() == 1 && AbilitySyncWire.full(initial.getFirst()),
                 "Initial registered channel did not emit exactly one complete snapshot");
         h.runAfterDelay(45, () -> {
             try {
@@ -49,44 +49,36 @@ public final class AbilityDataSyncGameTests {
     }
 
     @GameTest(template = "empty", batch = "data_sync", timeoutTicks = 120)
-    public static void actualRecoverySendsOnlyRuntimeDeltasAndMeasuresBytes(GameTestHelper h) {
+    public static void actualRecoverySendsOnlyChangedFieldsAndMeasuresBytes(GameTestHelper h) {
         Peer peer = new Peer(h), observer = new Peer(h);
         var data = seed(peer.player);
-        for (int i = 0; i < 160; i++) data.markObtained("minecraft:audit_item_" + i);
-        for (int i = 0; i < 100; i++) data.addLoadedMedia("audit_media_" + i);
+        for (int i = 0; i < 160; i++) data.tutorial().markObtained("minecraft:audit_item_" + i);
+        for (int i = 0; i < 100; i++) data.terminal().addMedia("audit_media_" + i);
         data.setCurrentCp(100);
         data.setCurrentOverload(90);
         data.setCooldown("arc_gen", 200);
         data.syncFullTo(peer.player);
-        var initial = (SyncAbilityDataPacket)peer.drain().getFirst();
-        PlayerAbilityData client = PlayerAbilityData.fromSyncTag(initial.data());
+        PlayerAbilityData client = received(peer.drain().getFirst());
         observer.drain();
-        var legacyTag = initial.data().copy();
-        legacyTag.remove("cp_recovery_delay"); legacyTag.remove("overload_recovery_delay");
-        int oldThreeSnapshots = AbilitySyncWire.bytes(new SyncAbilityDataPacket(legacyTag)) * 3;
         h.runAfterDelay(60, () -> {
             try {
                 List<CustomPacketPayload> packets = peer.drain();
                 h.assertTrue(packets.size() >= 10 && packets.size() <= 13,
                         "Expected bounded 5-tick runtime updates over 60 natural player ticks: " + packets.size());
                 for (var packet : packets) {
-                    h.assertTrue(packet instanceof SyncAbilityRuntimePacket, "Recovery resent full/configuration state");
-                    var delta = ((SyncAbilityRuntimePacket)packet).data();
-                    h.assertTrue(!delta.contains("learned") && !delta.contains("presets")
-                            && !delta.contains("obtained") && !delta.contains("loaded_media")
-                            && !delta.contains("proficiency"), "Unchanged collections leaked into a runtime delta");
-                    client.applyRuntimeSyncTag(delta);
+                    h.assertTrue(Set.of("cp", "overload", "cp_delay", "overload_delay", "cooldowns")
+                            .containsAll(AbilitySyncWire.fields(packet)), "Unchanged fields were resent: " + packet);
+                    AbilitySyncWire.apply(packet, client);
                 }
                 h.assertTrue(client.getCurrentCp() > 100 && client.getCurrentOverload() < 90
                                 && client.getCooldownTicks("arc_gen") < 160 && client.getCooldownTicks("arc_gen") >= 130,
                         "Runtime deltas did not carry real regeneration and cooldown ticking");
-                h.assertTrue(client.getObtainedItems().size() == 160 && client.getLoadedMedia().size() == 100,
+                h.assertTrue(client.tutorial().obtained().keys().size() == 160 && client.terminal().media().size() == 100,
                         "Runtime application overwrote profile collections");
                 h.assertTrue(observer.drain().isEmpty(), "Owner ability state leaked to another player");
                 int actual = packets.stream().mapToInt(AbilitySyncWire::bytes).sum();
-                h.assertTrue(actual < oldThreeSnapshots, "Rich-profile runtime bytes did not improve over prior 20-tick full snapshots");
-                LogUtils.getLogger().info("DATA_SYNC_ACTIVE_PASS ticks=60 {} legacySameProfileThreeSnapshotsBytes={} transportFramingExcluded=true",
-                        AbilitySyncWire.summary(packets), oldThreeSnapshots);
+                h.assertTrue(actual <= 40 * packets.size(), "Recovery took " + actual + " bytes in " + packets.size() + " packets");
+                LogUtils.getLogger().info("DATA_SYNC_ACTIVE_PASS ticks=60 {} transportFramingExcluded=true", AbilitySyncWire.summary(packets));
                 h.succeed();
             } finally { peer.close(); observer.close(); }
         });
@@ -98,51 +90,47 @@ public final class AbilityDataSyncGameTests {
             var data = seed(peer.player);
             data.setCurrentCp(500); data.setCooldown("arc_gen", 90); data.setProficiency("arc_gen", .25F);
             data.syncFullTo(peer.player);
-            var client = PlayerAbilityData.fromSyncTag(((SyncAbilityDataPacket)peer.drain().getFirst()).data());
-            data.installApp("audit_app"); data.addLoadedMedia("audit_song"); data.activateTutorial("audit_tutorial");
-            data.setSlot(2, 1, "arc_gen"); data.addTeleportLocation(new PlayerAbilityData.TeleportLocation(
+            var client = received(peer.drain().getFirst());
+            data.terminal().installApp("audit_app"); data.terminal().addMedia("audit_song"); data.tutorial().activate("audit_tutorial");
+            data.setSlot(2, 1, "arc_gen"); data.teleportLocations().add(new TeleportLocation(
                     "Home", "minecraft:overworld", 1, 64, 2));
             data.syncTo(peer.player);
             var changed = peer.drain();
-            h.assertTrue(changed.size() == 2 && changed.get(0) instanceof SyncAbilityProfilePacket
-                            && changed.get(1) instanceof SyncAbilityRuntimePacket,
-                    "Profile change did not emit ordered configuration and runtime state");
-            client = client.withProfileSyncTag(((SyncAbilityProfilePacket)changed.get(0)).data());
-            client.applyRuntimeSyncTag(((SyncAbilityRuntimePacket)changed.get(1)).data());
-            h.assertTrue(client.hasApp("audit_app") && client.hasLoadedMedia("audit_song")
-                            && client.hasActivatedTutorial("audit_tutorial") && "arc_gen".equals(client.getPreset(2).getSlot(1))
-                            && client.getTeleportLocations().size() == 1 && client.getCurrentCp() == 500
+            h.assertTrue(changed.size() == 1 && AbilitySyncWire.fields(changed.getFirst())
+                            .equals(List.of("presets", "apps", "media", "tutorials", "locations")),
+                    "Profile change did not emit exactly the changed fields: " + changed);
+            AbilitySyncWire.apply(changed.getFirst(), client);
+            h.assertTrue(client.terminal().hasApp("audit_app") && client.terminal().hasMedia("audit_song")
+                            && client.tutorial().isActivated("audit_tutorial") && "arc_gen".equals(client.getPreset(2).getSlot(1))
+                            && client.teleportLocations().all().size() == 1 && client.getCurrentCp() == 500
                             && client.getCooldownTicks("arc_gen") == 90 && client.getProficiency("arc_gen") == .25F,
                     "Profile merge lost runtime or configuration state");
             data.clearCooldowns(); data.setProficiency("arc_gen", .5F); data.setCurrentPreset(2); data.syncTo(peer.player);
             var cleared = peer.drain();
-            h.assertTrue(cleared.size() == 1 && cleared.getFirst() instanceof SyncAbilityRuntimePacket,
-                    "Progress/preset/cooldown changes resent configuration");
-            client.applyRuntimeSyncTag(((SyncAbilityRuntimePacket)cleared.getFirst()).data());
+            h.assertTrue(cleared.size() == 1 && AbilitySyncWire.fields(cleared.getFirst())
+                            .equals(List.of("cooldowns", "proficiency", "current_preset")),
+                    "Progress/preset/cooldown changes resent configuration: " + cleared);
+            AbilitySyncWire.apply(cleared.getFirst(), client);
             h.assertTrue(!client.isOnCooldown("arc_gen") && client.getProficiency("arc_gen") == .5F
-                    && client.getCurrentPresetIndex() == 2 && client.hasApp("audit_app"), "Explicit runtime removals were lost");
+                    && client.getCurrentPresetIndex() == 2 && client.terminal().hasApp("audit_app"), "Explicit runtime removals were lost");
             data.syncTo(peer.player);
             h.assertTrue(peer.drain().isEmpty(), "Repeated identical explicit synchronization was not suppressed");
-            data.resendRuntimeTo(peer.player);
-            h.assertTrue(peer.drain().size() == 1, "Bounded stale-UI correction could not resend unchanged runtime");
+            data.resendPresetTo(peer.player);
+            h.assertTrue(peer.drain().size() == 1, "Bounded stale-UI correction could not resend the unchanged preset");
             data.setPlayerLevel(3); data.learnSkill("brain_course"); data.syncTo(peer.player);
             var course = peer.drain();
-            h.assertTrue(course.size() == 2 && course.get(0) instanceof SyncAbilityProfilePacket
-                    && course.get(1) instanceof SyncAbilityRuntimePacket, "Level/course update was not a profile/runtime pair");
-            client = client.withProfileSyncTag(((SyncAbilityProfilePacket)course.get(0)).data());
-            client.applyRuntimeSyncTag(((SyncAbilityRuntimePacket)course.get(1)).data());
+            h.assertTrue(course.size() == 1, "Level/course update was split: " + course);
+            AbilitySyncWire.apply(course.getFirst(), client);
             h.assertTrue(client.getPlayerLevel() == 3 && client.hasLearnedSkill("brain_course")
                     && client.getMaxCp() == data.getMaxCp() && client.getCurrentCp() == data.getCurrentCp(),
                     "Changed level/course derived resource cap or refill diverged on client");
             data.reset(); data.syncTo(peer.player);
             var reset = peer.drain();
-            h.assertTrue(reset.size() == 2 && reset.get(0) instanceof SyncAbilityProfilePacket
-                    && reset.get(1) instanceof SyncAbilityRuntimePacket, "Reset did not replace profile and runtime");
-            client = client.withProfileSyncTag(((SyncAbilityProfilePacket)reset.get(0)).data());
-            client.applyRuntimeSyncTag(((SyncAbilityRuntimePacket)reset.get(1)).data());
+            h.assertTrue(reset.size() == 1, "Reset was split: " + reset);
+            AbilitySyncWire.apply(reset.getFirst(), client);
             h.assertTrue(!client.hasAbility() && client.getPlayerLevel() == 0 && client.getLearnedSkills().isEmpty()
                     && client.getMaxCp() == PlayerAbilityData.BASE_MAX_CP && client.getCurrentCp() == data.getCurrentCp()
-                    && client.getProficiency("arc_gen") == 0 && client.hasApp("audit_app"),
+                    && client.getProficiency("arc_gen") == 0 && client.terminal().hasApp("audit_app"),
                     "Cleared category/learned/proficiency did not replace previous client state");
             h.succeed();
         }
@@ -152,22 +140,20 @@ public final class AbilityDataSyncGameTests {
     public static void actualDimensionAndDiskReconnectEachSendFullState(GameTestHelper h) {
         GameProfile profile;
         try (Peer peer = new Peer(h)) {
-            var data = seed(peer.player); data.installApp("audit_reconnect"); data.setProficiency("arc_gen", .375F);
+            var data = seed(peer.player); data.terminal().installApp("audit_reconnect"); data.setProficiency("arc_gen", .375F);
             data.syncFullTo(peer.player); peer.drain();
             var nether = peer.player.server.getLevel(Level.NETHER);
             h.assertTrue(nether != null, "Nether fixture missing");
             peer.player.teleportTo(nether, peer.player.getX(), 200, peer.player.getZ(), Set.of(), 0, 0);
             var dimension = peer.drain();
-            h.assertTrue(dimension.stream().anyMatch(p -> p instanceof SyncAbilityDataPacket),
+            h.assertTrue(dimension.stream().anyMatch(AbilitySyncWire::full),
                     "Actual dimension event failed to send complete state");
             profile = peer.player.getGameProfile();
         }
         try (Peer peer = new Peer(h, profile, false)) {
             var reconnect = peer.drain();
-            var complete = reconnect.stream().filter(p -> p instanceof SyncAbilityDataPacket)
-                    .map(p -> (SyncAbilityDataPacket)p).findFirst().orElseThrow();
-            var restored = PlayerAbilityData.fromSyncTag(complete.data());
-            h.assertTrue(restored.hasApp("audit_reconnect") && restored.getProficiency("arc_gen") == .375F,
+            var restored = received(reconnect.stream().filter(AbilitySyncWire::full).findFirst().orElseThrow());
+            h.assertTrue(restored.terminal().hasApp("audit_reconnect") && restored.getProficiency("arc_gen") == .375F,
                     "Disk reload/login snapshot omitted previously saved profile or progress");
             h.succeed();
         }
@@ -176,7 +162,7 @@ public final class AbilityDataSyncGameTests {
     @GameTest(template = "empty", batch = "data_sync", timeoutTicks = 100)
     public static void actualDeathRespawnReplacesSnapshotAndKeepsPersistentProfile(GameTestHelper h) {
         Peer peer = new Peer(h);
-        var data = seed(peer.player); data.installApp("audit_respawn"); data.setProficiency("arc_gen", .625F);
+        var data = seed(peer.player); data.terminal().installApp("audit_respawn"); data.setProficiency("arc_gen", .625F);
         data.syncFullTo(peer.player); peer.drain();
         h.runAfterDelay(65, () -> {
             try {
@@ -191,23 +177,27 @@ public final class AbilityDataSyncGameTests {
                         "Native respawn handler did not rebind its listener to the replacement player");
                 peer.player = replacement;
                 var packets = peer.drain();
-                h.assertTrue(packets.stream().anyMatch(p -> p instanceof SyncAbilityDataPacket),
+                h.assertTrue(packets.stream().anyMatch(AbilitySyncWire::full),
                         "Respawn emitted no complete payload after flush: " + AbilitySyncWire.summary(packets)
-                                + " channel=" + SafePayloadSender.canSend(peer.player, SyncAbilityDataPacket.TYPE));
-                var full = packets.stream().filter(p -> p instanceof SyncAbilityDataPacket)
-                        .map(p -> (SyncAbilityDataPacket)p).findFirst().orElseThrow();
-                var client = PlayerAbilityData.fromSyncTag(full.data());
-                h.assertTrue(client.hasApp("audit_respawn") && client.getProficiency("arc_gen") == .625F,
+                                + " channel=" + SafePayloadSender.canSend(peer.player, SyncAbilityPacket.TYPE));
+                var client = received(packets.stream().filter(AbilitySyncWire::full).findFirst().orElseThrow());
+                h.assertTrue(client.terminal().hasApp("audit_respawn") && client.getProficiency("arc_gen") == .625F,
                         "Respawn full synchronization lost copied attachment data");
                 h.succeed();
             } finally { peer.close(); }
         });
     }
 
+    private static PlayerAbilityData received(CustomPacketPayload packet) {
+        var client = new PlayerAbilityData();
+        AbilitySyncWire.apply(packet, client);
+        return client;
+    }
+
     static PlayerAbilityData seed(ServerPlayer player) {
         var data = new PlayerAbilityData();
         data.setCurrentAbility(AbilityCategory.ELECTROMASTER); data.setPlayerLevel(5);
-        data.learnSkill("arc_gen"); data.setSlot(0, 0, "arc_gen"); data.setTerminalInstalled(true);
+        data.learnSkill("arc_gen"); data.setSlot(0, 0, "arc_gen"); data.terminal().setInstalled(true);
         data.setCurrentCp(data.getMaxCp()); data.setCurrentOverload(0);
         player.setData(AcademyAttachments.PLAYER_ABILITY, data);
         return data;
@@ -228,7 +218,7 @@ public final class AbilityDataSyncGameTests {
             player.setGameMode(GameType.SURVIVAL); player.setNoGravity(true);
             var pos = h.absolutePos(new BlockPos(2, 2, 2)); player.setPos(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
             player.server.getConnection().getConnections().add(connection);
-            h.assertTrue(SafePayloadSender.canSend(player, SyncAbilityRuntimePacket.TYPE), "New runtime payload channel unregistered");
+            h.assertTrue(SafePayloadSender.canSend(player, SyncAbilityPacket.TYPE), "Ability payload channel unregistered");
             h.testInfo.addListener(this);
             if (drainLogin) drain();
         }

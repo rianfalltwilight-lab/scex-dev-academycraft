@@ -205,8 +205,8 @@ public final class FreqTransmitterGameTests {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.setPos(source.getX() + 0.5, source.getY(), source.getZ() - 0.5);
         var data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-        data.setTerminalInstalled(true);
-        data.installApp(AppRegistry.FREQ_TRANSMITTER.getAppId());
+        data.terminal().setInstalled(true);
+        data.terminal().installApp(AppRegistry.FREQ_TRANSMITTER.getAppId());
         return player;
     }
 }

@@ -1,8 +1,7 @@
 package com.mohistmc.academy.skill;
 
-import java.util.Arrays;
-
-public class SkillPreset {
+/** 一套技能槽。要改槽位请用 {@link PlayerAbilityData#setSlot}，否则改动不会同步给客户端。 */
+public final class SkillPreset {
 
     public static final int SLOT_COUNT = 4;
 
@@ -13,27 +12,8 @@ public class SkillPreset {
         return slots[index];
     }
 
-    public void setSlot(int index, String skillId) {
+    void setSlot(int index, String skillId) {
         if (index < 0 || index >= SLOT_COUNT) return;
         slots[index] = skillId;
-    }
-
-    public void clearSlot(int index) {
-        if (index < 0 || index >= SLOT_COUNT) return;
-        slots[index] = null;
-    }
-
-    public void clearAll() {
-        Arrays.fill(slots, null);
-    }
-
-    public boolean isEmpty(int index) {
-        return getSlot(index) == null;
-    }
-
-    public Skill getSkillInSlot(int index) {
-        String id = getSlot(index);
-        if (id == null) return null;
-        return SkillRegistry.getSkill(id);
     }
 }

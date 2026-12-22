@@ -77,9 +77,9 @@ public class ServerListener {
     private static void grantLegacyTutorialItem(net.minecraft.server.level.ServerPlayer player) {
         if (!ACConfig.Server.giveCloudTerminal()) return;
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-        if (data.isTutorialItemGranted()) return;
+        if (data.tutorial().isItemGranted()) return;
 
-        data.setTutorialItemGranted(true);
+        data.tutorial().setItemGranted(true);
         ItemStack stack = new ItemStack(AcademyItems.TUTORIAL.get());
         // generic.tutorialToInventory: hand it over directly; a full inventory still drops it (1.0.7).
         if (ACConfig.Server.tutorialToInventory() && player.getInventory().add(stack)) {
@@ -91,7 +91,7 @@ public class ServerListener {
         if (!player.serverLevel().addFreshEntity(drop)) {
             // Entity creation can be canceled by an integration.  Leave the
             // grant retryable instead of permanently losing the item.
-            data.setTutorialItemGranted(false);
+            data.tutorial().setItemGranted(false);
             return;
         }
         data.syncTo(player);
@@ -113,8 +113,8 @@ public class ServerListener {
     private static void markObtained(Player player, Item item) {
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
         String itemId = BuiltInRegistries.ITEM.getKey(item).toString();
-        if (!data.hasObtained(itemId)) {
-            data.markObtained(itemId);
+        if (!data.tutorial().hasObtained(itemId)) {
+            data.tutorial().markObtained(itemId);
             String tutorialId = TutorialUnlocks.activateForItem(data, itemId);
             if (tutorialId != null && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                 NeoForge.EVENT_BUS.post(new com.mohistmc.academy.api.event.TutorialEvents.Activated(

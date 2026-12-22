@@ -18,7 +18,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
@@ -43,7 +42,6 @@ public final class DataSyncClientGate {
     private static boolean worldRequested, initialized, done;
     private static CompletableFuture<Void> operation;
     private static volatile Throwable recorderFailure;
-    private static volatile int baselineFullBytes;
     private static volatile boolean saveRequested, saveCompleted;
     private static volatile Throwable saveFailure;
     private static Path checkpointPath;
@@ -109,25 +107,27 @@ public final class DataSyncClientGate {
                 int requested = phase;
                 operation = server(mc, player -> prepare(requested, player));
             }
-            if (++waited > 600) throw new IllegalStateException("client phase did not converge: " + phase);
+            if (++waited > 600) {
+                var seen = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
+                throw new IllegalStateException("client phase did not converge: " + phase + " cp=" + seen.getCurrentCp() + "/" + seen.getMaxCp()
+                        + " overload=" + seen.getCurrentOverload() + " cooldown=" + seen.getCooldownTicks("arc_gen") + " " + RECEIVED);
+            }
             if (!operation.isDone()) return;
             operation.getNow(null);
             PlayerAbilityData client = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
             if (!accepted(mc, client)) return;
             var actual = new ArrayList<>(RECEIVED);
             if (phase == 0 || phase == 5 || phase == 6 || phase == 7)
-                require(actual.stream().anyMatch(p -> p instanceof SyncAbilityDataPacket), "Lifecycle phase omitted full packet");
+                require(actual.stream().anyMatch(AbilitySyncWire::full), "Lifecycle phase omitted full packet");
             if (phase == 1) require(actual.isEmpty(), "Idle client received redundant ability state");
             if (phase == 2) {
-                require(actual.size() >= 4 && actual.stream().allMatch(p -> p instanceof SyncAbilityRuntimePacket),
-                        "Dynamic resource phase resent profile or full data");
+                require(actual.size() >= 4 && actual.stream().noneMatch(p -> AbilitySyncWire.fields(p).contains("obtained")),
+                        "Dynamic resource phase resent collections");
                 int bytes = actual.stream().mapToInt(AbilitySyncWire::bytes).sum();
-                require(bytes < baselineFullBytes * 2, "Dynamic two-second sample exceeded previous full snapshots");
-                EVIDENCE.add("MEASURE activeClientTicks=40 legacyTwoFullPayloadBytes=" + baselineFullBytes * 2
-                        + " actual=" + AbilitySyncWire.summary(actual) + " excludesTransportFraming=true");
+                require(bytes < 60 * actual.size(), "Dynamic two-second sample took " + bytes + " bytes");
+                EVIDENCE.add("MEASURE activeClientTicks=40 actual=" + AbilitySyncWire.summary(actual) + " excludesTransportFraming=true");
             }
-            if (phase == 3) require(actual.stream().anyMatch(p -> p instanceof SyncAbilityProfilePacket)
-                    && actual.stream().noneMatch(p -> p instanceof SyncAbilityDataPacket), "Configuration change used wrong packet class");
+            if (phase == 3) require(actual.stream().noneMatch(AbilitySyncWire::full), "Configuration change resent everything");
             EVIDENCE.add("PASS player sync phase=" + phase + " " + description(phase) + " " + AbilitySyncWire.summary(actual));
             phase++; operation = null;
         } catch (Throwable failure) { finish(mc, failure); }
@@ -191,27 +191,23 @@ public final class DataSyncClientGate {
         switch (stage) {
             case 0 -> {
                 data = AbilityDataSyncGameTests.seed(player);
-                for (int i = 0; i < 160; i++) data.markObtained("minecraft:audit_item_" + i);
-                for (int i = 0; i < 100; i++) data.addLoadedMedia("audit_media_" + i);
+                for (int i = 0; i < 160; i++) data.tutorial().markObtained("minecraft:audit_item_" + i);
+                for (int i = 0; i < 100; i++) data.terminal().addMedia("audit_media_" + i);
                 player.setNoGravity(true);
-                var legacy = data.toSyncTag(); legacy.remove("cp_recovery_delay"); legacy.remove("overload_recovery_delay");
-                baselineFullBytes = AbilitySyncWire.bytes(new SyncAbilityDataPacket(legacy));
                 data.syncFullTo(player);
             }
             case 1 -> { /* Observe natural ticks with full CP and no cooldown. */ }
             case 2 -> {
-                require(data.tryConsumeDynamic(900, 35), "Actual resource transaction rejected fixture");
+                require(data.tryConsumeDynamic(3000, 300), "Actual resource transaction rejected fixture");
                 data.setCooldown("arc_gen", 160); data.syncTo(player);
             }
             case 3 -> {
-                data.installApp("audit_client_profile"); data.addLoadedMedia("audit_client_song");
-                data.activateTutorial("audit_client_tutorial"); data.setSlot(2, 1, "arc_gen"); data.setCurrentPreset(2);
+                data.terminal().installApp("audit_client_profile"); data.terminal().addMedia("audit_client_song");
+                data.tutorial().activate("audit_client_tutorial"); data.setSlot(2, 1, "arc_gen"); data.setCurrentPreset(2);
                 data.setProficiency("arc_gen", .625F); data.syncTo(player);
             }
             case 4 -> {
-                CompoundTag reset = new CompoundTag(); reset.putFloat("cp", data.getMaxCp()); reset.putFloat("overload", 0);
-                reset.putInt("cp_recovery_delay", 0); reset.putInt("overload_recovery_delay", 0);
-                reset.put("cooldowns", new CompoundTag()); data.applyRuntimeSyncTag(reset); data.syncTo(player);
+                data.recoverAll(); data.clearCooldowns(); data.syncTo(player);
             }
             case 5, 6 -> {
                 var target = player.server.getLevel(stage == 5 ? Level.NETHER : Level.OVERWORLD);
@@ -233,22 +229,22 @@ public final class DataSyncClientGate {
 
     private static boolean accepted(Minecraft mc, PlayerAbilityData data) {
         return switch (phase) {
-            case 0 -> data.getObtainedItems().size() == 160 && data.getLoadedMedia().size() == 100
+            case 0 -> data.tutorial().obtained().keys().size() == 160 && data.terminal().media().size() == 100
                     && data.hasLearnedSkill("arc_gen") && data.getPlayerLevel() == 5;
             case 1 -> waited >= 60;
             case 2 -> waited >= 40 && data.getCurrentCp() < data.getMaxCp() && data.getCurrentOverload() > 0
                     && data.getCooldownTicks("arc_gen") > 0 && data.getCooldownTicks("arc_gen") < 160;
-            case 3 -> data.hasApp("audit_client_profile") && data.hasLoadedMedia("audit_client_song")
-                    && data.hasActivatedTutorial("audit_client_tutorial") && "arc_gen".equals(data.getPreset(2).getSlot(1))
+            case 3 -> data.terminal().hasApp("audit_client_profile") && data.terminal().hasMedia("audit_client_song")
+                    && data.tutorial().isActivated("audit_client_tutorial") && "arc_gen".equals(data.getPreset(2).getSlot(1))
                     && data.getCurrentPresetIndex() == 2 && data.getProficiency("arc_gen") == .625F;
             case 4 -> waited >= 6 && !data.isOnCooldown("arc_gen") && data.getCurrentCp() == data.getMaxCp()
-                    && data.getCurrentOverload() == 0 && data.hasApp("audit_client_profile");
-            case 5 -> mc.level.dimension().equals(Level.NETHER) && data.hasApp("audit_client_profile")
+                    && data.getCurrentOverload() == 0 && data.terminal().hasApp("audit_client_profile");
+            case 5 -> mc.level.dimension().equals(Level.NETHER) && data.terminal().hasApp("audit_client_profile")
                     && data.getProficiency("arc_gen") == .625F;
-            case 6 -> mc.level.dimension().equals(Level.OVERWORLD) && data.hasApp("audit_client_profile")
+            case 6 -> mc.level.dimension().equals(Level.OVERWORLD) && data.terminal().hasApp("audit_client_profile")
                     && data.getCurrentPresetIndex() == 2;
             case 7 -> mc.player.isAlive() && mc.player.getHealth() > 1 && mc.player.getY() < 150
-                    && data.hasApp("audit_client_profile") && data.getProficiency("arc_gen") == .625F;
+                    && data.terminal().hasApp("audit_client_profile") && data.getProficiency("arc_gen") == .625F;
             default -> false;
         };
     }

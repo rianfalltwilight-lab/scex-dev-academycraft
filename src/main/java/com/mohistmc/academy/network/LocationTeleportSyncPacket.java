@@ -1,6 +1,6 @@
 package com.mohistmc.academy.network;
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.skill.PlayerAbilityData.TeleportLocation;
+import com.mohistmc.academy.skill.TeleportLocation;
 import io.netty.buffer.ByteBuf;import java.util.*;
 import net.minecraft.network.codec.*;import net.minecraft.network.protocol.common.custom.CustomPacketPayload;import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;

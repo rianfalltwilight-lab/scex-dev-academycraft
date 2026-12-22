@@ -56,18 +56,4 @@ public final class LegacyResourceProgression {
     public static float finiteNonNegative(float value) {
         return Float.isFinite(value) ? Math.max(0, value) : 0;
     }
-
-    public record ForcedResources(float cp, float overload) {}
-
-    /** Pure form of 1.0.7 CPData.consumeWithForce; null means hostile/non-finite input. */
-    public static ForcedResources consumeWithForce(float currentCp, float currentOverload,
-                                                   float maxOverload, float cpCost, float overloadCost) {
-        if (!Float.isFinite(currentCp) || !Float.isFinite(currentOverload) || !Float.isFinite(maxOverload)
-                || !Float.isFinite(cpCost) || !Float.isFinite(overloadCost)
-                || currentCp < 0 || currentOverload < 0 || maxOverload < 0 || cpCost < 0 || overloadCost < 0) {
-            return null;
-        }
-        return new ForcedResources(Math.max(0, currentCp - cpCost),
-                Math.clamp(currentOverload + overloadCost, 0, maxOverload));
-    }
 }

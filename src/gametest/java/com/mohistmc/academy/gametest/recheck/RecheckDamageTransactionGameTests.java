@@ -3,6 +3,7 @@ package com.mohistmc.academy.gametest.recheck;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.skill.AbilityCategory;
+import com.mohistmc.academy.skill.PlayerAbilityDataCodec;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -105,7 +106,7 @@ public final class RecheckDamageTransactionGameTests {
                 h.getLevel().getServer().setPvpAllowed(false); ACConfig.Server.PVP_ENABLED.set(true);
                 var data = ability(defender.player(), AbilityCategory.TELEKINESIS, "insulation");
                 ability(attacker.player(), AbilityCategory.ELECTROMASTER);
-                CompoundTag before = data.toSyncTag().copy();
+                CompoundTag before = PlayerAbilityDataCodec.save(data);
                 boolean accepted = AcademyDamageHelper.hurt(attacker.player(), defender.player(),
                         attacker.player().damageSources().playerAttack(attacker.player()), 10);
                 unchanged(data, before, !accepted, "vanilla-pvp");
@@ -171,7 +172,7 @@ public final class RecheckDamageTransactionGameTests {
                 check(first && player.getHealth() < 20 && player.invulnerableTime > 10 && data.getCurrentCp() < 8000,
                         "first real mitigated damage was not accepted/paid: hp=" + player.getHealth() + " cp=" + data.getCurrentCp());
                 float hp = player.getHealth();
-                CompoundTag before = data.toSyncTag().copy();
+                CompoundTag before = PlayerAbilityDataCodec.save(data);
                 boolean second = academyDamage ? AcademyDamageHelper.hurt(attacker.player(), player, source, 10)
                         : player.hurt(source, 10);
                 check(!second && player.getHealth() == hp && listener.seen == 2,
@@ -219,7 +220,7 @@ public final class RecheckDamageTransactionGameTests {
                 DamageSource source = player.damageSources().playerAttack(attacker.player());
                 check(player.isBlocking() && player.isDamageSourceBlocked(source),
                         "real shield did not reach its natural five-tick blocking state/facing");
-                CompoundTag before = data.toSyncTag().copy();
+                CompoundTag before = PlayerAbilityDataCodec.save(data);
                 int shieldBefore = player.getOffhandItem().getDamageValue();
                 float rawDamage = academyDamage ? 10 : 100; // Armour reduces 100 to 7.5: enough to wear the shield.
                 boolean accepted = academyDamage ? AcademyDamageHelper.hurt(attacker.player(), player, source, rawDamage)
@@ -371,7 +372,7 @@ public final class RecheckDamageTransactionGameTests {
                                     : VecDefense.Mode.REFLECTION);
 
                 player.setHealth(20); player.invulnerableTime = 0;
-                CompoundTag before = data.toSyncTag().copy();
+                CompoundTag before = PlayerAbilityDataCodec.save(data);
                 DamageSource source = skill.equals("ascending_air") ? player.damageSources().fall()
                         : skill.equals("insulation") && !academyDamage ? player.damageSources().lightningBolt()
                         : skill.equals("offense_armour") ? player.damageSources().playerAttack(attacker.player())
@@ -402,7 +403,7 @@ public final class RecheckDamageTransactionGameTests {
         NeoForge.EVENT_BUS.register(listener);
         try {
             ACConfig.Server.PVP_ENABLED.set(true);
-            CompoundTag before = data.toSyncTag().copy();
+            CompoundTag before = PlayerAbilityDataCodec.save(data);
             float health = defender.getHealth();
             boolean accepted = AcademyDamageHelper.hurt(attacker, defender, defender.damageSources().generic(), 10);
             check(!accepted && listener.seen == 0 && defender.getHealth() == health,
@@ -420,7 +421,7 @@ public final class RecheckDamageTransactionGameTests {
     }
 
     private static void unchanged(PlayerAbilityData data, CompoundTag before, boolean rejected, String label) {
-        CompoundTag after = data.toSyncTag();
+        CompoundTag after = PlayerAbilityDataCodec.save(data);
         LogUtils.getLogger().info("RECHECK_DAMAGE_TRANSACTION {} rejected={} cp={}=>{} growth={}=>{} proficiencyBefore={} proficiencyAfter={}",
                 label, rejected, before.getFloat("cp"), after.getFloat("cp"), before.getFloat("usage_max_cp"),
                 after.getFloat("usage_max_cp"), before.getCompound("proficiency"), after.getCompound("proficiency"));

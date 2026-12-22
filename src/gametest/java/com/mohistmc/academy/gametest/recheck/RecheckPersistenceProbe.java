@@ -36,11 +36,11 @@ public final class RecheckPersistenceProbe {
         data.setAbilityActive(true); data.setDevMode(false);
         data.setCurrentPreset(2); data.setSlot(2, 0, "flying"); data.setSlot(2, 1, "air_blade");
         data.setSlot(0, 3, "air_blade"); data.setCooldown("air_blade", 3000);
-        data.setTerminalInstalled(true); data.installApp("recheck_persistent_app");
-        data.addLoadedMedia("recheck_persistent_media");
-        data.markObtained("academy:reso_crystal"); data.activateTutorial("recheck_persistent_tutorial");
-        data.setMisakaId(234567); data.setTutorialItemGranted(true);
-        data.addTeleportLocation(new PlayerAbilityData.TeleportLocation("RecheckHome", "minecraft:overworld", 1.25, 80.5, -3.75));
+        data.terminal().setInstalled(true); data.terminal().installApp("recheck_persistent_app");
+        data.terminal().addMedia("recheck_persistent_media");
+        data.tutorial().markObtained("academy:reso_crystal"); data.tutorial().activate("recheck_persistent_tutorial");
+        data.terminal().setMisakaId(234567); data.tutorial().setItemGranted(true);
+        data.teleportLocations().add(new TeleportLocation("RecheckHome", "minecraft:overworld", 1.25, 80.5, -3.75));
         CompoundTag tag = PlayerAbilityDataCodec.INSTANCE.write(data, player.registryAccess());
         tag.putInt("cp_recovery_delay", 20000); tag.putInt("overload_recovery_delay", 20000);
         data = PlayerAbilityDataCodec.INSTANCE.read(player, tag, player.registryAccess());

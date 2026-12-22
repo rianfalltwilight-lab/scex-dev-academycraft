@@ -48,7 +48,7 @@ import com.mohistmc.academy.network.SkillKeyUpPacket;
 import com.mohistmc.academy.network.ChargingCancelPacket;
 import com.mohistmc.academy.network.SwitchPresetPacket;
 import com.mohistmc.academy.network.StartTerminalInstallPacket;
-import com.mohistmc.academy.network.SyncAbilityDataPacket;
+import com.mohistmc.academy.network.SyncAbilityPacket;
 import com.mohistmc.academy.network.SyncChargingStatePacket;
 import com.mohistmc.academy.network.SettingsConfigPacket;
 import com.mohistmc.academy.network.ToggleAbilityPacket;
@@ -86,7 +86,7 @@ public class AcademyCraft {
     public static final String MODID = "academy";
     /** Strict and mandatory on both peers: NeoForge rejects any unequal protocol before play payloads. */
     /** Payload layout generation; bump whenever any play payload or synced data schema changes. */
-    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v28-data-v4";
+    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v29-data-v4";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public AcademyCraft(IEventBus modEventBus, ModContainer modContainer) {
@@ -290,17 +290,7 @@ public class AcademyCraft {
                 ToggleAbilityPacket.STREAM_CODEC,
                 ToggleAbilityPacket::handle
         );
-        registrar.playToClient(
-                SyncAbilityDataPacket.TYPE,
-                SyncAbilityDataPacket.STREAM_CODEC,
-                SyncAbilityDataPacket::handle
-        );
-        registrar.playToClient(com.mohistmc.academy.network.SyncAbilityProfilePacket.TYPE,
-                com.mohistmc.academy.network.SyncAbilityProfilePacket.STREAM_CODEC,
-                com.mohistmc.academy.network.SyncAbilityProfilePacket::handle);
-        registrar.playToClient(com.mohistmc.academy.network.SyncAbilityRuntimePacket.TYPE,
-                com.mohistmc.academy.network.SyncAbilityRuntimePacket.STREAM_CODEC,
-                com.mohistmc.academy.network.SyncAbilityRuntimePacket::handle);
+        registrar.playToClient(SyncAbilityPacket.TYPE, SyncAbilityPacket.STREAM_CODEC, SyncAbilityPacket::handle);
         registrar.playToClient(
                 OpenDevGuiPacket.TYPE,
                 OpenDevGuiPacket.STREAM_CODEC,
