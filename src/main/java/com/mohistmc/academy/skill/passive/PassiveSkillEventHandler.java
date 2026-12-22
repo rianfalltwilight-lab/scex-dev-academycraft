@@ -11,6 +11,7 @@ import com.mohistmc.academy.skill.AbilityMutationService;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import net.minecraft.core.registries.Registries;
@@ -31,15 +32,9 @@ import net.minecraft.world.entity.projectile.ThrownExperienceBottle;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import com.mohistmc.academy.skill.AcceptedAbilityDamage;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /** Server-authoritative runtime for the two held vector defenses. */
-@EventBusSubscriber(modid = AcademyCraft.MODID)
 public final class PassiveSkillEventHandler {
     private static final ThreadLocal<Boolean> REFLECTING_DAMAGE = ThreadLocal.withInitial(() -> false);
 
@@ -63,12 +58,12 @@ public final class PassiveSkillEventHandler {
     }
 
     private static boolean valid(ServerPlayer player, PlayerAbilityData data, String id,
-                                 VecDefenseRuntime.Mode mode) {
+                                 VecDefense.Mode mode) {
         return !AbilityInterferenceService.isInterfered(player)
                 && data.isAbilityActive()
                 && data.getCurrentAbility() == AbilityCategory.VECMANIP
                 && data.hasLearnedSkill(id)
-                && VecDefenseRuntime.active(player.getUUID(), mode);
+                && VecDefense.active(player, mode);
     }
 
     private static boolean pay(PlayerAbilityData data, String skill, float cp) {
@@ -77,19 +72,6 @@ public final class PassiveSkillEventHandler {
 
     private static boolean payForced(PlayerAbilityData data, String skill, float cp) {
         return DynamicSkillRules.payForced(data, skill, cp, 0);
-    }
-
-    @SubscribeEvent
-    public static void tick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        PlayerAbilityData data = data(player);
-        if (valid(player, data, "vec_deviation", VecDefenseRuntime.Mode.DEVIATION)) {
-            deviation(player, data);
-        } else if (valid(player, data, "vec_reflection", VecDefenseRuntime.Mode.REFLECTION)) {
-            reflection(player, data);
-        } else {
-            VecDefenseRuntime.stop(player.getUUID());
-        }
     }
 
     private static boolean marked(Entity entity) {
@@ -122,10 +104,11 @@ public final class PassiveSkillEventHandler {
         return entity instanceof ThrownPotion ? 1.4f : entity instanceof Snowball ? 0.1f : 1.0f;
     }
 
-    private static void deviation(ServerPlayer player, PlayerAbilityData data) {
+    /** 矢量偏移的一 tick；返回 false 表示付不起维持消耗。 */
+    public static boolean deviation(SkillCast<VecDefense> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
         float proficiency = data.getProficiency("vec_deviation");
-        float floor = VecDefenseRuntime.overloadFloor(player.getUUID());
-        if (!data.isDevMode() && data.getCurrentOverload() < floor) data.setCurrentOverload(floor);
 
         // VecDeviationContext.s_tick terminates on a failed upkeep debit, but
         // continues the already-running tick and still force-stops nearby
@@ -137,12 +120,11 @@ public final class PassiveSkillEventHandler {
             DynamicSkillRules.tryPay(data, "vec_deviation",
                     VecDefenseLegacyMath.deviationSecondaryCp(proficiency),
                     VecDefenseLegacyMath.deviationSecondaryOverload(proficiency));
-            VecDefenseRuntime.maintained(player.getUUID(), player.level().getGameTime());
         }
 
         for (Entity entity : player.level().getEntities(player, player.getBoundingBox().inflate(5),
                 candidate -> vectorEntity(player, candidate))) {
-            if (!VecDefenseRuntime.visit(player.getUUID(), entity.getUUID())) continue;
+            if (!cast.state().visit(entity.getUUID())) continue;
             // consumeWithForce in 1.0.7 clamps CP to zero and still completes
             // the stop. Difficulty affected proficiency gain, not this debit.
             if (!payForced(data, "vec_deviation",
@@ -172,7 +154,7 @@ public final class PassiveSkillEventHandler {
             if (needsCue) vectorCue(player, cuePosition, false);
         }
 
-        if (!maintained) VecDefenseRuntime.stop(player.getUUID());
+        return maintained;
     }
 
     private static int explosionPower(LargeFireball fireball) {
@@ -181,15 +163,16 @@ public final class PassiveSkillEventHandler {
         return Math.max(0, tag.getByte("ExplosionPower"));
     }
 
-    private static void reflection(ServerPlayer player, PlayerAbilityData data) {
+    /** 矢量反射的一 tick；返回 false 表示付不起维持消耗。 */
+    public static boolean reflection(SkillCast<VecDefense> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
         float proficiency = data.getProficiency("vec_reflection");
-        float floor = VecDefenseRuntime.overloadFloor(player.getUUID());
-        if (!data.isDevMode() && data.getCurrentOverload() < floor) data.setCurrentOverload(floor);
 
         Vec3 aim = LoadedRaycast.pick(player, 20).getLocation();
         for (Entity entity : player.level().getEntities(player, player.getBoundingBox().inflate(4),
                 candidate -> vectorEntity(player, candidate))) {
-            if (!VecDefenseRuntime.visit(player.getUUID(), entity.getUUID())) continue;
+            if (!cast.state().visit(entity.getUUID())) continue;
             // Legacy awarded this as soon as an affectable entity was seen,
             // before the ordinary (non-forced) per-entity debit.
             LegacyAdvancementBridge.award(player, "vecmanip/vec_reflection");
@@ -213,11 +196,7 @@ public final class PassiveSkillEventHandler {
         }
 
         // VecReflectionContext paid normal upkeep after processing entities.
-        if (pay(data, "vec_reflection", VecDefenseLegacyMath.reflectionTickCost(proficiency))) {
-            VecDefenseRuntime.maintained(player.getUUID(), player.level().getGameTime());
-        } else {
-            VecDefenseRuntime.stop(player.getUUID());
-        }
+        return pay(data, "vec_reflection", VecDefenseLegacyMath.reflectionTickCost(proficiency));
     }
 
     /** Single audited entry for special rays that do not naturally enter the damage event. */
@@ -228,7 +207,7 @@ public final class PassiveSkillEventHandler {
                 || attacker == reflector
                 || !Float.isFinite(incoming)
                 || incoming < 0
-                || !valid(reflector, data, "vec_reflection", VecDefenseRuntime.Mode.REFLECTION)) return false;
+                || !valid(reflector, data, "vec_reflection", VecDefense.Mode.REFLECTION)) return false;
 
         // ReflectEvent in 1.0.7 was canceled solely by the live reflection
         // context. It had no damage-proportional CP debit or proficiency gain.
@@ -257,7 +236,7 @@ public final class PassiveSkillEventHandler {
         PlayerAbilityData data = data(player);
         float amount = event.getAmount();
 
-        if (valid(player, data, "vec_deviation", VecDefenseRuntime.Mode.DEVIATION)) {
+        if (valid(player, data, "vec_deviation", VecDefense.Mode.DEVIATION)) {
             float proficiency = data.getProficiency("vec_deviation");
             // min(currentCP, cost) + ordinary consume in 1.0.7 is equivalent
             // to a forced, clamped debit while preserving the defensive action.
@@ -266,13 +245,14 @@ public final class PassiveSkillEventHandler {
             event.setAmount(amount * VecDefenseLegacyMath.deviationDamageMultiplier(proficiency));
             AbilityMutationService.addSkillExp(player, data, "vec_deviation", amount * .0006f);
             vectorCue(player, player.position().add(0, player.getBbHeight() * .6, 0), false);
-        } else if (valid(player, data, "vec_reflection", VecDefenseRuntime.Mode.REFLECTION)) {
+        } else if (valid(player, data, "vec_reflection", VecDefense.Mode.REFLECTION)) {
             float proficiency = data.getProficiency("vec_reflection");
             Entity direct = event.getSource().getDirectEntity();
             java.util.UUID directId = direct == null ? null : direct.getUUID();
             String type = event.getSource().getMsgId();
             long tick = player.level().getGameTime();
-            if (VecDefenseRuntime.repeatsFullReflection(player.getUUID(), type, directId, amount, tick)) {
+            VecDefense defense = VecDefense.of(player, VecDefense.Mode.REFLECTION);
+            if (defense.repeatsFullReflection(type, directId, amount, tick)) {
                 // Still protected, but no second debit, counter-damage, cue or proficiency.
                 event.setAmount(0);
                 event.setCanceled(true);
@@ -303,7 +283,7 @@ public final class PassiveSkillEventHandler {
             LegacyAdvancementBridge.award(player, "vecmanip/vec_reflection");
             // Recorded after the counter-damage, so hits nested inside it settle normally.
             if (event.isCanceled())
-                VecDefenseRuntime.rememberFullReflection(player.getUUID(), type, directId, amount, tick);
+                defense.rememberFullReflection(type, directId, amount, tick);
         }
 
         player.setData(AcademyAttachments.PLAYER_ABILITY, data);
@@ -316,35 +296,5 @@ public final class PassiveSkillEventHandler {
         AcademySounds.playSound(player.serverLevel(), at.x, at.y, at.z,
                 reflection ? AcademySounds.VM_VEC_REFLECTION : AcademySounds.VM_VEC_DEVIATION,
                 SoundSource.PLAYERS, .5f, 1);
-    }
-
-    private static void stop(Entity entity) {
-        VecDefenseRuntime.stop(entity.getUUID());
-        VecDeviationRuntime.stop(entity.getUUID());
-    }
-
-    @SubscribeEvent
-    public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
-        stop(event.getEntity());
-    }
-
-    @SubscribeEvent
-    public static void dimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        stop(event.getEntity());
-    }
-
-    public static void onConfirmedDeath(net.minecraft.world.entity.LivingEntity entity) {
-        stop(entity);
-    }
-
-    @SubscribeEvent
-    public static void respawn(PlayerEvent.PlayerRespawnEvent event) {
-        stop(event.getEntity());
-    }
-
-    @SubscribeEvent
-    public static void serverStopped(ServerStoppedEvent event) {
-        VecDefenseRuntime.clear();
-        VecDeviationRuntime.clear();
     }
 }

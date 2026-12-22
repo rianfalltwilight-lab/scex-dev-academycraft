@@ -3,7 +3,7 @@ package com.mohistmc.academy.network;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
-import com.mohistmc.academy.skill.SkillChargingManager;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import io.netty.buffer.ByteBuf;
 import java.util.Map;
 import java.util.UUID;
@@ -35,7 +35,7 @@ public record SwitchPresetPacket(int targetIndex) implements CustomPacketPayload
             SwitchPresetPolicy.State old = REQUESTS.getOrDefault(player.getUUID(), SwitchPresetPolicy.State.empty());
             SwitchPresetPolicy.Decision decision = SwitchPresetPolicy.decide(packet.targetIndex(),
                     PlayerAbilityData.PRESET_COUNT, data.getCurrentPresetIndex(), data.hasAbility(),
-                    SkillChargingManager.isCharging(player.getUUID()), old, now);
+                    SkillCasting.isCasting(player.getUUID()), old, now);
             if (decision.action() == SwitchPresetPolicy.Action.DROP) return;
             REQUESTS.put(player.getUUID(), decision.state());
             if (decision.action() == SwitchPresetPolicy.Action.ACCEPT) {

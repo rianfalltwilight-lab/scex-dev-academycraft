@@ -14,6 +14,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -24,10 +26,12 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 
 /**
  * 全项目通用、又无法靠运行一次来证明的规则。检查对象是编译后的字节码，
@@ -98,6 +102,68 @@ final class ArchitectureRulesTest {
     }
 
     @Test
+    void skillStateLivesInLiveSkillsOnly() {
+        // 正在用的技能放在 LiveSkills 里，掉线、死亡、换维度、停服时由它统一收尾。世界里的效果列表用
+        // ServerScoped.track 登记。除此之外按玩家或实体存的静态集合，都会漏掉某一种收尾。
+        Set<String> tracked = new HashSet<>();
+        eachInstruction((method, insn) -> {
+            if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.PUTSTATIC
+                    && previous(field, Opcodes.CHECKCAST) instanceof MethodInsnNode call
+                    && call.owner.equals(MOD + "skill/cast/ServerScoped") && call.name.equals("track"))
+                tracked.add(field.owner + "." + field.name);
+        });
+        assertTrue(tracked.contains(MOD + "skill/ability/aerohand/AirWallEffect.RINGS"), "ServerScoped fields were not found");
+        Set<String> loose = new HashSet<>();
+        for (ClassNode owner : ALL.values()) {
+            if (!owner.name.startsWith(MOD + "skill/") || owner.name.startsWith(MOD + "skill/cast/")) continue;
+            for (FieldNode field : owner.fields)
+                if ((field.access & Opcodes.ACC_STATIC) != 0 && field.signature != null
+                        && field.signature.matches("Ljava/util/.*(UUID|Player|Entity|\\$\\w+);.*")
+                        && !field.signature.contains("ResourceKey<")) loose.add(owner.name + "." + field.name);
+        }
+        loose.removeAll(tracked);
+        assertEquals(Set.of(), loose);
+    }
+
+    @Test
+    void onlyTheSkillItselfKnowsItsName() {
+        Set<String> ids = new HashSet<>();
+        eachInstruction((method, insn) -> {
+            if (insn instanceof LdcInsnNode ldc && ldc.cst instanceof String id && method.startsWith(MOD + "skill/AcademySkills#")
+                    && previous(ldc, Opcodes.DUP) instanceof TypeInsnNode type && type.desc.equals(MOD + "skill/Skill$Builder"))
+                ids.add(id);
+        });
+        assertEquals(64, ids.size(), "skills declared in AcademySkills");
+
+        Map<String, Set<String>> known = new TreeMap<>();
+        eachInstruction((method, insn) -> {
+            String owner = method.substring(MOD.length()).replaceAll("[$#].*", "");
+            if (insn instanceof LdcInsnNode ldc && ldc.cst instanceof String text && ids.contains(text)
+                    && Stream.of("skill/ability/", "skill/passive/", "client/skill/").noneMatch(owner::startsWith)
+                    && !NAME_TABLES.contains(owner)) known.computeIfAbsent(owner, key -> new TreeSet<>()).add(text);
+        });
+        assertEquals(new TreeMap<>(SKILL_PARTS), known);
+    }
+
+    /** 整张表就是名字：技能定义、旧存档和旧成就的改名表，还有别的注册表里碰巧同名的东西。 */
+    private static final Set<String> NAME_TABLES = Set.of("skill/AcademySkills", "skill/PlayerAbilityDataMigration",
+            "advancement/LegacyAdvancementBridge", "command/LegacyAchievementIds", "skill/AbilityCategory",
+            "world/AcademyEntities", "world/AcademyItems", "listener/ClientModListener");
+
+    /** 某个技能自己的弹射物、界面、网络包和材料，放在技能目录外，但只为它服务。 */
+    private static final Map<String, Set<String>> SKILL_PARTS = Map.ofEntries(
+            Map.entry("skill/PlayerAbilityData", Set.of("brain_course", "brain_course_advanced", "mind_course")),
+            Map.entry("entity/PlasmaOrbEntity", Set.of("plasma_cannon")),
+            Map.entry("world/entity/CruiseBombEntity", Set.of("cruise_bomb")),
+            Map.entry("world/entity/AeroProjectileEntity", Set.of("volcanic_ball", "air_blade", "bomber_lance")),
+            Map.entry("world/entity/PsychoProjectileEntity", Set.of("psycho_needling", "psycho_throwing")),
+            Map.entry("world/item/ExtraEquipmentHandler", Set.of("perfect_paper")),
+            Map.entry("world/item/PaperPlaneItem", Set.of("perfect_paper")),
+            Map.entry("network/FlashingActionPacket", Set.of("flashing")),
+            Map.entry("network/LocationTeleportActionPacket", Set.of("location_teleport")),
+            Map.entry("client/gui/LocationTeleportGui", Set.of("location_teleport")));
+
+    @Test
     void savedPlayerDataHoldsNoEntityOrLevel() {
         for (String owner : List.of(DATA, DATA + "Codec")) {
             assertEquals(List.of(), ALL.get(owner).fields.stream().map(field -> field.desc)
@@ -142,6 +208,13 @@ final class ArchitectureRulesTest {
                     && !Files.isRegularFile(ASSETS.resolve(text))) missing.add(text + " in " + method);
         });
         assertEquals(Set.of(), missing);
+    }
+
+    /** 前一条指令，跳过指定的那种。 */
+    private static AbstractInsnNode previous(AbstractInsnNode insn, int skipped) {
+        AbstractInsnNode before = insn.getPrevious();
+        while (before != null && (before.getOpcode() < 0 || before.getOpcode() == skipped)) before = before.getPrevious();
+        return before;
     }
 
     private static void follow(AbstractInsnNode insn, Set<String> options, Set<String> seen, Deque<String> open, Set<String> used) {

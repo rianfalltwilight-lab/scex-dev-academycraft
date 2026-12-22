@@ -6,6 +6,7 @@ import com.mohistmc.academy.config.MobCastConfig;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.Skill;
 import com.mohistmc.academy.skill.SkillRegistry;
+import com.mohistmc.academy.skill.cast.MobCast;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,7 +76,7 @@ public final class AcademyMobAbilities {
         float proficiency = Math.clamp(chosen, 0F, 1F);
         long now = level.getGameTime();
         if (!options.ignoreCooldown() && data.isOnCooldown(skillId, now)) return Result.ON_COOLDOWN;
-        if (MobChargingManager.isCharging(caster)) return Result.ALREADY_CHARGING;
+        if (MobCast.isCharging(caster)) return Result.ALREADY_CHARGING;
         if (!takeBudget(level, now)) return Result.BUSY;
         LivingEntity target = options.target() != null && options.target().isAlive() ? options.target() : null;
         if (NeoForge.EVENT_BUS.post(new AbilityEvents.MobSkillCast(caster, skill, proficiency, target)).isCanceled())
@@ -87,7 +88,8 @@ public final class AcademyMobAbilities {
         MobCastContext context = new MobCastContext(caster, level, skillId, proficiency, target, eye, look);
         int charge = Math.max(0, castable.mobChargeTicks(proficiency));
         if (charge > 0) {
-            MobChargingManager.start(context, castable, charge);
+            MobCast.begin(context, castable, charge, released ->
+                    applyCooldown(caster, skillId, castable, proficiency, level.getGameTime()));
             return Result.CHARGING;
         }
         if (!castable.mobCast(context)) return Result.FAILED;
@@ -104,12 +106,12 @@ public final class AcademyMobAbilities {
 
     /** Whether the entity is currently charging a mob skill. */
     public static boolean isCharging(LivingEntity caster) {
-        return MobChargingManager.isCharging(caster);
+        return MobCast.isCharging(caster);
     }
 
     /** Ends a running charge without releasing it (no cooldown). */
     public static boolean abortCharge(LivingEntity caster) {
-        return MobChargingManager.abort(caster);
+        return MobCast.abort(caster);
     }
 
     private static boolean takeBudget(ServerLevel level, long now) {

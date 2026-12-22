@@ -45,7 +45,7 @@ public record ToggleAbilityPacket() implements CustomPacketPayload {
 
             // 1.12.2 V key: end a running skill or special mode before switching the ability off.
             if (data.isAbilityActive()
-                    && com.mohistmc.academy.skill.SkillEventHandler.endSpecialFromActivateKey(player, data)) {
+                    && com.mohistmc.academy.skill.SkillEventHandler.endSpecialFromActivateKey(player)) {
                 data.syncTo(player);
                 return;
             }

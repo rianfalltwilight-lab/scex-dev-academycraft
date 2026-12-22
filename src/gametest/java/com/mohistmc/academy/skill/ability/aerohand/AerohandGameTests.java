@@ -5,6 +5,7 @@ import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -99,12 +100,12 @@ public final class AerohandGameTests {
         if (!AeroPassiveRuntime.toggleFlying(player, data)) {
             helper.fail("flying context could not start"); return;
         }
-        AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+        LiveSkills.tick(player);
         if (!player.mayFly()) {
             helper.fail("flying passive did not grant survival flight"); return;
         }
         data.setAbilityActive(false);
-        AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+        LiveSkills.tick(player);
         if (player.mayFly() || player.getAbilities().flying) {
             helper.fail("flying passive leaked flight after ability deactivation"); return;
         }

@@ -37,6 +37,11 @@ the behavior breaks. Test the behavior, or add a rule to `ArchitectureRulesTest`
 `./gradlew check` also fails if test classes leak into the release JAR. `./gradlew acceptanceJar`
 builds the JAR for packaged gates; never publish it.
 
+`SkillLifecycleGoldenGameTests` compares what every sustained skill leaves behind after each way of
+ending with `src/gametest/resources/golden/skill_lifecycle.txt`. After an intended change, run the
+GameTests with `ACADEMY_GOLDEN_OUT=<file>`, replace the golden file with the output, and explain each
+difference in the commit.
+
 ## Benchmarks
 
 `./gradlew runServerBenchmark` and `./gradlew runClientBenchmark` create their own worlds, append
@@ -46,6 +51,7 @@ Timings vary between runs and machines, so compare two builds on the same machin
 
 中文摘要：资源检查和架构规则只能防止误删和违反约定，不能证明游戏行为或视觉等价。测试不得断言
 `.java` 源码的文字，应当测行为，或在 `ArchitectureRulesTest` 里加一条规则。GameTest 必须全部通过。
+持续技能的收尾结果和 `skill_lifecycle.txt` 逐行比较，有意改动时用 `ACADEMY_GOLDEN_OUT` 重新生成并逐条说明差别。
 正式 JAR 不含测试代码，需要自动操作游戏的打包验收改用 `acceptanceJar` 生成的 `-acceptance` JAR，
 该文件不得发布。性能基准只在同一台机器上前后对比。
 发布记录必须分别标注单元测试、GameTest、开发客户端门禁、正式 JAR 门禁和外部黑盒验收，

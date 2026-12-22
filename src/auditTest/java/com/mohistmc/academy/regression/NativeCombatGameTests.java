@@ -492,7 +492,7 @@ public final class NativeCombatGameTests {
             closed = true;
             for (Projectile projectile : projectiles) projectile.discard();
             for (ServerPlayer player : players)
-                AeroPassiveRuntime.terminateSustained(player, player.getData(AcademyAttachments.PLAYER_ABILITY));
+                AeroPassiveRuntime.terminateSustained(player);
             for (RecheckPlayers.Session session : sessions) session.close();
         }
 

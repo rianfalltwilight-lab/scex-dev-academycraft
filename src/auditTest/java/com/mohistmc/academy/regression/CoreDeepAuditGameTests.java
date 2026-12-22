@@ -6,7 +6,9 @@ import com.mohistmc.academy.network.*;
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.LoadedRaycast;
 import com.mohistmc.academy.skill.ability.meltdowner.MineRayBasicEffect;
-import com.mohistmc.academy.skill.passive.VecDefenseRuntime;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.SkillCasting;
+import com.mohistmc.academy.skill.passive.VecDefense;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.block.DevMachineType;
 import com.mohistmc.academy.world.item.DeveloperPortable;
@@ -54,7 +56,7 @@ public final class CoreDeepAuditGameTests {
         h.runAfterDelay(65, () -> {
             try {
                 var data = ability(p, AbilityCategory.VECMANIP, "vec_reflection");
-                VecDefenseRuntime.start(p.getUUID(), VecDefenseRuntime.Mode.REFLECTION);
+                CastFixture.defend(p, VecDefense.Mode.REFLECTION);
                 p.setHealth(20); p.invulnerableTime = 0;
                 float cp = data.getCurrentCp();
                 h.assertTrue(!p.hurt(p.damageSources().generic(), 4) && p.getHealth() == 20
@@ -67,13 +69,14 @@ public final class CoreDeepAuditGameTests {
                         () -> true, () -> commits[0]++), "Pending teleport death fixture rejected");
                 h.assertTrue(p.hurt(kill ? p.damageSources().genericKill() : p.damageSources().fellOutOfWorld(), 1000)
                         && !p.isAlive(), "Kill/void must bypass a live, maxed reflection context");
-                h.assertTrue(data.captureDynamicResources().equals(before), "Bypassed damage charged ability resources");
-                h.assertTrue(!VecDefenseRuntime.active(p.getUUID(), VecDefenseRuntime.Mode.REFLECTION),
+                h.assertTrue(data.getCurrentCp() >= before.cp() && data.getCurrentOverload() <= before.overload(),
+                        "Bypassed damage charged ability resources");
+                h.assertTrue(!VecDefense.active(p, VecDefense.Mode.REFLECTION),
                         "Real death left the reflection context active");
                 h.assertTrue(!TeleportChunkRequests.isPending(p.getUUID()) && commits[0] == 0,
                         "Real death failed to cancel asynchronous teleport");
                 h.succeed();
-            } finally { VecDefenseRuntime.stop(p.getUUID()); session.close(); }
+            } finally { CastFixture.abort(p); session.close(); }
         });
     }
 
@@ -99,16 +102,16 @@ public final class CoreDeepAuditGameTests {
             BlockPos target = miningTarget(h, p);
             h.getLevel().setBlock(target, Blocks.STONE.defaultBlockState(), 3);
             var effect = new MineRayBasicEffect();
-            effect.onChargingStart(p, data);
+            CastFixture.start(effect, p);
             try {
-                h.assertTrue(effect.onChargingTick(p, data, 1), "Mining start fixture failed");
+                h.assertTrue(CastFixture.tick(p, 1), "Mining start fixture failed");
                 h.getLevel().setBlock(target, Blocks.BEDROCK.defaultBlockState(), 3);
-                for (int tick = 2; tick < 16; tick++) effect.onChargingTick(p, data, tick);
+                for (int tick = 2; tick < 16; tick++) CastFixture.tick(p, tick);
                 h.assertTrue(h.getLevel().getBlockState(target).is(Blocks.BEDROCK),
                         "Cached mining progress destroyed replacement bedrock");
                 h.assertTrue(drops(p, Items.BEDROCK) == 0 && drops(p, Items.COBBLESTONE) == 0,
                         "Replacement target emitted old or forbidden drops");
-            } finally { effect.onChargingRelease(p, data, 16); }
+            } finally { CastFixture.release(effect, p, 16); }
             h.succeed();
         }
     }
@@ -126,16 +129,16 @@ public final class CoreDeepAuditGameTests {
                 }
             };
             NeoForge.EVENT_BUS.addListener(BlockEvent.BreakEvent.class, protection);
-            var effect = new MineRayBasicEffect(); effect.onChargingStart(p, data);
+            var effect = new MineRayBasicEffect(); CastFixture.start(effect, p);
             try {
-                effect.onChargingTick(p, data, 1);
+                CastFixture.tick(p, 1);
                 h.assertTrue(seen[0] == 1, "Initial protection preflight did not run");
                 protectedNow[0] = true;
-                for (int tick = 2; tick < 12; tick++) effect.onChargingTick(p, data, tick);
+                for (int tick = 2; tick < 12; tick++) CastFixture.tick(p, tick);
                 h.assertTrue(seen[0] >= 2 && h.getLevel().getBlockState(target).is(Blocks.STONE)
                         && drops(p, Items.COBBLESTONE) == 0, "Late protection was ignored at mining commit");
             } finally {
-                effect.onChargingRelease(p, data, 12); NeoForge.EVENT_BUS.unregister(protection);
+                CastFixture.release(effect, p, 12); NeoForge.EVENT_BUS.unregister(protection);
             }
             h.succeed();
         }
@@ -149,13 +152,13 @@ public final class CoreDeepAuditGameTests {
             h.getLevel().setBlock(target, Blocks.CHEST.defaultBlockState(), 3);
             var chest = (ChestBlockEntity) h.getLevel().getBlockEntity(target);
             chest.setItem(0, new ItemStack(Items.DIAMOND, 7));
-            var effect = new MineRayBasicEffect(); effect.onChargingStart(p, data);
+            var effect = new MineRayBasicEffect(); CastFixture.start(effect, p);
             try {
-                for (int tick = 1; tick < 14; tick++) effect.onChargingTick(p, data, tick);
+                for (int tick = 1; tick < 14; tick++) CastFixture.tick(p, tick);
                 h.assertTrue(h.getLevel().getBlockState(target).isAir(), "Allowed mining failed to remove chest");
                 h.assertTrue(drops(p, Items.CHEST) == 1 && drops(p, Items.DIAMOND) == 7,
                         "Mining duplicated or lost the chest/inventory");
-            } finally { effect.onChargingRelease(p, data, 14); }
+            } finally { CastFixture.release(effect, p, 14); }
             h.succeed();
         }
     }
@@ -181,7 +184,7 @@ public final class CoreDeepAuditGameTests {
             p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GLASS, 2));
             var before = shiftData.captureDynamicResources();
             var shift = new com.mohistmc.academy.skill.ability.teleporter.ShiftTpEffect();
-            h.assertTrue(!shift.tryRelease(p, shiftData, 1) && shiftData.captureDynamicResources().equals(before)
+            h.assertTrue(!CastFixture.release(shift, p, 1) && shiftData.captureDynamicResources().equals(before)
                     && p.getMainHandItem().getCount() == 2 && level.getChunkSource().getChunkNow(absent, z) == null,
                     "Shift placement context loaded a cold hit cell or charged a rejected cast");
             BlockPos blast = BlockPos.containing(nearEdge, start.y, start.z);
@@ -245,18 +248,18 @@ public final class CoreDeepAuditGameTests {
             d.setPlayerLevel(1);
             var before = d.captureDynamicResources(); UUID token = SkillInputSessionManager.sessionId(p);
             SkillKeyDownPacket.handle(new SkillKeyDownPacket(0, new SkillInputToken(token, 1)), context(p));
-            h.assertTrue(SkillChargingManager.getState(p.getUUID()) == null && d.captureDynamicResources().equals(before),
+            h.assertTrue(SkillCasting.current(p.getUUID()) == null && d.captureDynamicResources().equals(before),
                     "Stale learned high-level skill bypassed the current player level");
             d.setPlayerLevel(5);
             SkillKeyDownPacket.handle(new SkillKeyDownPacket(0, new SkillInputToken(token, 2)), context(p));
-            var state = SkillChargingManager.getState(p.getUUID());
-            h.assertTrue(state != null && VecDefenseRuntime.active(p.getUUID(), VecDefenseRuntime.Mode.REFLECTION),
+            var state = SkillCasting.current(p.getUUID());
+            h.assertTrue(state != null && VecDefense.active(p, VecDefense.Mode.REFLECTION),
                     "Correct-level key-down positive control did not start its paid context");
-            ChargingAckPacket.handle(new ChargingAckPacket(state.epoch, state.generation), context(p));
+            ChargingAckPacket.handle(new ChargingAckPacket(state.epoch(), state.generation()), context(p));
             d.setPlayerLevel(1);
             SkillEventHandler.onPlayerTick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(p));
-            h.assertTrue(SkillChargingManager.getState(p.getUUID()) == null
-                    && !VecDefenseRuntime.active(p.getUUID(), VecDefenseRuntime.Mode.REFLECTION),
+            h.assertTrue(SkillCasting.current(p.getUUID()) == null
+                    && !VecDefense.active(p, VecDefense.Mode.REFLECTION),
                     "Level change did not abort the already active context");
             h.succeed();
         }

@@ -2,19 +2,19 @@ package com.mohistmc.academy.skill.ability.meltdowner;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
-import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.skill.ChargeSound;
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.entity.ShieldEffectEntity;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.SkillCast;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.effect.EffectHelper;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
@@ -24,26 +24,24 @@ import net.minecraft.world.entity.Entity;
 import com.mohistmc.academy.skill.AcceptedAbilityDamage;
 
 /** Server-authoritative final 1.12.2 shield surface; the entity is visual-only. */
-public final class LightShieldEffect implements ChargingSkillEffect {
+public final class LightShieldEffect implements ChargingSkillEffect<LightShieldEffect.State> {
     private static final int ACTION_INTERVAL = 18;
 
-    private static final class State {
+    static final class State {
         final float exp;
-        final float overloadKeep;
         final ShieldEffectEntity visual;
         int ticks;
         int lastAbsorb = -1000;
 
-        State(PlayerAbilityData data, float exp, ShieldEffectEntity visual) {
+        State(float exp, ShieldEffectEntity visual) {
             this.exp = exp;
-            this.overloadKeep = data.getCurrentOverload();
             this.visual = visual;
         }
     }
 
-    private static final Map<UUID, State> ACTIVE = new HashMap<>();
-
     @Override public String getId() { return "light_shield"; }
+    @Override public String chargeHint(boolean full) { return "hud.academy.charge.shield"; }
+    @Override public ChargeSound chargeSound() { return ChargeSound.loop(AcademySounds.MD_SHIELD_LOOP, 1F); }
     @Override public boolean appliesBaseResourceCost() { return false; }
     @Override public boolean grantsActivationProficiency() { return false; }
     @Override public int getMinChargeTicks() { return 0; }
@@ -54,9 +52,7 @@ public final class LightShieldEffect implements ChargingSkillEffect {
     @Override public int getSessionTimeoutTicks(PlayerAbilityData data) {
         return getMaxChargeTicks(data) + 1;
     }
-    @Override public TickResult getSessionTimeoutResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.ABORT_RESOURCE;
-    }
+    @Override public TickResult getSessionTimeoutResult() { return TickResult.ABORT_RESOURCE; }
 
     private float startOverload(PlayerAbilityData data) {
         return lerpf(110, 60, data.getProficiency(getId()));
@@ -68,28 +64,25 @@ public final class LightShieldEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        if (!canStartCharging(player, data)) return;
-        float exp = data.getProficiency(getId());
-        if (!DynamicSkillRules.tryPay(data, getId(), 0, startOverload(data))) return;
+    public boolean start(SkillCast<State> cast) {
+        ServerPlayer player = cast.player();
+        if (!DynamicSkillRules.tryPay(cast.data(), getId(), 0, startOverload(cast.data()))) return false;
+        cast.holdOverload();
         ShieldEffectEntity visual = new ShieldEffectEntity(
                 AcademyEntities.SHIELD_EFFECT.get(), player.serverLevel()).bind(player.getUUID());
         player.serverLevel().addFreshEntity(visual);
         player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
                 AcademySounds.MD_SHIELD_STARTUP, SoundSource.PLAYERS, .5F, 1F);
-        ACTIVE.put(player.getUUID(), new State(data, exp, visual));
+        cast.state(new State(cast.proficiency(), visual));
+        return true;
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData ignored, int ticks) {
-        State state = ACTIVE.get(player.getUUID());
-        if (state == null) return false;
-        PlayerAbilityData data = authority(player);
-        state.ticks = ticks;
-        if (!data.isDevMode() && data.getCurrentOverload() < state.overloadKeep) {
-            data.setCurrentOverload(state.overloadKeep);
-        }
-
+    public TickResult tick(SkillCast<State> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        State state = cast.state();
+        state.ticks = cast.ticks();
         float cp = lerpf(9, 4, state.exp);
         boolean maintained = pay(data, cp, 0);
         if (player.getRandom().nextFloat() < .3F) {
@@ -115,41 +108,25 @@ public final class LightShieldEffect implements ChargingSkillEffect {
             PassiveDamageHelper.meltdownerAttack(player, data, entity, getId(), lerpf(2, 6, state.exp));
             DynamicSkillRules.addExp(player, data, getId(), .001F);
         }
-        return maintained;
+        return maintained ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
     }
 
     @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData ignored, int ticks) {
-        State state = ACTIVE.remove(player.getUUID());
-        if (state == null) return false;
-        finishAndCooldown(player, state, ticks);
+    public boolean release(SkillCast<State> cast) {
+        finishAndCooldown(cast);
         return true;
     }
 
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
+    @Override public void abort(SkillCast<State> cast, EndReason reason) { finishAndCooldown(cast); }
 
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        State state = ACTIVE.remove(player.getUUID());
-        if (state != null) finishAndCooldown(player, state, state.ticks);
-    }
-
-    private static void finishAndCooldown(ServerPlayer player, State state, int ticks) {
-        state.visual.discard();
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
-        PlayerAbilityData data = authority(player);
-        if (!data.isDevMode()) {
-            data.setCooldown("light_shield", (int) lerpf(2 * ticks, ticks, state.exp));
+    private static void finishAndCooldown(SkillCast<State> cast) {
+        cast.state().visual.discard();
+        cast.player().addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
+        if (!cast.data().isDevMode()) {
+            cast.data().setCooldown("light_shield", (int) lerpf(2 * cast.ticks(), cast.ticks(), cast.state().exp));
         }
     }
 
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
     @Override public int getCooldownTicks(float proficiency) { return 0; }
 
     private static boolean pay(PlayerAbilityData data, float cp, float overload) {
@@ -170,18 +147,14 @@ public final class LightShieldEffect implements ChargingSkillEffect {
         return direct == null || frontal(player, direct);
     }
 
-    private static PlayerAbilityData authority(ServerPlayer player) {
-        return player.getData(AcademyAttachments.PLAYER_ABILITY);
-    }
-
     /** Accept only hits which passed public vetoes, shield and hurt cooldown. */
     public static void damage(AcceptedAbilityDamage event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        State state = ACTIVE.get(player.getUUID());
+        State state = SkillCasting.state(player, State.class);
         if (state == null || event.getAmount() <= 0
                 || state.ticks - state.lastAbsorb <= ACTION_INTERVAL) return;
 
-        PlayerAbilityData data = authority(player);
+        PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
         if (shouldAbsorb(player, event.getSource())) {
             state.lastAbsorb = state.ticks;
             // Final 1.12.2 handleAttacked passed these in the opposite order

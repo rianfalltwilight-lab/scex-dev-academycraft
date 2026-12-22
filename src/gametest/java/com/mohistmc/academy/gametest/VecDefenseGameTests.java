@@ -6,8 +6,9 @@ import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.vecmanip.VecDeviationEffect;
 import com.mohistmc.academy.skill.ability.vecmanip.VecReflectionEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
-import com.mohistmc.academy.skill.passive.VecDefenseRuntime;
+import com.mohistmc.academy.skill.passive.VecDefense;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,8 +18,6 @@ import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -52,8 +51,8 @@ public final class VecDefenseGameTests {
         snowball.setDeltaMovement(new Vec3(.3, 0, 0));
         helper.getLevel().addFreshEntity(snowball);
 
-        new VecDeviationEffect().onChargingStart(player, data);
-        PassiveSkillEventHandler.tick(new PlayerTickEvent.Post(player));
+        CastFixture.start(new VecDeviationEffect(), player);
+        CastFixture.step(player);
 
         if (!snowball.getPersistentData().getBoolean(VECTOR_MARK)) {
             helper.fail("1.0.7 force-stop did not mark the defender's own projectile"); return;
@@ -61,7 +60,7 @@ public final class VecDefenseGameTests {
         if (data.getCurrentCp() != 0) {
             helper.fail("forced deviation debit did not clamp CP to zero"); return;
         }
-        if (VecDefenseRuntime.active(player.getUUID(), VecDefenseRuntime.Mode.DEVIATION)) {
+        if (VecDefense.active(player, VecDefense.Mode.DEVIATION)) {
             helper.fail("unpaid deviation upkeep did not terminate after its final action"); return;
         }
         helper.succeed();
@@ -78,8 +77,8 @@ public final class VecDefenseGameTests {
         snowball.setDeltaMovement(new Vec3(.4, 0, 0));
         helper.getLevel().addFreshEntity(snowball);
 
-        new VecReflectionEffect().onChargingStart(reflector, data);
-        PassiveSkillEventHandler.tick(new PlayerTickEvent.Post(reflector));
+        CastFixture.start(new VecReflectionEffect(), reflector);
+        CastFixture.step(reflector);
 
         if (!snowball.getPersistentData().getBoolean(VECTOR_MARK)) {
             helper.fail("reflected projectile was not globally marked like EntityAffection.mark"); return;
@@ -87,7 +86,7 @@ public final class VecDefenseGameTests {
         if (snowball.getOwner() != shooter) {
             helper.fail("reflection stole the original shooter's damage attribution"); return;
         }
-        if (!VecDefenseRuntime.active(reflector.getUUID(), VecDefenseRuntime.Mode.REFLECTION)) {
+        if (!VecDefense.active(reflector, VecDefense.Mode.REFLECTION)) {
             helper.fail("paid reflection upkeep terminated unexpectedly"); return;
         }
         helper.succeed();
@@ -113,13 +112,13 @@ public final class VecDefenseGameTests {
         snowball.setPos(player.getX() + 1, player.getEyeY(), player.getZ());
         helper.getLevel().addFreshEntity(snowball);
 
-        effect.onChargingStart(player, data);
-        for (int i = 0; i < 3; i++) PassiveSkillEventHandler.tick(new PlayerTickEvent.Post(player));
+        CastFixture.start(effect, player);
+        for (int i = 0; i < 3; i++) CastFixture.step(player);
 
         var cues = helper.getLevel().getEntitiesOfClass(
                 com.mohistmc.academy.entity.LegacyFieldEffectEntity.class, player.getBoundingBox().inflate(3));
         boolean targeted = cues.stream().anyMatch(cue -> cue.getPersistentData().getBoolean(VECTOR_MARK));
-        VecDefenseRuntime.stop(player.getUUID());
+        CastFixture.abort(player);
         if (cues.isEmpty()) {
             helper.fail("the projectile produced no wave cue, so nothing was exercised"); return;
         }
@@ -139,7 +138,7 @@ public final class VecDefenseGameTests {
         }
         attacker.setPos(reflector.getX() + 2, reflector.getY(), reflector.getZ());
         helper.getLevel().addFreshEntity(attacker);
-        new VecReflectionEffect().onChargingStart(reflector, data);
+        CastFixture.start(new VecReflectionEffect(), reflector);
 
         if (!PassiveSkillEventHandler.reflectSpecialRay(reflector, attacker, 10)) {
             helper.fail("live 1.0.7 reflection context rejected a ray solely because CP was zero"); return;

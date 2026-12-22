@@ -9,7 +9,8 @@ import com.mohistmc.academy.skill.ability.electromaster.ElectromasterMetalTarget
 import com.mohistmc.academy.world.*;
 import com.mohistmc.academy.world.entity.*;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -27,11 +28,11 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
 /** Legacy material Mag Manip, with a durable single-owner transaction. */
-public final class MagManipEffect implements ChargingSkillEffect {
-    private static final Map<UUID,MagManipBlockEntity> ACTIVE=new ConcurrentHashMap<>();
+public final class MagManipEffect implements ChargingSkillEffect<MagManipBlockEntity> {
     private static final TagKey<Block> IMMOVABLE=TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID,"mag_manip_immovable"));
     public String getId(){return "mag_manip";}
+    @Override public ChargeSound chargeSound() { return ChargeSound.loop(AcademySounds.EM_LF_LOOP, 1F); }
     public static float cpCost(float e){return MagManipLegacyMath.cpCost(e);} public static float overloadCost(float e){return MagManipLegacyMath.overloadCost(e);}
     public static float throwSpeed(float e){return MagManipLegacyMath.throwSpeed(e);} public static float impactDamage(float e){return MagManipLegacyMath.impactDamage(e);}
     public static int legacyCooldown(float e){return MagManipLegacyMath.cooldown(e);}
@@ -47,45 +48,55 @@ public final class MagManipEffect implements ChargingSkillEffect {
         return source(p,tuning.destroyBlocks() && ACConfig.Server.mayDestroyBlocks(p.serverLevel()))!=null && MagManipBlockEntity.findOwned(p)==null
                 && !MagManipTransactionData.get(p.serverLevel()).reserved(p.getUUID(),p.serverLevel().getGameTime());
     }
-    public void onChargingStart(ServerPlayer p,PlayerAbilityData d){
-        if(MagManipBlockEntity.findOwned(p)!=null)return;
-        LegacyAbilityRules.SkillTuning tuning=ACConfig.Server.skill(getId());if(!tuning.enabled())return;Source src=source(p,tuning.destroyBlocks() && ACConfig.Server.mayDestroyBlocks(p.serverLevel())); if(src==null)return;
-        float e=d.getProficiency(getId());
+    public boolean start(SkillCast<MagManipBlockEntity> cast){
+        ServerPlayer p=cast.player();
+        if(MagManipBlockEntity.findOwned(p)!=null)return false;
+        LegacyAbilityRules.SkillTuning tuning=ACConfig.Server.skill(getId());if(!tuning.enabled())return false;Source src=source(p,tuning.destroyBlocks() && ACConfig.Server.mayDestroyBlocks(p.serverLevel())); if(src==null)return false;
+        float e=cast.proficiency();
         MagManipBlockEntity carrier=new MagManipBlockEntity(AcademyEntities.MAG_MANIP_BLOCK.get(),p.serverLevel());
         carrier.setPos(p.getX(),p.getEyeY(),p.getZ()); UUID tx=UUID.randomUUID(); long now=p.serverLevel().getGameTime();
         MagManipTransactionData ledger=MagManipTransactionData.get(p.serverLevel());
-        if(!ledger.reserve(p.getUUID(),tx,carrier.getUUID(),p.level().dimension().location().toString(),now))return;
+        if(!ledger.reserve(p.getUUID(),tx,carrier.getUUID(),p.level().dimension().location().toString(),now))return false;
         String hash=MagManipTransactionData.sourceHash(src.kind,src.state,"BLOCK".equals(src.kind)?src.payload:null,src.itemFingerprint,src.count);
         if(!ledger.prepare(tx,carrier.getUUID(),carrier.blockPosition(),src.pos,src.state,src.payload,src.beType,src.kind,src.slot,src.count,hash,now)){
-            ledger.release(tx,carrier.getUUID());return;
+            ledger.release(tx,carrier.getUUID());return false;
         }
-        if(!consumeSource(p,src)){ledger.abortPrepared(p.serverLevel(),tx,carrier.getUUID());return;}
+        if(!consumeSource(p,src)){ledger.abortPrepared(p.serverLevel(),tx,carrier.getUUID());return false;}
         if(!ledger.markSourceConsumed(tx,carrier.getUUID(),hash,now)||!ledger.markActive(tx,carrier.getUUID(),now)){
-            restoreImmediate(p,src);ledger.release(tx,carrier.getUUID());return;
+            restoreImmediate(p,src);ledger.release(tx,carrier.getUUID());return false;
         }
         ItemStack sourceItem=("INVENTORY".equals(src.kind)||"CREATIVE".equals(src.kind))&&src.payload!=null?ItemStack.parse(p.registryAccess(),src.payload).orElse(ItemStack.EMPTY):ItemStack.EMPTY;
         float carrierDamage=DynamicSkillRules.damage(getId(),impactDamage(e));
         carrier.initializeMaterial(p,tx,src.state,src.pos,("BLOCK".equals(src.kind)?src.payload:null),src.beType,sourceItem,carrierDamage);
         ledger.updateRuntime(tx,carrier.getUUID(),carrierDamage,false,0,0,0,now);
-        if(!p.serverLevel().addFreshEntity(carrier)){carrier.recoverMaterial();return;}
-        ACTIVE.put(p.getUUID(),carrier);
+        if(!p.serverLevel().addFreshEntity(carrier)){carrier.recoverMaterial();return false;}
+        cast.state(carrier);
+        return true;
     }
-    public boolean onChargingTick(ServerPlayer p,PlayerAbilityData d,int ticks){MagManipBlockEntity x=resolve(p);return x!=null&&x.belongsTo(p);}
-    public TickResult getTickResult(ServerPlayer p,PlayerAbilityData d,int ticks){return onChargingTick(p,d,ticks)?TickResult.CONTINUE:TickResult.ABORT_RESOURCE;}
-    public boolean tryRelease(ServerPlayer p,PlayerAbilityData d,int ticks){
-        MagManipBlockEntity x=resolve(p);ACTIVE.remove(p.getUUID());if(x==null||!x.belongsTo(p))return false;
-        LegacyAbilityRules.SkillTuning tuning=ACConfig.Server.skill(getId());if(!tuning.enabled()){x.recoverMaterial();return false;}float e=d.getProficiency(getId()),cp=cpCost(e),ol=overloadCost(e);
-        if(p.distanceToSqr(x)>=25||!DynamicSkillRules.canPay(d,getId(),cp,ol)){x.dropFromHold(p);return false;}
-        if(!DynamicSkillRules.tryPay(d,getId(),cp,ol)){x.dropFromHold(p);return false;}DynamicSkillRules.addExp(p,d,getId(),.005f);
+    public TickResult tick(SkillCast<MagManipBlockEntity> cast){
+        MagManipBlockEntity carrier=carrier(cast);
+        return carrier!=null&&carrier.belongsTo(cast.player())?TickResult.CONTINUE:TickResult.ABORT_RESOURCE;
+    }
+    public boolean release(SkillCast<MagManipBlockEntity> cast){
+        ServerPlayer p=cast.player();PlayerAbilityData d=cast.data();
+        MagManipBlockEntity x=carrier(cast);if(x==null||!x.belongsTo(p))return false;
+        if(!ACConfig.Server.skill(getId()).enabled()){x.recoverMaterial();return false;}
+        float e=cast.proficiency();
+        // 放不出去时由 abort 把方块放下。
+        if(p.distanceToSqr(x)>=25||!DynamicSkillRules.tryPay(d,getId(),cpCost(e),overloadCost(e)))return false;
+        DynamicSkillRules.addExp(p,d,getId(),.005f);
         x.throwFrom(p,throwTarget(p),throwSpeed(e));
         AcademySounds.playSound(p.serverLevel(),p.getX(),p.getY(),p.getZ(),
                 AcademySounds.EM_MAG_MANIP,SoundSource.PLAYERS,1.0f,1f);
         return true;
     }
-    public void onChargingRelease(ServerPlayer p,PlayerAbilityData d,int ticks){tryRelease(p,d,ticks);}
-    public void onChargingAbort(ServerPlayer p,PlayerAbilityData d){MagManipBlockEntity x=resolve(p);ACTIVE.remove(p.getUUID());if(x!=null)x.dropFromHold(p);}
-    public void execute(ServerPlayer p,PlayerAbilityData d){} public int getCooldownTicks(float e){return legacyCooldown(e);}
-    private static MagManipBlockEntity resolve(ServerPlayer p){MagManipBlockEntity x=ACTIVE.get(p.getUUID());if(x!=null&&x.isAlive())return x;ACTIVE.remove(p.getUUID());return MagManipBlockEntity.findOwned(p);}
+    public void abort(SkillCast<MagManipBlockEntity> cast,EndReason reason){MagManipBlockEntity x=carrier(cast);if(x!=null)x.dropFromHold(cast.player());}
+    public int getCooldownTicks(float e){return legacyCooldown(e);}
+    /** 手里的方块；对象换过（例如区块重新加载）就按主人重新找。 */
+    private static MagManipBlockEntity carrier(SkillCast<MagManipBlockEntity> cast){
+        MagManipBlockEntity x=cast.state();
+        return x!=null&&x.isAlive()?x:MagManipBlockEntity.findOwned(cast.player());
+    }
 
     /** LambdaLib Raytrace.getLookingPos: nearest collider within 20, entity point raised by 60% eye height. */
     private static Vec3 throwTarget(ServerPlayer p){

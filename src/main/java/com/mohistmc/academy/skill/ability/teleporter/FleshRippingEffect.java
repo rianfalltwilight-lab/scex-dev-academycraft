@@ -8,14 +8,12 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.MobCast;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
-import com.mohistmc.academy.world.AcademyParticles;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -33,13 +31,9 @@ import net.minecraft.world.phys.Vec3;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 1.0.7 Flesh Ripping: continuously mark a living target and settle on key-up. */
-public final class FleshRippingEffect implements ChargingSkillEffect, MobCastable {
-    private record Target(Vec3 destination, Entity entity) {}
-    private static final Map<UUID, Target> ACTIVE = new ConcurrentHashMap<>();
-    /** Mob casters' current marks, kept apart from the player sessions. */
-    private static final Map<UUID, Target> MOB_ACTIVE = new ConcurrentHashMap<>();
-    /** Server stop: forget mob marks. */
-    public static void clearMobSessions() { MOB_ACTIVE.clear(); }
+public final class FleshRippingEffect implements ChargingSkillEffect<FleshRippingEffect.Target>, MobCastable {
+    /** 正在标记的点和（可能没有的）目标。 */
+    record Target(Vec3 destination, Entity entity) {}
     /** A mob keeps marking for half a second before it rips. */
     private static final int MOB_MARK_TICKS = 10;
 
@@ -57,41 +51,39 @@ public final class FleshRippingEffect implements ChargingSkillEffect, MobCastabl
                 && (data.isDevMode() || data.getCurrentCp() >= DynamicSkillRules.playerCp(data, getId(), rawCp));
     }
 
-    @Override public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        ACTIVE.put(player.getUUID(), findTarget(player, player.getEyePosition(), player.getLookAngle(),
-                lerpf(6, 14, data.getProficiency(getId()))));
-    }
-
-    @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float rawCp = lerpf(130, 270, data.getProficiency(getId()));
-        if (!data.isDevMode() && data.getCurrentCp() < DynamicSkillRules.playerCp(data, getId(), rawCp)) return false;
-        Target target = findTarget(player, player.getEyePosition(), player.getLookAngle(),
-                lerpf(6, 14, data.getProficiency(getId())));
-        ACTIVE.put(player.getUUID(), target);
+    @Override public boolean start(SkillCast<Target> cast) {
+        mark(cast);
         return true;
     }
 
-    @Override public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
+    private static void mark(SkillCast<Target> cast) {
+        ServerPlayer player = cast.player();
+        cast.state(findTarget(player, player.getEyePosition(), player.getLookAngle(), lerpf(6, 14, cast.proficiency())));
     }
 
-    @Override public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        Target target = ACTIVE.get(player.getUUID());
-        return target != null && target.entity != null && target.entity.isAlive()
-                && target.entity.level() == player.level();
+    /** 目标还活着，而且还在同一个世界。 */
+    private static boolean reachable(Target marked, LivingEntity caster) {
+        return marked != null && marked.entity != null && marked.entity.isAlive()
+                && marked.entity.level() == caster.level();
     }
+
+    @Override public TickResult tick(SkillCast<Target> cast) {
+        if (!canStartCharging(cast.player(), cast.data())) return TickResult.ABORT_RESOURCE;
+        mark(cast);
+        return TickResult.CONTINUE;
+    }
+
+    @Override public boolean canRelease(SkillCast<Target> cast) { return reachable(cast.state(), cast.player()); }
 
     @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        Target marked = ACTIVE.remove(player.getUUID());
-        if (marked == null || marked.entity == null || !marked.entity.isAlive()
-                || marked.entity.level() != player.level()) return false;
-        float exp = data.getProficiency(getId());
+    public boolean release(SkillCast<Target> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float exp = cast.proficiency();
         if (!DynamicSkillRules.payForced(data, getId(), lerpf(130, 270, exp), lerpf(60, 50, exp))) return false;
 
         ServerLevel level = player.serverLevel();
-        Entity target = marked.entity;
+        Entity target = cast.state().entity;
         rip(player, level, target,
                 PassiveDamageHelper.teleporter(player, data, target, getId(), lerpf(5, 12, exp)).damage());
         if (level.random.nextFloat() < .05f)
@@ -106,19 +98,16 @@ public final class FleshRippingEffect implements ChargingSkillEffect, MobCastabl
     @Override
     public boolean mobChargeTick(MobCastContext context, int tick) {
         if (context.target() == null) return false;
-        MOB_ACTIVE.put(context.caster().getUUID(), findTarget(context.caster(), context.eye(), context.look(),
+        MobCast.state(context.caster(), findTarget(context.caster(), context.eye(), context.look(),
                 lerpf(6, 14, context.proficiency())));
         return true;
     }
 
-    @Override public void mobChargeAborted(MobCastContext context) { MOB_ACTIVE.remove(context.caster().getUUID()); }
-
     @Override
     public boolean mobCast(MobCastContext context) {
         LivingEntity caster = context.caster();
-        Target marked = MOB_ACTIVE.remove(caster.getUUID());
-        if (context.target() == null || marked == null || marked.entity == null || !marked.entity.isAlive()
-                || marked.entity.level() != caster.level()) return false;
+        Target marked = MobCast.state(caster, Target.class);
+        if (context.target() == null || !reachable(marked, caster)) return false;
         rip(caster, context.level(), marked.entity, context.damage(lerpf(5, 12, context.proficiency())));
         return true;
     }
@@ -143,13 +132,6 @@ public final class FleshRippingEffect implements ChargingSkillEffect, MobCastabl
                 AcademySounds.TP_GUTS, caster instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE, .6f, 1f);
     }
 
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        ACTIVE.remove(player.getUUID());
-    }
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
     @Override public int getCooldownTicks(float proficiency) { return (int) lerpf(90, 40, proficiency); }
 
     private static Target findTarget(LivingEntity player, Vec3 start, Vec3 look, double range) {

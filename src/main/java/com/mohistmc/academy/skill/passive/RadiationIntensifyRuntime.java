@@ -2,6 +2,7 @@ package com.mohistmc.academy.skill.passive;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.ServerScoped;
 import com.mohistmc.academy.world.AcademyParticles;
 import java.util.Set;
 import java.util.UUID;
@@ -14,7 +15,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 /**
@@ -32,7 +32,7 @@ public final class RadiationIntensifyRuntime {
     private static final String MARK_RATE = AcademyCraft.MODID + ":md_markrate";
     private static final String VISUAL_TICKS = AcademyCraft.MODID + ":md_mark_visual";
     /** Tracks only entities with an active mark or visual timer so untouched entities never touch persistentData. */
-    private static final Set<UUID> TRACKED = ConcurrentHashMap.newKeySet();
+    private static final Set<UUID> TRACKED = ServerScoped.track(ConcurrentHashMap.newKeySet());
 
     private RadiationIntensifyRuntime() {}
 
@@ -112,11 +112,6 @@ public final class RadiationIntensifyRuntime {
     @SubscribeEvent
     public static void onEntityLeave(EntityLeaveLevelEvent event) {
         if (!event.getLevel().isClientSide()) TRACKED.remove(event.getEntity().getUUID());
-    }
-
-    @SubscribeEvent
-    public static void onServerStopped(ServerStoppedEvent event) {
-        TRACKED.clear();
     }
 
     public static int markedTicks(Entity entity) {

@@ -13,6 +13,7 @@ import java.text.DecimalFormatSymbols;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import net.minecraft.core.Registry;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -120,6 +121,21 @@ public final class SkillCatalogGameTests {
                 brain_course_advanced 4 passive 115,110 brain_course:0 any_level_4:0
                 mind_course 5 passive 205,110 brain_course_advanced:0 any_level_5:0
                 """);
+        helper.succeed();
+    }
+
+    /** 别的模组和数据包可能引用注册名。通用课程每棵树一份，但只算一个 id。 */
+    @GameTest(template = "empty")
+    public static void skillsAreRegisteredUnderStableNames(GameTestHelper helper) {
+        Registry<Skill> registry = helper.getLevel().registryAccess().registryOrThrow(SkillRegistry.KEY);
+        for (Skill skill : registry) {
+            String path = (skill.isCourse() ? skill.getCategory().id() + "/" : "") + skill.getId();
+            helper.assertValueEqual(registry.getKey(skill).toString(), "academy:" + path, "registry name");
+            helper.assertTrue(SkillRegistry.getSkill(skill.getCategory(), skill.getId()) == skill, path + " lookup");
+        }
+        helper.assertValueEqual(registry.size(), 79, "tree nodes");
+        helper.assertValueEqual(SkillRegistry.getAllSkills().size(), 64, "skill ids");
+        helper.assertTrue(SkillRegistry.getSkill(AbilityCategory.MELTDOWNER, "railgun") == null, "railgun is not a meltdowner skill");
         helper.succeed();
     }
 

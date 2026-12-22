@@ -5,10 +5,9 @@ import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.Skill;
-import com.mohistmc.academy.skill.SkillChargingManager;
-import com.mohistmc.academy.skill.SkillEffect;
 import com.mohistmc.academy.skill.SkillPreset;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -50,7 +49,7 @@ public record SkillKeyDownPacket(int slotIndex, SkillInputToken actionToken) imp
             Skill skill = data.getSlotSkill(data.getCurrentPresetIndex(), packet.slotIndex());
             String skillId = skill == null ? "" : skill.getId();
             if (skill == null || !data.hasLearnedSkill(skillId)
-                    || !(skill.getEffect() instanceof ChargingSkillEffect chargingEffect)) {
+                    || !(skill.getEffect() instanceof ChargingSkillEffect<?> chargingEffect)) {
                 reject(player, packet.slotIndex(), skillId, packet.generation(), now); return;
             }
             // A structurally valid, learned charging intent is seen even if transient
@@ -72,18 +71,15 @@ public record SkillKeyDownPacket(int slotIndex, SkillInputToken actionToken) imp
                 com.mohistmc.academy.skill.SkillRejectFeedback.sendFor(player, now, data, skill);
                 reject(player, packet.slotIndex(), skillId, packet.generation(), now); return;
             }
-            if (SkillChargingManager.isCharging(player.getUUID())) { reject(player, packet.slotIndex(), skillId, packet.generation(), now); return; }
+            if (SkillCasting.isCasting(player.getUUID())) { reject(player, packet.slotIndex(), skillId, packet.generation(), now); return; }
 
             // Dynamic/legacy charging costs are authoritative and may be much larger
             // than the registry's UI estimate. Never create a state before they pass.
             if (!chargingEffect.canStartCharging(player, data)) { com.mohistmc.academy.skill.SkillRejectFeedback.sendFor(player, now, data, skill); reject(player, packet.slotIndex(), skillId, packet.generation(), now); return; }
             if (!com.mohistmc.academy.skill.SkillCastGate.allow(player, skill)) { reject(player, packet.slotIndex(), skillId, packet.generation(), now); return; }
 
-            SkillChargingManager.ChargingState state = SkillChargingManager.startCharging(player.getUUID(), packet.slotIndex(), skill.getId(), packet.generation(), player.serverLevel().getGameTime());
-            chargingEffect.onChargingStart(player, data);
-            SafePayloadSender.send(player, new SyncChargingStatePacket(0, chargingEffect.getMaxChargeTicks(data),
-                    state.slotIndex, state.skillId, state.epoch, state.generation, true));
-            data.syncTo(player);
+            if (!SkillCasting.begin(player, packet.slotIndex(), skill, packet.generation()))
+                reject(player, packet.slotIndex(), skillId, packet.generation(), now);
         });
     }
 

@@ -10,7 +10,6 @@ import com.mohistmc.academy.network.LocationTeleportSyncPacket;
 import com.mohistmc.academy.network.SafePayloadSender;
 import com.mohistmc.academy.network.SyncChargingStatePacket;
 import com.mohistmc.academy.network.SettingsConfigPacket;
-import com.mohistmc.academy.skill.SkillChargingManager;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.PlayerAbilityDataCodec;
 import com.mohistmc.academy.skill.ability.teleporter.FlashingSessionManager;
@@ -20,6 +19,9 @@ import com.mohistmc.academy.skill.ability.electromaster.RailgunEffect;
 import com.mohistmc.academy.skill.ability.meltdowner.RayBarrageEffect;
 import com.mohistmc.academy.entity.MeltdownBarrageEntity;
 import com.mohistmc.academy.entity.MeltdownBeamEntity;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.SkillCast;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
@@ -2060,24 +2062,26 @@ public final class AcademyServerGameTests {
 
     @GameTest(template = EMPTY)
     public static void chargingIdentityCannotBeSlotSwapped(GameTestHelper helper) {
-        UUID id = UUID.randomUUID();
-        SkillChargingManager.startCharging(id, 2, "academy:synthetic_test_skill",1,0);
-        SkillChargingManager.ChargingState state = SkillChargingManager.getState(id);
-        if (state == null || state.epoch == 0 || state.slotIndex != 2 || !"academy:synthetic_test_skill".equals(state.skillId)) {
-            helper.fail("Charging state did not preserve the authoritative slot and skill identity");
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        CastFixture.start(new com.mohistmc.academy.skill.ability.vecmanip.DirShockEffect(), player, 2);
+        SkillCast<?> first = SkillCasting.current(player.getUUID());
+        if (first == null || first.epoch() == 0 || first.slot() != 2 || !first.skillId().equals("dir_shock")) {
+            helper.fail("A cast did not preserve its authoritative slot and skill identity");
             return;
         }
-        SkillChargingManager.startCharging(id, 7, "academy:replacement_skill",2,0);
-        SkillChargingManager.ChargingState replacement = SkillChargingManager.getState(id);
-        if (replacement == state || replacement == null || replacement.slotIndex != 7
-                || !"academy:replacement_skill".equals(replacement.skillId)) {
-            helper.fail("Charging replacement left a mixed slot/skill identity");
+        CastFixture.start(new com.mohistmc.academy.skill.ability.vecmanip.GroundShockEffect(), player, 7);
+        SkillCast<?> replacement = SkillCasting.current(player.getUUID());
+        if (replacement == first || replacement == null || replacement.slot() != 7
+                || !replacement.skillId().equals("ground_shock")) {
+            helper.fail("A replacement cast left a mixed slot/skill identity");
             return;
         }
-        if (replacement.epoch==state.epoch||SkillChargingManager.matches(replacement,state.slotIndex,state.skillId,state.epoch)
-                ||SkillChargingManager.matches(replacement,replacement.slotIndex,replacement.skillId,state.epoch)) {
-            helper.fail("A delayed key-up epoch matched a replacement charging session");return;
+        SkillCasting.keyUp(player, first.slot(), first.skillId(), first.epoch(), Float.NaN);
+        SkillCasting.cancel(player, replacement.slot(), replacement.skillId(), first.epoch());
+        if (replacement.epoch() == first.epoch() || SkillCasting.current(player.getUUID()) != replacement) {
+            helper.fail("A delayed key-up epoch matched a replacement cast"); return;
         }
+        CastFixture.abort(player);
         helper.succeed();
     }
 

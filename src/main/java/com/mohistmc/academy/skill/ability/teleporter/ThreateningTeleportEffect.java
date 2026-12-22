@@ -6,11 +6,10 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.AcademyParticles;
 import com.mohistmc.academy.world.AcademySounds;
-import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -27,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** Final 1.12.2 Threatening Teleport: hold the item marker, then release one item at the ray endpoint. */
-public final class ThreateningTeleportEffect implements ChargingSkillEffect {
+public final class ThreateningTeleportEffect implements ChargingSkillEffect<Void> {
     private record Target(Vec3 dropPosition, Entity entity) {}
 
     @Override public String getId() { return "threatening_teleport"; }
@@ -40,30 +39,24 @@ public final class ThreateningTeleportEffect implements ChargingSkillEffect {
     @Override public boolean canStartCharging(ServerPlayer player, PlayerAbilityData data) {
         return DynamicSkillRules.enabled(getId()) && !player.getMainHandItem().isEmpty();
     }
-    @Override public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {}
 
-    @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (player.getMainHandItem().isEmpty()) return false;
-        return true;
-    }
-
-    @Override public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
+    @Override public TickResult tick(SkillCast<Void> cast) {
+        return cast.player().getMainHandItem().isEmpty() ? TickResult.ABORT_RESOURCE : TickResult.CONTINUE;
     }
 
     @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = data.getProficiency(getId());
-        return !player.getMainHandItem().isEmpty()
-                && DynamicSkillRules.canPay(data, getId(), lerpf(35, 100, exp), lerpf(18, 10, exp));
+    public boolean canRelease(SkillCast<Void> cast) {
+        float exp = cast.proficiency();
+        return !cast.player().getMainHandItem().isEmpty()
+                && DynamicSkillRules.canPay(cast.data(), getId(), lerpf(35, 100, exp), lerpf(18, 10, exp));
     }
 
     @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
         ItemStack held = player.getMainHandItem();
-        float exp = data.getProficiency(getId());
+        float exp = cast.proficiency();
         Target target = target(player, lerpf(8, 15, exp));
         var resourcesBefore = data.captureDynamicResources();
         if (!DynamicSkillRules.tryPay(data, getId(), lerpf(35, 100, exp), lerpf(18, 10, exp))) return false;
@@ -104,11 +97,6 @@ public final class ThreateningTeleportEffect implements ChargingSkillEffect {
                 player.getZ(), stack.copy()));
     }
 
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {}
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
     @Override public int getCooldownTicks(float proficiency) { return (int) lerpf(30, 15, proficiency); }
 
     private static Target target(ServerPlayer player, double range) {

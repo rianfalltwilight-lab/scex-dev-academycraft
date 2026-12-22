@@ -4,9 +4,10 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
-import com.mohistmc.academy.skill.ability.telekinesis.CruiseBombEffect;
-import com.mohistmc.academy.skill.ability.telekinesis.PsychoTransmissionEffect;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkills;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mojang.authlib.GameProfile;
 import java.util.ArrayList;
@@ -15,12 +16,10 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -34,7 +33,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /** Server-thread fixtures/observations for the explicitly enabled real-input client gate. */
@@ -267,7 +265,7 @@ public final class ExtraSkillGateFixture {
         f.airMax = Math.max(f.airMax, player.getAirSupply());
         f.paperMin = Math.min(f.paperMin, count(player, Items.PAPER));
         f.cooldownMax = Math.max(f.cooldownMax, data.getCooldownTicks(f.skill));
-        f.everSustained |= f.sustained(); f.everCharging |= SkillChargingManager.isCharging(player.getUUID());
+        f.everSustained |= f.sustained(); f.everCharging |= SkillCasting.isCasting(player.getUUID());
         f.flightGranted |= player.mayFly() && player.getAbilities().flying;
         f.slowApplied |= player.hasEffect(MobEffects.MOVEMENT_SLOWDOWN);
         f.knockbackMax = Math.max(f.knockbackMax, player.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
@@ -345,7 +343,7 @@ public final class ExtraSkillGateFixture {
                     && count(player, Items.WATER_BUCKET) == 0 && count(player, Items.BUCKET) == 1 && !f.sustained(),
                     "single shadow/material/attack/toggle missing");
             case "paper_drill" -> require(f.everCharging && f.paperMin == 0 && count(player, Items.PAPER) == 64
-                    && f.targetMin < f.targetStart && !SkillChargingManager.isCharging(player.getUUID()),
+                    && f.targetMin < f.targetStart && !SkillCasting.isCasting(player.getUUID()),
                     "charging ack/64-paper consume/target pulse/keyup return missing");
         }
         f.armed = false; publish(f, null);
@@ -357,10 +355,7 @@ public final class ExtraSkillGateFixture {
                 f.player.getBoundingBox().inflate(45), e -> e.getItem().is(item)).isEmpty();
     }
     public static void cleanup(ServerPlayer player) {
-        SkillChargingManager.cancel(player);
-        AeroPassiveRuntime.terminateSustained(player, player.getData(AcademyAttachments.PLAYER_ABILITY));
-        var logout = new PlayerEvent.PlayerLoggedOutEvent(player);
-        TelekinesisPassiveHandler.logout(logout); CruiseBombEffect.logout(logout); PsychoTransmissionEffect.logout(logout);
+        LiveSkills.endAll(player, EndReason.LOGOUT);
         if (fixture != null) for (Entity entity : fixture.entities) if (!entity.isRemoved()) entity.discard();
         fixture = null;
     }
@@ -379,7 +374,7 @@ public final class ExtraSkillGateFixture {
     }
     private static void publish(Fixture f, String failure) {
         observation = new Observation(f.id, f.skill, f.age, f.armed, f.activated, f.sustained(),
-                SkillChargingManager.isCharging(f.player.getUUID()), f.data().getCurrentCp(),
+                SkillCasting.isCasting(f.player.getUUID()), f.data().getCurrentCp(),
                 f.data().getCurrentOverload(), count(f.player, Items.PAPER),
                 f.target == null ? null : f.target.position().add(0, f.target.getBbHeight() * .5, 0), metrics(f), failure);
     }
@@ -390,7 +385,7 @@ public final class ExtraSkillGateFixture {
                 f.data().getCurrentCp(), f.olStart, f.olMin, f.olMax, f.data().getCurrentOverload(), f.cooldownMax,
                 f.hpStart, f.hpMin, f.targetStart, f.targetMin, f.targetMove, f.targetMaxY, f.playerMove,
                 f.airMin, f.airMax, f.paperMin, count(f.player, Items.PAPER), f.sustained(),
-                SkillChargingManager.isCharging(f.player.getUUID()), f.projectileGone, f.maxShadows,
+                SkillCasting.isCasting(f.player.getUUID()), f.projectileGone, f.maxShadows,
                 f.player.getYRot(), f.player.getXRot());
     }
     private static void require(boolean condition, String reason) { if (!condition) throw new IllegalStateException(reason); }

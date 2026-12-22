@@ -8,6 +8,7 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEventHandler;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
 import com.mohistmc.academy.skill.ability.teleporter.FlashingSessionManager;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.item.ElectricaliburItem;
 import net.minecraft.gametest.framework.GameTest;
@@ -79,7 +80,7 @@ public final class OverloadAndDeathFollowupGameTests {
         PlayerAbilityData data = ability(player, AbilityCategory.TELEKINESIS, "psycho_harden");
         if (!TelekinesisPassiveHandler.togglePsychoHarden(player, data)) { helper.fail("harden did not start"); return; }
         ConfirmedAbilityDeath.accept(player);
-        TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+        LiveSkills.tick(player);
         if (data.isOnCooldown("psycho_harden") || TelekinesisPassiveHandler.isHardened(player)) {
             helper.fail("dying while hardened left a cooldown or a live harden"); return;
         }

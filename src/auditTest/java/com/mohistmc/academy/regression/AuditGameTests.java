@@ -3,6 +3,7 @@ package com.mohistmc.academy.regression;
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.teleporter.*;
 import com.mohistmc.academy.skill.ability.electromaster.*;
+import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.item.*;
 import java.lang.reflect.Method;
@@ -71,7 +72,7 @@ public final class AuditGameTests {
         };
         NeoForge.EVENT_BUS.addListener(BlockEvent.EntityPlaceEvent.class, deny);
         try {
-            check(h, new ShiftTpEffect().tryRelease(p, data, 1), "Canceled placement must retain the legacy remote-drop branch");
+            check(h, CastFixture.release(new ShiftTpEffect(), p, 1), "Canceled placement must retain the legacy remote-drop branch");
         } finally { NeoForge.EVENT_BUS.unregister(deny); }
         check(h, events[0] == 1 && multiSeen[0] == multi, "Wrong placement event path: count=" + events[0] + ", multi=" + multiSeen[0]);
         check(h, level.getBlockState(target).isAir() && level.getBlockState(target.above()).isAir(), "Canceled placement left a block behind");
@@ -90,7 +91,7 @@ public final class AuditGameTests {
         var resources = data.captureDynamicResources();
         Consumer<EntityJoinLevelEvent> deny = e -> { if (e.getEntity() instanceof ItemEntity i && i.getItem().is(Items.CACTUS)) { rejects[0]++; e.setCanceled(true); } };
         NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, deny);
-        try { check(h, !new ShiftTpEffect().tryRelease(p, data, 1), "Double rejection reported successful cast"); }
+        try { check(h, !CastFixture.release(new ShiftTpEffect(), p, 1), "Double rejection reported successful cast"); }
         finally { NeoForge.EVENT_BUS.unregister(deny); }
         check(h, rejects[0] == 2 && p.getMainHandItem().getCount() == 2 && drops(p, Items.CACTUS) == 0, "Rejected drops lost an item");
         check(h, Math.abs(data.getCurrentCp() - cp) < .001 && Math.abs(data.getCurrentOverload() - ol) < .001, "Failed cast charged CP/overload");
@@ -106,11 +107,11 @@ public final class AuditGameTests {
             if (e.getEntity() instanceof ItemEntity i && i.getItem().is(Items.CACTUS) && ++joins[0] == 1) e.setCanceled(true);
         };
         NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, denyFirst);
-        try { check(h, new ShiftTpEffect().tryRelease(p, data, 1), "Fallback drop failed"); }
+        try { check(h, CastFixture.release(new ShiftTpEffect(), p, 1), "Fallback drop failed"); }
         finally { NeoForge.EVENT_BUS.unregister(denyFirst); }
         check(h, joins[0] == 2 && p.getMainHandItem().getCount() == 1 && drops(p, Items.CACTUS) == 1, "Fallback drop conservation failed");
         p.setGameMode(GameType.CREATIVE); p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BRICKS, 2));
-        check(h, new ShiftTpEffect().tryRelease(p, data, 1) && p.getMainHandItem().getCount() == 2, "Creative placement consumed item");
+        check(h, CastFixture.release(new ShiftTpEffect(), p, 1) && p.getMainHandItem().getCount() == 2, "Creative placement consumed item");
         h.succeed();
     }
 
@@ -122,7 +123,7 @@ public final class AuditGameTests {
         for (int wall : new int[]{2, 6}) for (int y = 0; y < 3; y++) for (int zz = -1; zz <= 1; zz++)
             level.setBlock(base.offset(wall, y, zz), Blocks.STONE.defaultBlockState(), 3);
         Vec3 from = p.position();
-        check(h, new PenetrateTeleportEffect().tryRelease(p, data, 1, 10), "Valid wall gap was rejected");
+        check(h, CastFixture.release(new PenetrateTeleportEffect(), p, 1, 10), "Valid wall gap was rejected");
         check(h, p.getX() > base.getX() + 3 && p.getX() < base.getX() + 6
                 && level.noCollision(p, p.getBoundingBox()), "Scanner returned second wall at " + p.position() + " from " + from);
     }
@@ -133,7 +134,7 @@ public final class AuditGameTests {
     public static void penetrateDoesNotOvershootRequestedDistance(GameTestHelper h) {
         var p = player(h); var data = p.getData(AcademyAttachments.PLAYER_ABILITY); data.setDevMode(true);
         Vec3 from = p.position();
-        check(h, new PenetrateTeleportEffect().tryRelease(p, data, 1, 1), "Clear one-block request failed");
+        check(h, CastFixture.release(new PenetrateTeleportEffect(), p, 1, 1), "Clear one-block request failed");
         check(h, from.distanceTo(p.position()) <= 1.00001 && from.distanceTo(p.position()) > 0, "Returned an untested step beyond range");
         h.succeed();
     }
@@ -141,12 +142,12 @@ public final class AuditGameTests {
     @GameTest(template = "empty")
     public static void markRechecksBlockedDestinationWithoutPayment(GameTestHelper h) {
         var p = player(h); var data = p.getData(AcademyAttachments.PLAYER_ABILITY);
-        var effect = new MarkTeleportEffect(); effect.onChargingStart(p, data); effect.onChargingTick(p, data, 3);
+        var effect = new MarkTeleportEffect(); CastFixture.start(effect, p); CastFixture.tick(p, 3);
         Vec3 dest = FlashingTargeting.destination(p, p.getLookAngle(), 8);
         check(h, dest != null, "Marker fixture is not clear");
         h.getLevel().setBlock(BlockPos.containing(dest).above(), Blocks.STONE.defaultBlockState(), 3);
         Vec3 from = p.position(); float cp = data.getCurrentCp(), ol = data.getCurrentOverload();
-        check(h, !effect.tryRelease(p, data, 3), "Stale blocked marker accepted");
+        check(h, !CastFixture.release(effect, p, 3), "Stale blocked marker accepted");
         check(h, p.position().equals(from) && data.getCurrentCp() == cp && data.getCurrentOverload() == ol, "Failed mark changed position/resources");
         h.succeed();
     }
@@ -184,7 +185,7 @@ public final class AuditGameTests {
         Consumer<BlockEvent.BreakEvent> replace = e -> { if (e.getPos().equals(wall)) level.setBlock(wall, Blocks.BEDROCK.defaultBlockState(), 3); };
         NeoForge.EVENT_BUS.addListener(BlockEvent.BreakEvent.class, replace);
         try {
-            invoke(new RailgunEffect(), "destroyLine", new Class<?>[]{ServerLevel.class, ServerPlayer.class, Vec3.class, Vec3.class, double.class, double.class}, level, p, origin, new Vec3(0, 0, 1), 10D, 900D);
+            invoke(new RailgunEffect(), "destroyLine", new Class<?>[]{ServerLevel.class, net.minecraft.world.entity.LivingEntity.class, Vec3.class, Vec3.class, double.class, double.class}, level, p, origin, new Vec3(0, 0, 1), 10D, 900D);
         } finally { NeoForge.EVENT_BUS.unregister(replace); }
         check(h, level.getBlockState(wall).is(Blocks.BEDROCK), "Break callback replacement was destroyed"); h.succeed();
     }
@@ -211,7 +212,7 @@ public final class AuditGameTests {
         var creeper = EntityType.CREEPER.create(level); creeper.setPos(Vec3.atBottomCenterOf(rod.east())); creeper.setInvulnerable(true); creeper.setNoAi(true); level.addFreshEntity(creeper);
         int[] bolts = {0}; Consumer<EntityJoinLevelEvent> count = e -> { if (e.getEntity() instanceof LightningBolt) bolts[0]++; };
         NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, count);
-        try { new ThunderClapEffect().onChargingRelease(p, data, 40); }
+        try { CastFixture.release(new ThunderClapEffect(), p, 40); }
         finally { NeoForge.EVENT_BUS.unregister(count); }
         check(h, bolts[0] == 0, "ThunderClap spawned a server lightning entity");
         h.runAfterDelay(20, () -> {
@@ -250,7 +251,7 @@ public final class AuditGameTests {
             for (BlockPos at : BlockPos.betweenClosed(base.offset(-3, 0, -3), base.offset(3, 3, 27)))
                 level.setBlock(at, at.getY() == base.getY() ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState(), 3);
             level.random.setSeed(777);
-            new com.mohistmc.academy.skill.ability.vecmanip.GroundShockEffect().onChargingRelease(p, data, 30);
+            CastFixture.release(new com.mohistmc.academy.skill.ability.vecmanip.GroundShockEffect(), p, 30);
             java.util.Set<BlockPos> footprint = new java.util.HashSet<>();
             for (BlockPos at : BlockPos.betweenClosed(base.offset(-3, 0, -3), base.offset(3, 0, 27)))
                 if (!level.getBlockState(at).is(Blocks.STONE)) footprint.add(at.subtract(base));

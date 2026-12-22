@@ -4,10 +4,11 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
-import com.mohistmc.academy.skill.SkillChargingManager;
 import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
 import com.mohistmc.academy.skill.ability.telekinesis.PaperDrillEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mojang.logging.LogUtils;
 import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
@@ -51,7 +52,6 @@ public final class RecheckSkillLifecycleGameTests {
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void canceledDeathDoesNotRevokeAlivePlayersAeroSessions(GameTestHelper h) { aero(h, Exit.CANCELED_DEATH, false); }
 
-
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void flyingSessionEndsOnRealDeath(GameTestHelper h) { aero(h, Exit.DEATH, true); }
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -83,15 +83,14 @@ public final class RecheckSkillLifecycleGameTests {
                 player.getInventory().add(new ItemStack(Items.PAPER, 64));
                 var effect = (PaperDrillEffect) SkillRegistry.getSkill("paper_drill").getEffect();
                 check(effect.canStartCharging(player, data), "paper fixture preflight failed");
-                effect.onChargingStart(player, data);
-                var state = SkillChargingManager.startCharging(player.getUUID(), 2, "paper_drill", 1,
-                        player.serverLevel().getGameTime());
-                state.acknowledged = true;
+                CastFixture.start(effect, player, 2);
+                var state = SkillCasting.current(player.getUUID());
+                SkillCasting.acknowledge(player, state.epoch(), state.generation());
                 // Deliberately only initialize the already-acknowledged fixture here.
                 // The ordinary server PlayerTick subscriber must perform material payment.
                 helper.runAfterDelay(3, () -> {
                     try {
-                        check(SkillChargingManager.isCharging(player.getUUID())
+                        check(SkillCasting.isCasting(player.getUUID())
                                         && player.getInventory().countItem(Items.PAPER) == 0 && data.getCurrentCp() < 8000,
                                 "natural real-player ticks did not start paid paper drill");
                         exit(helper, session, exit);
@@ -101,15 +100,15 @@ public final class RecheckSkillLifecycleGameTests {
                                 .stream().mapToInt(item -> item.getItem().getCount()).sum();
                         LogUtils.getLogger().info("RECHECK_PAPER_LIFECYCLE {} deaths={} logouts={} dimensions={} alive={} charging={} paper={}",
                                 exit, observer.deaths, observer.logouts, observer.dimensions, player.isAlive(),
-                                SkillChargingManager.isCharging(player.getUUID()), paper);
+                                SkillCasting.isCasting(player.getUUID()), paper);
                         observer.checkExit(exit);
                         if (exit == Exit.CANCELED_DEATH) {
-                            check(player.isAlive() && SkillChargingManager.isCharging(player.getUUID()) && paper == 0,
+                            check(player.isAlive() && SkillCasting.isCasting(player.getUUID()) && paper == 0,
                                     "canceled real death aborted an alive player's paid paper drill");
                         } else {
-                            check(!SkillChargingManager.isCharging(player.getUUID()) && paper == 64,
+                            check(!SkillCasting.isCasting(player.getUUID()) && paper == 64,
                                     "real " + exit + " retained paper charging or returned incorrect paper: " + paper);
-                            SkillChargingManager.cancel(player);
+                            CastFixture.abort(player);
                             check(player.getInventory().countItem(Items.PAPER) + (exit == Exit.DEATH ? helper.getLevel()
                                     .getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(5),
                                             item -> item.getItem().is(Items.PAPER))

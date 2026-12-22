@@ -13,7 +13,6 @@ import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.entity.LegacyFieldEffectEntity;
 import com.mohistmc.academy.entity.BloodSplashEntity;
 import com.mohistmc.academy.world.AcademyParticles;
-import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -60,20 +59,12 @@ public final class EffectHelper {
     public static void barragePreRay(Level l, Vec3 from, Vec3 to, int lifetime){
         mdRay(l, from, to, lifetime, MeltdownBeamEntity.BARRAGE_PRE);
     }
-    public static void mineRay(Level l, Vec3 from, Vec3 to, String skillId){
-        mineRay(l, from, to, skillId, 6);
-    }
-    public static void mineRay(Level l, Vec3 from, Vec3 to, String skillId, int lifetime){
-        int variant = "mine_ray_luck".equals(skillId) ? MeltdownBeamEntity.LUCK
-                : "mine_ray_expert".equals(skillId) ? MeltdownBeamEntity.EXPERT : MeltdownBeamEntity.SMALL;
-        mdRay(l, from, to, lifetime, variant);
-    }
-    public static UUID startFollowingMineRay(ServerPlayer player, String skillId){
-        int variant = "mine_ray_luck".equals(skillId) ? MeltdownBeamEntity.LUCK
-                : "mine_ray_expert".equals(skillId) ? MeltdownBeamEntity.EXPERT : MeltdownBeamEntity.SMALL;
+    /** {@code style} 是 {@link MeltdownBeamEntity} 的光束样式。 */
+    /** 跟着玩家走的采矿光束；没能生成时是 null。 */
+    public static MeltdownBeamEntity startFollowingMineRay(ServerPlayer player, int style){
         MeltdownBeamEntity beam=new MeltdownBeamEntity(AcademyEntities.MELTDOWN_BEAM.get(),player.serverLevel());
-        beam.setFollowingPlayer(player.getUUID(),variant);beam.setPos(player.getEyePosition());
-        return player.serverLevel().addFreshEntity(beam)?beam.getUUID():null;
+        beam.setFollowingPlayer(player.getUUID(),style);beam.setPos(player.getEyePosition());
+        return player.serverLevel().addFreshEntity(beam)?beam:null;
     }
     private static void mdRay(Level l, Vec3 from, Vec3 to, int lifetime, int variant){
         if(!(l instanceof ServerLevel s))return;

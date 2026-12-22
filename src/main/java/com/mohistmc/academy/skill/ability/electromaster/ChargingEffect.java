@@ -1,5 +1,6 @@
 package com.mohistmc.academy.skill.ability.electromaster;
 
+import com.mohistmc.academy.skill.ChargeSound;
 import com.mohistmc.academy.skill.ability.LoadedRaycast;
 
 import com.mohistmc.academy.config.DynamicSkillRules;
@@ -9,6 +10,7 @@ import com.mohistmc.academy.capability.ExternalEnergyConversion;
 import com.mohistmc.academy.capability.IFEnergyStorage;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -19,20 +21,16 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.energy.IEnergyStorage;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 电流回冲 —— 持续按住给方块/物品充能 */
-public class ChargingEffect implements ChargingSkillEffect {
+public class ChargingEffect implements ChargingSkillEffect<ChargingEffect.Output> {
 
     private static final int MIN_TICKS = 1;
-    private static final Map<UUID, Float> OVERLOAD_FLOORS = new ConcurrentHashMap<>();
-    private static final Map<UUID, Boolean> ITEM_MODES = new ConcurrentHashMap<>();
 
-    private static final Map<UUID, ChargingOutput> OUTPUTS = new ConcurrentHashMap<>();
+    /** 1.0.7 captures the item mode once on key-down, even for an unsupported item. */
+    record Output(boolean itemMode, ChargingOutput energy) {}
 
     @FunctionalInterface
     private interface Receiver {
@@ -43,6 +41,7 @@ public class ChargingEffect implements ChargingSkillEffect {
     public String getId() {
         return "charging";
     }
+    @Override public ChargeSound chargeSound() { return ChargeSound.loop(AcademySounds.EM_CHARGE_LOOP, .3F); }
     @Override public boolean appliesBaseResourceCost(){return false;}
     @Override public boolean grantsActivationProficiency(){return false;}
 
@@ -62,11 +61,9 @@ public class ChargingEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public TickResult getSessionTimeoutResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
+    public TickResult getSessionTimeoutResult() {
         return TickResult.ABORT_RESOURCE;
     }
-
-    @Override public boolean canRelease(ServerPlayer player,PlayerAbilityData data,int ticks){return ticks>=1&&OVERLOAD_FLOORS.containsKey(player.getUUID());}
 
     @Override
     public boolean canStartCharging(ServerPlayer player, PlayerAbilityData data) {
@@ -75,34 +72,27 @@ public class ChargingEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        float exp = data.getProficiency(getId());
-        float overload = lerpf(65, 48, exp);
-        if (!DynamicSkillRules.tryPay(data,getId(),0,overload)) return;
-        OVERLOAD_FLOORS.put(player.getUUID(), data.getCurrentOverload());
-        // 1.0.7 captures this mode once on key-down, even for an unsupported item.
-        ITEM_MODES.put(player.getUUID(), !player.getMainHandItem().isEmpty());
-        OUTPUTS.put(player.getUUID(), new ChargingOutput());
+    public boolean start(SkillCast<Output> cast) {
+        if (!DynamicSkillRules.tryPay(cast.data(), getId(), 0, lerpf(65, 48, cast.proficiency()))) return false;
+        cast.holdOverload();
+        cast.state(new Output(!cast.player().getMainHandItem().isEmpty(), new ChargingOutput()));
+        return true;
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = data.getProficiency(getId());
+    public TickResult tick(SkillCast<Output> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float exp = cast.proficiency();
         float consumption = lerpf(3, 7, exp);
-        ChargingOutput output = OUTPUTS.get(player.getUUID());
-        if (output == null) return false;
-        Float overloadFloor = OVERLOAD_FLOORS.get(player.getUUID());
-        if (overloadFloor == null) return false;
-        if (!data.isDevMode() && data.getCurrentOverload() < overloadFloor) {
-            data.setCurrentOverload(overloadFloor);
-        }
+        boolean itemMode = cast.state().itemMode();
+        ChargingOutput output = cast.state().energy();
 
         int simulated = 0;
         int unitsPerIf = 1;
         Receiver receiver = null;
         ItemStack held = player.getMainHandItem();
-        Boolean itemMode = ITEM_MODES.get(player.getUUID());
-        if (itemMode == null || itemMode && held.isEmpty()) return false;
+        if (itemMode && held.isEmpty()) return TickResult.ABORT_RESOURCE;
         boolean supported = false;
         Vec3 visualEnd = player.getEyePosition().add(player.getLookAngle().scale(15.0));
 
@@ -153,7 +143,7 @@ public class ChargingEffect implements ChargingSkillEffect {
 
         // 1.0.7 consumes CP and grants the smaller practice increment even
         // while the ray points at an unsupported/full target.
-        if (!DynamicSkillRules.tryPay(data,getId(),consumption,0)) return false;
+        if (!DynamicSkillRules.tryPay(data,getId(),consumption,0)) return TickResult.ABORT_RESOURCE;
         // Advance only after CP payment; no deferred whole energy on full targets.
         output.commit(exp, unitsPerIf);
         int accepted = 0;
@@ -161,7 +151,7 @@ public class ChargingEffect implements ChargingSkillEffect {
             int committed = receiver.receive(simulated, false);
             accepted = ElectromasterRules.committedCharge(simulated, committed);
         }
-        if ((ticks & 1) == 0) {
+        if ((cast.ticks() & 1) == 0) {
             Vec3 eye = player.getEyePosition();
             if (!itemMode) {
                 // The old charging arc always reached the ray endpoint (or the
@@ -182,40 +172,11 @@ public class ChargingEffect implements ChargingSkillEffect {
         }
         DynamicSkillRules.addExp(player,data, getId(),
                 supported ? 0.0001f : 0.00003f);
-        return true;
+        return TickResult.CONTINUE;
     }
 
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
-    }
-
-    @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        // Proficiency is settled per effective accepted tick, never for rejected receives.
-        OVERLOAD_FLOORS.remove(player.getUUID());
-        ITEM_MODES.remove(player.getUUID());
-        OUTPUTS.remove(player.getUUID());
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        OVERLOAD_FLOORS.remove(player.getUUID());
-        ITEM_MODES.remove(player.getUUID());
-        OUTPUTS.remove(player.getUUID());
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
-        // 蓄力技能通过 Charging 接口执行
-    }
+    /** Proficiency is settled per effective accepted tick, never for rejected receives. */
+    @Override public boolean release(SkillCast<Output> cast) { return true; }
 
     @Override
     public int getCooldownTicks(float proficiency) {

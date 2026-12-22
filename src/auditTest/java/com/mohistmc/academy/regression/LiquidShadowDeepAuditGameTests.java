@@ -5,6 +5,8 @@ import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ability.telekinesis.LiquidShadowEntity;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademyEntities;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.core.BlockPos;
@@ -21,8 +23,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -55,7 +55,7 @@ public final class LiquidShadowDeepAuditGameTests {
         h.onEachTick(() -> {
             if (done.get()) return;
             p.tickCount++;
-            TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(p));
+            LiveSkills.tick(p);
             ticks[0]++;
             farthestX[0] = Math.max(farthestX[0], shadow.getX());
             if (ticks[0] % 15 == 0) {
@@ -105,7 +105,7 @@ public final class LiquidShadowDeepAuditGameTests {
         Villager selfAttacker = target(h, p.position().add(-3, 0, 2));
         AtomicBoolean done = new AtomicBoolean();
         h.onEachTick(() -> {
-            if (!done.get()) { p.tickCount++; TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(p)); }
+            if (!done.get()) { p.tickCount++; LiveSkills.tick(p); }
         });
         p.tickCount = 10;
         p.setLastHurtByMob(ownerAttacker);
@@ -180,7 +180,7 @@ public final class LiquidShadowDeepAuditGameTests {
         double initial = shadow.distanceToSqr(p);
         AtomicBoolean done = new AtomicBoolean();
         h.onEachTick(() -> {
-            if (!done.get()) { p.tickCount++; TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(p)); }
+            if (!done.get()) { p.tickCount++; LiveSkills.tick(p); }
         });
         h.runAfterDelay(35, () -> {
             done.set(true);
@@ -230,7 +230,7 @@ public final class LiquidShadowDeepAuditGameTests {
     }
 
     private static void close(ServerPlayer p) {
-        TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(p));
+        LiveSkills.endAll(p, EndReason.LOGOUT);
         p.server.getPlayerList().remove(p);
     }
 }

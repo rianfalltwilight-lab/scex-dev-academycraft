@@ -428,7 +428,7 @@ public final class AcademyCommands {
                 continue;
             }
             // Like the V key: running charges and special modes end before the ability is switched off.
-            if (!on) SkillEventHandler.endSpecialFromActivateKey(player, data);
+            if (!on) SkillEventHandler.endSpecialFromActivateKey(player);
             data.setAbilityActive(on);
             NeoForge.EVENT_BUS.post(on ? new AbilityEvents.Activate(player) : new AbilityEvents.Deactivate(player));
             data.syncTo(player);

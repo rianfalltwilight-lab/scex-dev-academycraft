@@ -7,6 +7,8 @@ import com.mohistmc.academy.skill.AcceptedAbilityDamage;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
 import com.mohistmc.academy.skill.ability.telekinesis.PaperDrillEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
@@ -29,7 +31,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -117,7 +118,7 @@ public final class ExtraAcRestoreGameTests {
             }
             helper.succeed();
         } finally {
-            AeroPassiveRuntime.terminateSustained(player, data);
+            AeroPassiveRuntime.terminateSustained(player);
             attacker.discard();
         }
     }
@@ -133,7 +134,7 @@ public final class ExtraAcRestoreGameTests {
             data.setDevMode(false);
             data.clearCooldowns();
             data.setAbilityActive(false);
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (AeroPassiveRuntime.isOffenseArmourEngaged(player)) {
                 helper.fail("deactivation left offense armour running"); return;
             }
@@ -142,7 +143,7 @@ public final class ExtraAcRestoreGameTests {
             }
             helper.succeed();
         } finally {
-            AeroPassiveRuntime.terminateSustained(player, data);
+            AeroPassiveRuntime.terminateSustained(player);
         }
     }
 
@@ -153,21 +154,21 @@ public final class ExtraAcRestoreGameTests {
         player.getInventory().add(new ItemStack(Items.PAPER, 64));
         PaperDrillEffect effect = new PaperDrillEffect();
         try {
-            effect.onChargingStart(player, data);
-            if (effect.canRelease(player, data, 1)) {
+            CastFixture.start(effect, player);
+            if (CastFixture.canRelease(effect, player, 1)) {
                 helper.fail("an unpaid drill accepted a release"); return;
             }
-            if (!effect.onChargingTick(player, data, 1)) {
+            if (!CastFixture.tick(player, 1)) {
                 helper.fail("paper drill did not start"); return;
             }
             if (effect.getSessionTimeoutTicks(data) != Integer.MAX_VALUE) {
                 helper.fail("paper drill still has a hard hold limit"); return;
             }
             int late = effect.getMaxChargeTicks(data) + 1;
-            if (!effect.onChargingTick(player, data, late) || !PaperDrillEffect.isDrilling(player)) {
+            if (!CastFixture.tick(player, late) || !PaperDrillEffect.isDrilling(player)) {
                 helper.fail("paper drill ended past the old 72000-tick hold limit"); return;
             }
-            if (!effect.canRelease(player, data, late) || !effect.tryRelease(player, data, late)) {
+            if (!CastFixture.canRelease(effect, player, late) || !CastFixture.release(effect, player, late)) {
                 helper.fail("the second press did not end the running drill"); return;
             }
             if (PaperDrillEffect.isDrilling(player) || player.getInventory().countItem(Items.PAPER) != 64) {
@@ -175,7 +176,7 @@ public final class ExtraAcRestoreGameTests {
             }
             helper.succeed();
         } finally {
-            effect.onChargingAbort(player, data);
+            CastFixture.abort(player);
         }
     }
 
@@ -199,8 +200,8 @@ public final class ExtraAcRestoreGameTests {
         }
         PaperDrillEffect effect = new PaperDrillEffect();
         try {
-            effect.onChargingStart(player, data);
-            if (!effect.onChargingTick(player, data, 5)) {
+            CastFixture.start(effect, player);
+            if (!CastFixture.tick(player, 5)) {
                 helper.fail("drill fixture did not start"); return;
             }
             if (victim.getHealth() >= 200) {
@@ -208,7 +209,7 @@ public final class ExtraAcRestoreGameTests {
             }
             helper.succeed();
         } finally {
-            effect.onChargingAbort(player, data);
+            CastFixture.abort(player);
             victim.discard();
         }
     }

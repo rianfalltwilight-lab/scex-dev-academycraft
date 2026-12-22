@@ -8,6 +8,8 @@ import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
 import com.mohistmc.academy.skill.ability.aerohand.AeroProjectileRules;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
 import com.mohistmc.academy.skill.ability.vecmanip.StormWingEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,7 +23,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -63,25 +64,25 @@ public final class UpstreamParityFixGameTests {
         ServerPlayer player = survivalPlayer(helper);
         PlayerAbilityData data = ability(player, AbilityCategory.VECMANIP, "storm_wing");
         StormWingEffect effect = new StormWingEffect();
-        effect.onChargingStart(player, data);
+        CastFixture.start(effect, player);
         // Real servers never fill xxa/zza for an unmounted player; the packet is the only input.
         StormWingEffect.acceptInput(player, (byte) 1, (byte) 0);
         int activation = effect.getMinChargeTicks(data);
-        if (!effect.onChargingTick(player, data, activation)) {
+        if (!CastFixture.tick(player, activation)) {
             helper.fail("storm wing failed its activation tick"); return;
         }
         Vec3 motion = player.getDeltaMovement();
-        effect.onChargingRelease(player, data, activation);
+        CastFixture.release(effect, player, activation);
         // Yaw 0 / pitch 0 looks along +Z; one tick approaches the target by ACCEL = .16.
         if (motion.z < 0.15 || Math.abs(motion.x) > 1.0e-3) {
             helper.fail("forward key did not accelerate storm wing along the look vector: " + motion); return;
         }
         StormWingEffect.acceptInput(player, (byte) 1, (byte) 0);
         player.setDeltaMovement(Vec3.ZERO);
-        effect.onChargingStart(player, data);
-        effect.onChargingTick(player, data, activation);
+        CastFixture.start(effect, player);
+        CastFixture.tick(player, activation);
         Vec3 idle = player.getDeltaMovement();
-        effect.onChargingRelease(player, data, activation);
+        CastFixture.release(effect, player, activation);
         if (Math.abs(idle.z) > 1.0e-3) {
             helper.fail("input sent outside a flight leaked into the next one: " + idle); return;
         }
@@ -95,7 +96,7 @@ public final class UpstreamParityFixGameTests {
         if (!TelekinesisPassiveHandler.togglePsychoHarden(player, data)) {
             helper.fail("psycho harden did not start"); return;
         }
-        TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+        LiveSkills.tick(player);
         MobEffectInstance held = player.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
         if (held == null || held.getAmplifier() != 9) {
             helper.fail("hardening did not apply its Slowness X lock"); return;
@@ -120,7 +121,7 @@ public final class UpstreamParityFixGameTests {
                 new ItemEntity(helper.getLevel(), 0, 0, 0, new ItemStack(Items.DIAMOND)));
         Projectile trident = spawnBeside(helper, player, EntityType.TRIDENT.create(helper.getLevel()));
         Projectile arrow = spawnBeside(helper, player, EntityType.ARROW.create(helper.getLevel()));
-        AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+        LiveSkills.tick(player);
         AeroPassiveRuntime.toggleOffenseArmour(player, data);
         if (drop.getDeltaMovement().lengthSqr() > 1.0e-6) {
             helper.fail("offense armour flung a dropped item: " + drop.getDeltaMovement()); return;

@@ -1,7 +1,7 @@
 package com.mohistmc.academy.network;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.skill.SkillChargingManager;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -16,9 +16,10 @@ public record ChargingAckPacket(long epoch, long generation) implements CustomPa
     public static final StreamCodec<ByteBuf,ChargingAckPacket> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_LONG,ChargingAckPacket::epoch,ByteBufCodecs.VAR_LONG,ChargingAckPacket::generation,ChargingAckPacket::new);
     @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
-    public static void handle(ChargingAckPacket packet, IPayloadContext context){context.enqueueWork(()->{
-        if (!(context.player() instanceof ServerPlayer player) || !SkillInputSessionManager.isCurrentPlayer(player)) return;
-        SkillChargingManager.ChargingState state=SkillChargingManager.getState(player.getUUID());
-        if(state!=null&&state.epoch==packet.epoch()&&state.generation==packet.generation())state.acknowledged=true;
-    });}
+    public static void handle(ChargingAckPacket packet, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer player && SkillInputSessionManager.isCurrentPlayer(player))
+                SkillCasting.acknowledge(player, packet.epoch(), packet.generation());
+        });
+    }
 }

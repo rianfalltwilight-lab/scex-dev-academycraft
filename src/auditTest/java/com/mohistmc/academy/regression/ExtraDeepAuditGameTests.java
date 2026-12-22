@@ -6,6 +6,8 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.aerohand.*;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
 import com.mohistmc.academy.skill.ability.telekinesis.CruiseBombEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.entity.*;
@@ -207,7 +209,7 @@ public final class ExtraDeepAuditGameTests {
         var p = player(h, AbilityCategory.TELEKINESIS, "perfect_paper");
         try {
             p.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.PAPER));
-            for(int i=0;i<100;i++){p.tickCount=i;TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(p));}
+            for(int i=0;i<100;i++){p.tickCount=i;LiveSkills.tick(p);}
             near(h,data(p).getProficiency("perfect_paper"),0,"Idle paper proficiency"); h.succeed();
         } finally { close(p); }
     }
@@ -236,6 +238,7 @@ public final class ExtraDeepAuditGameTests {
         h.getLevel().addFreshEntity(cow);float health=cow.getHealth();
         h.assertTrue(new AeroSeparatorEffect().executeAndReport(p,data(p)),"Separator cast failed");
         near(h,cow.getHealth(),health,"Separator hurt during cast");
+        h.onEachTick(()->LiveSkills.tick(p)); // 这个玩家没有连接，服务器不会替它 tick
         h.runAfterDelay(3,()->near(h,cow.getHealth(),health,"Separator hurt before delay"));
         h.runAfterDelay(7,()->{
             h.assertTrue(cow.getHealth()<health,"Delayed separator never dealt damage");
@@ -305,7 +308,7 @@ public final class ExtraDeepAuditGameTests {
         h.getLevel().addFreshEntity(victim);float health=victim.getHealth();
         if(wall)for(int x=-3;x<=3;x++)for(int y=0;y<4;y++)h.getLevel().setBlock(p.blockPosition().south(2).offset(x,y,0),Blocks.BEDROCK.defaultBlockState(),3);
         h.assertTrue(new CruiseBombEffect().executeAndReport(p,data(p)),"Cruise startup failed");
-        CruiseBombEffect.tick(new PlayerTickEvent.Post(p));
+        LiveSkills.tick(p);
         var orbs=h.getLevel().getEntitiesOfClass(CruiseBombEntity.class,p.getBoundingBox().inflate(3),e->e.getOwner()==p);
         h.assertTrue(orbs.size()==1&&orbs.getFirst().target()==victim,"No independently locked cruise entity");
         near(h,victim.getHealth(),health,"Cruise attacked without flight");
@@ -372,14 +375,14 @@ public final class ExtraDeepAuditGameTests {
     @GameTest(template="empty") public static void drillReturnVetoKeepsSavedReceiptThenReturnsOneStack(GameTestHelper h) {
         var p=player(h,AbilityCategory.TELEKINESIS,"paper_drill","perfect_paper");
         p.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.PAPER,64));
-        var drill=new PaperDrillEffect();drill.onChargingStart(p,data(p));
-        h.assertTrue(drill.onChargingTick(p,data(p),1),"Paper drill did not actually consume its startup resources");
+        var drill=new PaperDrillEffect();CastFixture.start(drill, p);
+        h.assertTrue(CastFixture.tick(p, 1),"Paper drill did not actually consume its startup resources");
         h.assertTrue(p.getInventory().countItem(Items.PAPER)==0,"Paper drill did not consume exactly 64 paper");
         for(int i=0;i<p.getInventory().items.size();i++)p.getInventory().items.set(i,new ItemStack(Items.STONE,64));
         Consumer<EntityJoinLevelEvent> veto=e->{if(e.getEntity() instanceof ItemEntity item&&item.getItem().is(Items.PAPER))e.setCanceled(true);};
         NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class,veto);
         try {
-            h.assertTrue(drill.tryRelease(p,data(p),1),"Paid drill failed release");
+            h.assertTrue(CastFixture.release(drill, p, 1),"Paid drill failed release");
             h.assertTrue(p.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG).getInt("academy_extra_paper_due")==64,
                     "Vetoed return was not retained in the persistent player receipt");
             CompoundTag saved=new CompoundTag();p.saveWithoutId(saved);
@@ -388,10 +391,10 @@ public final class ExtraDeepAuditGameTests {
         try {
             p.getInventory().items.set(0,ItemStack.EMPTY);p.tickCount=20;ExtraPaperReturns.tick(new PlayerTickEvent.Post(p));
             h.assertTrue(p.getInventory().countItem(Items.PAPER)==64,"Deferred drill return lost paper");
-            h.assertTrue(!drill.tryRelease(p,data(p),1),"Released drill could return again");
+            h.assertTrue(!PaperDrillEffect.isDrilling(p),"Released drill could return again");
             ExtraPaperReturns.tick(new PlayerTickEvent.Post(p));
             h.assertTrue(p.getInventory().countItem(Items.PAPER)==64,"Deferred receipt returned twice");h.succeed();
-        } finally {drill.onChargingAbort(p,data(p));close(p);}
+        } finally {CastFixture.abort(p);close(p);}
     }
 
     @GameTest(template="empty") public static void paperArmorBreakupSurvivesDropCancellation(GameTestHelper h) {
@@ -422,7 +425,7 @@ public final class ExtraDeepAuditGameTests {
         Consumer<net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre> permission=e->{if(denied&&e.getPlayer()==p&&e.getItemEntity()==item)e.setCanPickup(net.neoforged.neoforge.common.util.TriState.FALSE);};
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre.class,permission);
         try {
-            PsychoTransmissionEffect.tick(new PlayerTickEvent.Post(p));
+            LiveSkills.tick(p);
             h.assertTrue(item.isAlive()&&item.getItem().getCount()==3,"Transmission lost or duplicated full-inventory stack");
             if(denied)near(h,item.position().distanceTo(original),0,"Vetoed stack moved");
             else {near(h,item.position().distanceTo(p.position()),0,"Wide-box target was not brought to caster");h.assertTrue(data(p).getCurrentCp()<before-.5F,"Full-inventory transmission did not pay distance cost");}

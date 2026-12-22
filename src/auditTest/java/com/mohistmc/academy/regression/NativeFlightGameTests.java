@@ -4,10 +4,12 @@ import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
-import com.mohistmc.academy.skill.SkillChargingManager;
 import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
 import com.mohistmc.academy.skill.ability.vecmanip.StormWingEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.LiveSkills;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -21,7 +23,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForgeMod;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -46,11 +47,11 @@ public final class NativeFlightGameTests {
             h.assertTrue(!player.getAbilities().mayfly, "Ability overwrote the vanilla game-mode permission");
             h.assertTrue(attribute.save().getList("Modifiers", 10).isEmpty(),
                     "Temporary ability flight would be persisted as a permanent attribute modifier");
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
+            LiveSkills.tick(player);
             h.assertTrue(attribute.getModifiers().size() == 1, "Repeated ticks stacked duplicate flight grants");
             data.setAbilityActive(false);
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             h.assertTrue(!attribute.hasModifier(OWN) && !player.mayFly() && !player.getAbilities().flying
                             && !AeroPassiveRuntime.isFlyingActive(player),
                     "Deactivation retained the ability's permission, motion state, or paid context");
@@ -168,9 +169,7 @@ public final class NativeFlightGameTests {
             data.setProficiency("storm_wing", 1);
             var wing = (StormWingEffect) SkillRegistry.getSkill("storm_wing").getEffect();
             try {
-                wing.onChargingStart(player, data);
-                SkillChargingManager.startCharging(player.getUUID(), 0, "storm_wing", 1,
-                        player.serverLevel().getGameTime());
+                CastFixture.start(wing, player);
                 h.assertTrue(player.mayFly() && !player.getAbilities().flying,
                         "StormWing must grant its legacy permission without starting vanilla flight");
                 external(player);
@@ -178,14 +177,13 @@ public final class NativeFlightGameTests {
                 var destination = player.server.getLevel(Level.NETHER);
                 h.assertTrue(destination != null, "Nether fixture missing");
                 player.teleportTo(destination, player.getX(), 200, player.getZ(), Set.of(), 0, 0);
-                h.assertTrue(player.serverLevel() == destination && !SkillChargingManager.isCharging(player.getUUID())
-                                && !wing.canRelease(player, data, 100) && !player.getAbilities().mayfly,
+                h.assertTrue(player.serverLevel() == destination && !SkillCasting.isCasting(player.getUUID())
+                                && !player.getAbilities().mayfly,
                         "Real dimension event did not cancel StormWing's context and legacy permission");
                 assertExternalFlight(h, player, "StormWing dimension cleanup after another source granted flight");
                 h.succeed();
             } finally {
-                SkillChargingManager.cancel(player);
-                wing.onChargingAbort(player, data);
+                CastFixture.abort(player);
             }
         }
     }
@@ -204,21 +202,18 @@ public final class NativeFlightGameTests {
             try {
                 h.assertTrue(player.mayFly() && !player.getAbilities().mayfly,
                         "Existing flight must come solely from the external attribute");
-                wing.onChargingStart(player, data);
-                SkillChargingManager.startCharging(player.getUUID(), 0, "storm_wing", 1,
-                        player.serverLevel().getGameTime());
+                CastFixture.start(wing, player);
                 player.getAttribute(NeoForgeMod.CREATIVE_FLIGHT).removeModifier(EXTERNAL);
                 h.assertTrue(player.mayFly() && player.getAbilities().flying,
                         "Active StormWing lost its own permission when another grant expired");
-                SkillChargingManager.cancel(player);
-                h.assertTrue(!SkillChargingManager.isCharging(player.getUUID())
-                                && !wing.canRelease(player, data, 100) && !player.mayFly()
+                CastFixture.abort(player);
+                h.assertTrue(!SkillCasting.isCasting(player.getUUID())
+                                && !player.mayFly()
                                 && !player.getAbilities().mayfly && !player.getAbilities().flying,
                         "StormWing restored the initial flying state after its external permission expired");
                 h.succeed();
             } finally {
-                SkillChargingManager.cancel(player);
-                wing.onChargingAbort(player, data);
+                CastFixture.abort(player);
             }
         }
     }

@@ -7,6 +7,7 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -20,7 +21,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.EnderDragonPart;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -32,7 +32,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 定向爆破 —— 蓄力后向目标位置释放爆破冲击，伤害敌人并破坏方块 */
-public class DirBlastEffect implements ChargingSkillEffect, MobCastable {
+public class DirBlastEffect implements ChargingSkillEffect<Void>, MobCastable {
 
     // 1.0.7 accepts only ticker > 6 && ticker < 50.
     private static final int MIN_TICKS = 7;
@@ -61,48 +61,34 @@ public class DirBlastEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override public int getSessionTimeoutTicks(PlayerAbilityData data) { return MAX_TOLERANT_TICKS; }
-    @Override public TickResult getSessionTimeoutResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.ABORT_RESOURCE;
-    }
+    @Override public TickResult getSessionTimeoutResult() { return TickResult.ABORT_RESOURCE; }
 
     @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float cp = lerpf(160, 200, data.getProficiency(getId()));
-        float overload = lerpf(50, 30, data.getProficiency(getId()));
+    public boolean canRelease(SkillCast<Void> cast) {
+        float exp = cast.proficiency();
         // 1.0.7 lost the strike after MAX_TICKS, the very moment the meter showed full. Damage does
         // not scale with the charge, so it stays armed until the session times out.
-        return ticks >= MIN_TICKS && ticks <= MAX_TOLERANT_TICKS
-                && DynamicSkillRules.canPay(data, getId(), cp, overload);
+        return cast.ticks() <= MAX_TOLERANT_TICKS
+                && DynamicSkillRules.canPay(cast.data(), getId(), lerpf(160, 200, exp), lerpf(50, 30, exp));
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
+    public TickResult tick(SkillCast<Void> cast) {
+        return cast.ticks() <= MAX_TOLERANT_TICKS ? TickResult.CONTINUE : TickResult.RELEASE;
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return ticks <= MAX_TOLERANT_TICKS;
-    }
-
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.RELEASE;
-    }
-
-    @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (ticks < MIN_TICKS || ticks > MAX_TOLERANT_TICKS) return;
-
-        float exp = data.getProficiency(getId());
-        float cp = lerpf(160, 200, exp);
-        float overload = lerpf(50, 30, exp);
-
-        if (!DynamicSkillRules.tryPay(data,getId(),cp,overload)) return;
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float exp = cast.proficiency();
+        if (!DynamicSkillRules.tryPay(data, getId(), lerpf(160, 200, exp), lerpf(50, 30, exp))) return false;
 
         ServerLevel level = player.serverLevel();
         boolean effective = blast(player, level, exp, player.getEyePosition(), player.getLookAngle(),
                 player.getYHeadRot(), player.getXRot(), DynamicSkillRules.destroysBlocks(level, getId()));
         DynamicSkillRules.addExp(player,data, getId(), effective ? 0.0025f : 0.0012f);
+        return true;
     }
 
     /** Mob path: a fixed charge inside the legacy window, then the blast along the aim. */
@@ -219,21 +205,6 @@ public class DirBlastEffect implements ChargingSkillEffect, MobCastable {
         AcademySounds.playSound(level, finalPos.x, finalPos.y, finalPos.z,
                 AcademySounds.VM_DIRECTED_BLAST, player ? SoundSource.PLAYERS : SoundSource.HOSTILE, 0.5f, 1.0f);
         return effective;
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
     }
 
     @Override

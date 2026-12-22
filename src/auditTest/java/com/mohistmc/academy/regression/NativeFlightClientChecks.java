@@ -118,7 +118,7 @@ final class NativeFlightClientChecks {
 
     private static void restore(ServerPlayer player) {
         if (original == null) return;
-        AeroPassiveRuntime.terminateSustained(player, player.getData(AcademyAttachments.PLAYER_ABILITY));
+        AeroPassiveRuntime.terminateSustained(player);
         player.getAttribute(NeoForgeMod.CREATIVE_FLIGHT).removeModifier(EXTERNAL);
         player.setData(AcademyAttachments.PLAYER_ABILITY, original.data);
         player.setGameMode(original.mode);

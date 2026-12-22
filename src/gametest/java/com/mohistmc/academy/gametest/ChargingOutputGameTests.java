@@ -4,6 +4,7 @@ import com.mohistmc.academy.capability.EnergyItemHelper;
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.electromaster.ChargingEffect;
 import com.mohistmc.academy.world.*;
+import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
@@ -60,22 +61,22 @@ public final class ChargingOutputGameTests {
                     if(path==0) EnergyItemHelper.setEnergy(item,0);
                     if(path==1) nativeBlock.setEnergy(0);
                     fe.extractEnergy(Integer.MAX_VALUE,false);
-                    effect.onChargingStart(player,data);
+                    CastFixture.start(effect, player);
                     int old=(int)(15f+20f*proficiency)*(path>=2?4:1);
                     for(int tick=1;tick<=2;tick++) {
                         data.setProficiency("charging",proficiency);
-                        if(!effect.onChargingTick(player,data,tick)) throw new AssertionError("tick rejected");
+                        if(!CastFixture.tick(player, tick)) throw new AssertionError("tick rejected");
                         int stored=path==0?EnergyItemHelper.getEnergy(item):path==1?nativeBlock.getEnergyStored():fe.getEnergyStored();
                         // Legacy CurrentCharging charged items with ignoreBandwidth=false: an energy unit takes at most 20 IF per tick.
                         int expected=path==0?Math.min(old*5*tick/2,com.mohistmc.academy.world.item.EnergyUnit.BANDWIDTH*tick):old*5*tick/2;
                         if(stored!=expected) throw new AssertionError("path="+path+" level="+level+" step="+step+" tick="+tick+" stored="+stored+" expected="+expected);
                     }
-                    effect.onChargingRelease(player,data,2);
-                    if(effect.onChargingTick(player,data,3)) throw new AssertionError("released session generated energy");
+                    CastFixture.release(effect, player, 2);
+                    if(CastFixture.tick(player, 3)) throw new AssertionError("released session generated energy");
                 }
             }
             System.out.println("CHARGING_OUTPUT_PASS path="+path+" levels=1..5 steps=0..20 ticks=210");
-        } finally {effect.onChargingAbort(player,data);ITEMS.remove(item);BLOCKS.remove(pos);}
+        } finally {CastFixture.abort(player);ITEMS.remove(item);BLOCKS.remove(pos);}
         h.succeed();
     }
     @GameTest(template="empty") public static void fullTargetPaymentFailureAndSessionReset(GameTestHelper h) {
@@ -85,17 +86,17 @@ public final class ChargingOutputGameTests {
         ItemStack item=new ItemStack(AcademyItems.ENERGY_UNIT.get());player.setItemInHand(InteractionHand.MAIN_HAND,item);
         ChargingEffect effect=new ChargingEffect();
         try {
-            EnergyItemHelper.setEnergy(item,0);data.setProficiency("charging",0);effect.onChargingStart(player,data);
-            effect.onChargingTick(player,data,1);if(EnergyItemHelper.getEnergy(item)!=com.mohistmc.academy.world.item.EnergyUnit.BANDWIDTH) throw new AssertionError("first tick");
-            effect.onChargingAbort(player,data);data.setProficiency("charging",0);effect.onChargingStart(player,data);
-            effect.onChargingTick(player,data,1);if(EnergyItemHelper.getEnergy(item)!=2*com.mohistmc.academy.world.item.EnergyUnit.BANDWIDTH) throw new AssertionError("abort leaked carry");
+            EnergyItemHelper.setEnergy(item,0);data.setProficiency("charging",0);CastFixture.start(effect, player);
+            CastFixture.tick(player, 1);if(EnergyItemHelper.getEnergy(item)!=com.mohistmc.academy.world.item.EnergyUnit.BANDWIDTH) throw new AssertionError("first tick");
+            CastFixture.abort(player);data.setProficiency("charging",0);CastFixture.start(effect, player);
+            CastFixture.tick(player, 1);if(EnergyItemHelper.getEnergy(item)!=2*com.mohistmc.academy.world.item.EnergyUnit.BANDWIDTH) throw new AssertionError("abort leaked carry");
             EnergyItemHelper.setEnergy(item,Integer.MAX_VALUE);int full=EnergyItemHelper.getEnergy(item);
-            effect.onChargingTick(player,data,2);if(EnergyItemHelper.getEnergy(item)!=full) throw new AssertionError("full target overflow");
-            EnergyItemHelper.setEnergy(item,full-1);effect.onChargingTick(player,data,3);
+            CastFixture.tick(player, 2);if(EnergyItemHelper.getEnergy(item)!=full) throw new AssertionError("full target overflow");
+            EnergyItemHelper.setEnergy(item,full-1);CastFixture.tick(player, 3);
             if(EnergyItemHelper.getEnergy(item)!=full) throw new AssertionError("capacity boundary");
             data.setDevMode(false);data.setCurrentCp(0);EnergyItemHelper.setEnergy(item,0);
-            if(effect.onChargingTick(player,data,4)||EnergyItemHelper.getEnergy(item)!=0) throw new AssertionError("unpaid output");
-        } finally {effect.onChargingAbort(player,data);}
+            if(CastFixture.tick(player, 4)||EnergyItemHelper.getEnergy(item)!=0) throw new AssertionError("unpaid output");
+        } finally {CastFixture.abort(player);}
         h.succeed();
     }
 }

@@ -5,6 +5,9 @@ import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity;
 import com.mohistmc.academy.skill.SkillEffect;
@@ -38,7 +41,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -76,19 +78,19 @@ public final class ExtraAdversarialGameTests {
             if (!AbilityInterferenceService.isInterfered(player)) {
                 helper.fail("interferer fixture did not suppress the player"); return;
             }
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (Math.abs(player.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) - resistance) > 1e-6) {
                 helper.fail("interference retained the paid armour knockback modifier"); return;
             }
             machine.setEnabled(false);
             AbilityInterferenceService.remove(machine);
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (AeroPassiveRuntime.isOffenseArmourEngaged(player)) {
                 helper.fail("armour resumed after interference without a new activation"); return;
             }
             helper.succeed();
         } finally {
-            AeroPassiveRuntime.terminateSustained(player, data);
+            AeroPassiveRuntime.terminateSustained(player);
             if (level.getBlockEntity(pos) instanceof AbilityInterfererBlockEntity machine)
                 AbilityInterferenceService.remove(machine);
         }
@@ -139,19 +141,19 @@ public final class ExtraAdversarialGameTests {
             if (!AbilityInterferenceService.isInterfered(player)) {
                 helper.fail("interference fixture is inactive"); return;
             }
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (player.mayFly() || player.getAbilities().flying) {
                 helper.fail("interference retained skill-granted flight"); return;
             }
             machine.setEnabled(false);
             AbilityInterferenceService.remove(machine);
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (AeroPassiveRuntime.isFlyingActive(player) || player.mayFly()) {
                 helper.fail("flight resumed after interference without a fresh activation"); return;
             }
             helper.succeed();
         } finally {
-            AeroPassiveRuntime.terminateSustained(player, data);
+            AeroPassiveRuntime.terminateSustained(player);
             if (helper.getLevel().getBlockEntity(pos) instanceof AbilityInterfererBlockEntity machine)
                 AbilityInterferenceService.remove(machine);
         }
@@ -169,17 +171,17 @@ public final class ExtraAdversarialGameTests {
                 helper.fail("armour fixture did not engage"); return;
             }
             data.unlearnSkill("offense_armour");
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (Math.abs(original - player.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE)) > 1e-6) {
                 helper.fail("unlearned armour retained its attribute modifier"); return;
             }
             data.learnSkill("offense_armour");
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (AeroPassiveRuntime.isOffenseArmourEngaged(player)) {
                 helper.fail("relearning armour resumed the stale session"); return;
             }
             helper.succeed();
-        } finally { AeroPassiveRuntime.terminateSustained(player, data); }
+        } finally { AeroPassiveRuntime.terminateSustained(player); }
     }
 
     @GameTest(template = "empty") public static void unlearningFlightClearsSession(GameTestHelper helper) {
@@ -193,14 +195,14 @@ public final class ExtraAdversarialGameTests {
                 helper.fail("flight fixture did not engage"); return;
             }
             data.unlearnSkill("flying");
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             data.learnSkill("flying");
-            AeroPassiveRuntime.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (AeroPassiveRuntime.isFlyingActive(player) || player.mayFly()) {
                 helper.fail("relearning flying resumed the stale session"); return;
             }
             helper.succeed();
-        } finally { AeroPassiveRuntime.terminateSustained(player, data); }
+        } finally { AeroPassiveRuntime.terminateSustained(player); }
     }
 
     private static void thinWall(GameTestHelper helper, SkillEffect effect) {
@@ -216,8 +218,8 @@ public final class ExtraAdversarialGameTests {
             if (effect instanceof PaperDrillEffect drill) {
                 data.learnSkill("perfect_paper");
                 player.getInventory().add(new ItemStack(Items.PAPER, 64));
-                drill.onChargingStart(player, data);
-                if (!drill.onChargingTick(player, data, 5)) {
+                CastFixture.start(drill, player);
+                if (!CastFixture.tick(player, 5)) {
                     helper.fail("drill fixture did not start"); return;
                 }
             } else executeWithFlight(helper, player, data, effect);
@@ -227,7 +229,7 @@ public final class ExtraAdversarialGameTests {
             helper.succeed();
         } finally {
             if (effect instanceof PaperDrillEffect drill)
-                drill.onChargingAbort(player, player.getData(AcademyAttachments.PLAYER_ABILITY));
+                CastFixture.abort(player);
             victim.discard();
         }
     }
@@ -334,13 +336,13 @@ public final class ExtraAdversarialGameTests {
         data.setCurrentCp(50);
         try {
             shadow.doHurtTarget(victim);
-            TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (victim.getHealth() != 200) {
                 helper.fail("liquid shadow hurt before checking the 100 CP attack debit at only 50 CP"); return;
             }
             helper.succeed();
         } finally {
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); victim.discard();
+            LiveSkills.endAll(player, EndReason.LOGOUT); victim.discard();
         }
     }
 
@@ -354,13 +356,13 @@ public final class ExtraAdversarialGameTests {
         player.tickCount = 20;
         try {
             shadow.doHurtTarget(victim);
-            TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (victim.getHealth() != 200) {
                 helper.fail("liquid shadow performed melee through a glass pane"); return;
             }
             helper.succeed();
         } finally {
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); victim.discard();
+            LiveSkills.endAll(player, EndReason.LOGOUT); victim.discard();
         }
     }
 
@@ -378,13 +380,13 @@ public final class ExtraAdversarialGameTests {
         player.tickCount = 20;
         try {
             shadow.doHurtTarget(victim);
-            TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (victim.getHealth() != 200) {
                 helper.fail("liquid shadow attacked a cached target belonging to another dimension"); return;
             }
             helper.succeed();
         } finally {
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); victim.discard();
+            LiveSkills.endAll(player, EndReason.LOGOUT); victim.discard();
         }
     }
 
@@ -400,7 +402,7 @@ public final class ExtraAdversarialGameTests {
             helper.succeed();
         } finally {
             server.setDifficulty(previous, true);
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player));
+            LiveSkills.endAll(player, EndReason.LOGOUT);
         }
     }
 
@@ -412,7 +414,7 @@ public final class ExtraAdversarialGameTests {
                 helper.fail("temporary liquid shadow persists as a no-AI monster without its live owner session"); return;
             }
             helper.succeed();
-        } finally { TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); }
+        } finally { LiveSkills.endAll(player, EndReason.LOGOUT); }
     }
 
     @GameTest(template = "empty") public static void legacyOrphanShadowCannotReload(GameTestHelper helper) {
@@ -446,13 +448,13 @@ public final class ExtraAdversarialGameTests {
         data.setCurrentCp(101);
         try {
             shadow.doHurtTarget(victim);
-            TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (Math.abs(victim.getHealth() - 180) > 1e-4 || Math.abs(data.getCurrentCp()) > 1e-4) {
                 helper.fail("visible shadow attack must deal 20 damage and debit 1 upkeep + 100 attack CP"); return;
             }
             helper.succeed();
         } finally {
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); victim.discard();
+            LiveSkills.endAll(player, EndReason.LOGOUT); victim.discard();
         }
     }
 
@@ -464,13 +466,13 @@ public final class ExtraAdversarialGameTests {
         player.setLastHurtMob(victim);
         player.tickCount = 20;
         try {
-            TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (victim.getHealth() != 200 || shadow.distanceToSqr(victim) < 100) {
                 helper.fail("owner upkeep must not teleport the shadow onto a distant melee target"); return;
             }
             helper.succeed();
         } finally {
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); victim.discard();
+            LiveSkills.endAll(player, EndReason.LOGOUT); victim.discard();
         }
     }
 
@@ -486,7 +488,7 @@ public final class ExtraAdversarialGameTests {
                 helper.fail("unloaded shadow remained eligible for chunk serialization"); return;
             }
             helper.succeed();
-        } finally { TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); }
+        } finally { LiveSkills.endAll(player, EndReason.LOGOUT); }
     }
 
     @GameTest(template = "empty") public static void ownerTagsCannotFabricateAnActiveShadow(GameTestHelper helper) {
@@ -499,13 +501,13 @@ public final class ExtraAdversarialGameTests {
             if (TelekinesisPassiveHandler.hasLiquidShadow(player)) {
                 helper.fail("a radius scan promoted arbitrary tagged Drowned into a paid skill session"); return;
             }
-            TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             if (!orphan.isAlive()) {
                 helper.fail("a player without a session manipulated an unrelated tagged entity"); return;
             }
             helper.succeed();
         } finally {
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); orphan.discard();
+            LiveSkills.endAll(player, EndReason.LOGOUT); orphan.discard();
         }
     }
 
@@ -513,13 +515,13 @@ public final class ExtraAdversarialGameTests {
         var player = caster(helper, AbilityCategory.TELEKINESIS);
         var shadow = summonShadow(helper, player);
         try {
-            TelekinesisPassiveHandler.dimension(new PlayerEvent.PlayerChangedDimensionEvent(
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerChangedDimensionEvent(
                     player, helper.getLevel().dimension(), Level.NETHER));
             if (shadow.isAlive() || TelekinesisPassiveHandler.hasLiquidShadow(player)) {
                 helper.fail("dimension event retained an old-world shadow or owner session"); return;
             }
             helper.succeed();
-        } finally { TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); }
+        } finally { LiveSkills.endAll(player, EndReason.LOGOUT); }
     }
 
     @GameTest(template = "empty") public static void rejectedShadowDamageDoesNotRefundPaidGrowth(GameTestHelper helper) {
@@ -556,7 +558,7 @@ public final class ExtraAdversarialGameTests {
             helper.succeed();
         } finally {
             NeoForge.EVENT_BUS.unregister(deny);
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player)); victim.discard();
+            LiveSkills.endAll(player, EndReason.LOGOUT); victim.discard();
         }
     }
 
@@ -582,7 +584,7 @@ public final class ExtraAdversarialGameTests {
             helper.succeed();
         } finally {
             NeoForge.EVENT_BUS.unregister(deny);
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player));
+            LiveSkills.endAll(player, EndReason.LOGOUT);
         }
     }
 
@@ -606,7 +608,7 @@ public final class ExtraAdversarialGameTests {
             helper.succeed();
         } finally {
             NeoForge.EVENT_BUS.unregister(drain);
-            TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player));
+            LiveSkills.endAll(player, EndReason.LOGOUT);
         }
     }
 
@@ -627,8 +629,7 @@ public final class ExtraAdversarialGameTests {
             if (!effect.executeAndReport(player, data)) {
                 helper.fail("transmission fixture did not start"); return;
             }
-            com.mohistmc.academy.skill.ability.telekinesis.PsychoTransmissionEffect.tick(
-                    new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
             int picked = player.getInventory().countItem(Items.DIAMOND);
             if (behindPane ? picked != 0 || !item.isAlive() : picked != 1 || item.isAlive()) {
                 helper.fail(behindPane ? "transmission picked up an item entirely behind a glass pane"
@@ -636,8 +637,7 @@ public final class ExtraAdversarialGameTests {
             }
             helper.succeed();
         } finally {
-            com.mohistmc.academy.skill.ability.telekinesis.PsychoTransmissionEffect.logout(
-                    new PlayerEvent.PlayerLoggedOutEvent(player));
+            LiveSkills.endAll(player, EndReason.LOGOUT);
             item.discard();
         }
     }

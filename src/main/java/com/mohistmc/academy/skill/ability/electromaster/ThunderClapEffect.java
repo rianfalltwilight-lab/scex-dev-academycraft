@@ -9,6 +9,7 @@ import com.mohistmc.academy.api.mob.MobCastable;
 
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,7 +22,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-public class ThunderClapEffect implements ChargingSkillEffect, MobCastable {
+public class ThunderClapEffect implements ChargingSkillEffect<Void>, MobCastable {
 
     private static final int MIN_TICKS = 40;
     private static final int MAX_TICKS = 60;
@@ -52,12 +53,10 @@ public class ThunderClapEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        float exp = data.getProficiency(getId());
-        float overload = lerpf(390, 252, exp);
-        if (!DynamicSkillRules.tryPay(data,getId(),0,overload)) return;
-
-        showCharge(player.serverLevel(), player);
+    public boolean start(SkillCast<Void> cast) {
+        if (!DynamicSkillRules.tryPay(cast.data(), getId(), 0, lerpf(390, 252, cast.proficiency()))) return false;
+        showCharge(cast.player().serverLevel(), cast.player());
+        return true;
     }
 
     /** 1.0.7 kept bold arcs around the caster for the whole charge. */
@@ -67,36 +66,23 @@ public class ThunderClapEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = data.getProficiency(getId());
-        float consumption = lerpf(18, 25, exp);
+    public TickResult tick(SkillCast<Void> cast) {
+        int ticks = cast.ticks();
+        if (ElectromasterRules.shouldConsumeThunderClapTick(ticks) && !DynamicSkillRules.tryPay(
+                cast.data(), getId(), lerpf(18, 25, cast.proficiency()), 0))
+            return ticks >= MIN_TICKS ? TickResult.RELEASE : TickResult.ABORT_RESOURCE;
+        if (ticks % 5 == 0) showCharge(cast.player().serverLevel(), cast.player());
+        return TickResult.CONTINUE;
+    }
 
-        if (ElectromasterRules.shouldConsumeThunderClapTick(ticks)
-                && !DynamicSkillRules.tryPay(data,getId(),consumption,0)) return false;
-        if (ticks % 5 == 0) showCharge(player.serverLevel(), player);
+    @Override public boolean canRelease(SkillCast<Void> cast) { return cast.ticks() <= MAX_TICKS; }
+
+    @Override
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        strike(player, player.serverLevel(), cast.proficiency(), cast.ticks(), getTargetPos(player));
+        DynamicSkillRules.addExp(player, cast.data(), getId(), 0.003f);
         return true;
-    }
-
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float required = ElectromasterRules.shouldConsumeThunderClapTick(ticks)
-                ? lerpf(18, 25, data.getProficiency(getId())) : 0;
-        boolean enough = DynamicSkillRules.canPay(data,getId(),required,0);
-        boolean continuing = onChargingTick(player, data, ticks);
-        return !enough ? (ticks >= MIN_TICKS ? TickResult.RELEASE : TickResult.ABORT_RESOURCE)
-                : (continuing ? TickResult.CONTINUE : TickResult.RELEASE);
-    }
-
-    @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        ServerLevel level = player.serverLevel();
-        float exp = data.getProficiency(getId());
-
-        Vec3 targetPos = getTargetPos(player);
-
-        strike(player, level, exp, ticks, targetPos);
-
-        DynamicSkillRules.addExp(player,data, getId(), 0.003f);
     }
 
     /**
@@ -151,23 +137,6 @@ public class ThunderClapEffect implements ChargingSkillEffect, MobCastable {
             }
         }
     }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
-        // 蓄力技能通过 Charging 接口执行，此处留空
-    }
-
 
     private Vec3 getTargetPos(ServerPlayer player) {
         BlockHitResult hit = (BlockHitResult) LoadedRaycast.pick(player, 40.0);

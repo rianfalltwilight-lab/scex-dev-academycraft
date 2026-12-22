@@ -8,7 +8,6 @@ import com.mohistmc.academy.skill.SkillEffect;
 import com.mohistmc.academy.skill.SkillPreset;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -46,7 +45,7 @@ public record UseSkillPacket(int slotIndex, SkillInputToken actionToken) impleme
             if (skill == null) { reject(player, now, "empty", Component.translatable("message.academy.skill.slot_empty", packet.slotIndex() + 1)); return; }
             if (!data.hasLearnedSkill(skill.getId())) { reject(player, now, "unlearned", Component.translatable("message.academy.skill.not_learned", Component.translatable(skill.getTranslationKey()))); return; }
             SkillEffect effect = skill.getEffect();
-            if (effect == null || effect instanceof com.mohistmc.academy.skill.ChargingSkillEffect) return;
+            if (effect == null || effect instanceof com.mohistmc.academy.skill.ChargingSkillEffect<?>) return;
             // Consume an authentic one-shot intent before transient gameplay gates.
             if (!SkillInputSessionManager.accept(player, packet.actionToken())) return;
             if (AbilityInterferenceService.isInterfered(player)) { AbilityInterferenceService.notifyBlocked(player); return; }

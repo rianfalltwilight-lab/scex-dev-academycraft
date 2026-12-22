@@ -7,15 +7,14 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.DynamicOneShotSkillEffect;
+import com.mohistmc.academy.skill.cast.ServerScoped;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -26,7 +25,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
@@ -34,7 +32,7 @@ import static com.mohistmc.academy.utils.MathUtils.lerpf;
 /** Six-block placed storm core: 80-tick attraction field followed by the legacy burst. */
 @EventBusSubscriber(modid = AcademyCraft.MODID)
 public final class StormCoreEffect implements DynamicOneShotSkillEffect, MobCastable {
-    private static final List<Core> CORES = new ArrayList<>();
+    private static final List<Core> CORES = ServerScoped.track(new ArrayList<>());
     private static final class Core {
         final ServerLevel level;
         final UUID owner;
@@ -140,6 +138,5 @@ public final class StormCoreEffect implements DynamicOneShotSkillEffect, MobCast
         CORES.removeIf(core -> !core.playerOwner && core.owner.equals(left));
     }
 
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event) { CORES.clear(); }
     @Override public int getCooldownTicks(float p) { return (int) lerpf(450, 300, Math.clamp(p, 0, 1)); }
 }

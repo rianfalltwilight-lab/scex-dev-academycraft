@@ -75,12 +75,12 @@ public final class ClientDeepAuditGate {
                 ChargingHudOverlay.setChargingState(1, 40, "mag_movement");
                 stage = 1;
             } else if (stage == 1 && frames >= 12) {
-                require(field(AbilityLoopSoundManager.class, "movement") != null, "positive control: alive charging player has no loop");
+                require(field(AbilityLoopSoundManager.class, "casting") != null, "positive control: alive charging player has no loop");
                 float health = mc.player.getHealth();
                 mc.player.setHealth(0);
                 ChargingHudOverlay.onClientTick(event);
                 AbilityLoopSoundManager.tick(event);
-                require(field(AbilityLoopSoundManager.class, "movement") == null, "dead player retained movement loop");
+                require(field(AbilityLoopSoundManager.class, "casting") == null, "dead player retained movement loop");
                 require(!ChargingHudOverlay.isCharging("mag_movement"), "dead player retained charging HUD");
                 mc.player.setHealth(health);
                 EVIDENCE.add("PASS alive loop exists; death clears actual loop owner and HUD before server abort");

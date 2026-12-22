@@ -6,6 +6,9 @@ public interface SkillEffect {
 
     String getId();
 
+    /** 按键怎么触发这个技能。 */
+    default SkillInput input() { return SkillInput.PRESS; }
+
     void execute(ServerPlayer player, PlayerAbilityData data);
 
     /**

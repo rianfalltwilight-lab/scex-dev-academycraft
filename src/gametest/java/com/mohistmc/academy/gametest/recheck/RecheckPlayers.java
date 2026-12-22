@@ -48,6 +48,13 @@ public final class RecheckPlayers {
         private boolean closed;
         private Session(ServerPlayer player, Connection connection, EmbeddedChannel channel) { this.player = player; this.connection = connection; this.channel = channel; }
         public ServerPlayer player() { return player; }
+        public Connection connection() { return connection; }
+        /** 取走并返回到目前为止发给这个玩家的所有包。 */
+        public java.util.List<Object> drainPackets() {
+            var sent = new java.util.ArrayList<Object>();
+            for (Object message; (message = channel.readOutbound()) != null; ) sent.add(message);
+            return sent;
+        }
         @Override public void close() {
             if (closed) return;
             closed = true;

@@ -1,16 +1,17 @@
 package com.mohistmc.academy.skill.ability.telekinesis;
 
+import com.mohistmc.academy.skill.SkillInput;
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.SkillCast;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -28,9 +29,9 @@ import net.minecraft.world.phys.Vec3;
  * context, releasing the key does nothing, and a second press (or running out of CP) ends it.
  * Within the charging framework that is the StormWing toggle shape: the client routes the
  * second press as the release, {@link #canRelease} only accepts a paid running drill, and the
- * session has no hard lifetime.
+ * cast has no hard lifetime.
  */
-public final class PaperDrillEffect implements ChargingSkillEffect {
+public final class PaperDrillEffect implements ChargingSkillEffect<PaperDrillEffect.State> {
     private static final int COOLDOWN_TICKS = 100;
 
     private static float startCp(float proficiency) {
@@ -44,9 +45,7 @@ public final class PaperDrillEffect implements ChargingSkillEffect {
      * the first acknowledged charging tick; otherwise a lost start acknowledgement can consume
      * a full stack of paper even though the client never entered the charging state.
      */
-    private static final Map<UUID, State> ACTIVE = new HashMap<>();
-
-    private static final class State {
+    static final class State {
         private final float proficiency;
         private boolean paid;
 
@@ -56,6 +55,8 @@ public final class PaperDrillEffect implements ChargingSkillEffect {
     }
 
     @Override public String getId() { return "paper_drill"; }
+    /** ExtraAcC 的纸钻用 contextActivate：按一下开始，再按一下停。 */
+    @Override public SkillInput input() { return SkillInput.TOGGLE; }
     @Override public boolean appliesBaseResourceCost() { return false; }
 
     @Override
@@ -70,77 +71,15 @@ public final class PaperDrillEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        ACTIVE.remove(player.getUUID());
-        if (canStartCharging(player, data)) {
-            ACTIVE.put(player.getUUID(), new State(data.getProficiency(getId())));
-        }
+    public boolean start(SkillCast<State> cast) {
+        cast.state(new State(cast.proficiency()));
+        return true;
     }
 
     /** Whether a paid drill is currently running for this player. */
     public static boolean isDrilling(ServerPlayer player) {
-        State state = ACTIVE.get(player.getUUID());
+        State state = SkillCasting.state(player, State.class);
         return state != null && state.paid;
-    }
-
-    @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        State state = ACTIVE.get(player.getUUID());
-        if (state == null) return false;
-        if (!state.paid) {
-            var beforePayment = data.captureDynamicResources();
-            if (!canStartCharging(player, data)
-                    || !DynamicSkillRules.tryPay(data, getId(), startCp(state.proficiency),
-                    startOverload(state.proficiency))) {
-                ACTIVE.remove(player.getUUID());
-                return false;
-            }
-            if (!consumePaper(player, TelekinesisRules.PAPER_DRILL_REQUIRED_PAPER)) {
-                // Undo exactly this payment, including any overload lockout it latched
-                // (and nothing at all in creative, where nothing was paid).
-                data.rollbackDynamicPayment(beforePayment, data.captureDynamicResources());
-                data.consumeOverloadTrigger();
-                ACTIVE.remove(player.getUUID());
-                return false;
-            }
-            state.paid = true;
-            DynamicSkillRules.addExp(player, data, getId(), 0.002F);
-            player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.TRIDENT_THROW, SoundSource.PLAYERS, 1.0f, 0.65f);
-        }
-        if (!DynamicSkillRules.tryPay(data, getId(), 1F, 0)) {
-            stop(player, data);
-            return false;
-        }
-        DynamicSkillRules.addExp(player, data, getId(), 0.0001F);
-        float proficiency = state.proficiency;
-        Vec3 from = player.getEyePosition();
-        Vec3 to = from.add(player.getLookAngle().normalize()
-                .scale(TelekinesisRules.paperDrillRange(proficiency)));
-        ServerLevel level = player.serverLevel();
-
-        if ((ticks & 1) == 0) renderDrill(level, from, to);
-        if (ticks % TelekinesisRules.PAPER_DRILL_PULSE_INTERVAL == 0) {
-            float damage = DynamicSkillRules.damage(getId(),
-                    TelekinesisRules.paperDrillDamage(proficiency));
-            for (LivingEntity target : targets(player, from, to)) {
-                float cost = 100F * target.getBbHeight();
-                if (!DynamicSkillRules.canPay(data, getId(), cost, 0)) {
-                    stop(player, data);
-                    return false;
-                }
-                // Pulses run every tick but invulnerability frames eat most of them; only a hit that
-                // lands is paid for and trains the skill (1.12.2 charged every pulse).
-                if (!AcademyDamageHelper.hurt(player, target, com.mohistmc.academy.skill.SkillDamageSource.attack(player), damage))
-                    continue;
-                if (!DynamicSkillRules.tryPay(data, getId(), cost, 0)) {
-                    stop(player, data);
-                    return false;
-                }
-                DynamicSkillRules.addExp(player, data, getId(), 0.002F);
-            }
-        }
-        return true;
     }
 
     /**
@@ -155,44 +94,73 @@ public final class PaperDrillEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
+    public TickResult tick(SkillCast<State> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        int ticks = cast.ticks();
+        State state = cast.state();
+        if (!state.paid) {
+            var beforePayment = data.captureDynamicResources();
+            if (!canStartCharging(player, data)
+                    || !DynamicSkillRules.tryPay(data, getId(), startCp(state.proficiency),
+                    startOverload(state.proficiency))) return TickResult.ABORT_RESOURCE;
+            if (!consumePaper(player, TelekinesisRules.PAPER_DRILL_REQUIRED_PAPER)) {
+                // Undo exactly this payment, including any overload lockout it latched
+                // (and nothing at all in creative, where nothing was paid).
+                data.rollbackDynamicPayment(beforePayment, data.captureDynamicResources());
+                data.consumeOverloadTrigger();
+                return TickResult.ABORT_RESOURCE;
+            }
+            state.paid = true;
+            DynamicSkillRules.addExp(player, data, getId(), 0.002F);
+            player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
+                    SoundEvents.TRIDENT_THROW, SoundSource.PLAYERS, 1.0f, 0.65f);
+        }
+        if (!DynamicSkillRules.tryPay(data, getId(), 1F, 0)) return TickResult.ABORT_RESOURCE;
+        DynamicSkillRules.addExp(player, data, getId(), 0.0001F);
+        float proficiency = state.proficiency;
+        Vec3 from = player.getEyePosition();
+        Vec3 to = from.add(player.getLookAngle().normalize()
+                .scale(TelekinesisRules.paperDrillRange(proficiency)));
+        ServerLevel level = player.serverLevel();
+
+        if ((ticks & 1) == 0) renderDrill(level, from, to);
+        if (ticks % TelekinesisRules.PAPER_DRILL_PULSE_INTERVAL == 0) {
+            float damage = DynamicSkillRules.damage(getId(),
+                    TelekinesisRules.paperDrillDamage(proficiency));
+            for (LivingEntity target : targets(player, from, to)) {
+                float cost = 100F * target.getBbHeight();
+                if (!DynamicSkillRules.canPay(data, getId(), cost, 0)) return TickResult.ABORT_RESOURCE;
+                // Pulses run every tick but invulnerability frames eat most of them; only a hit that
+                // lands is paid for and trains the skill (1.12.2 charged every pulse).
+                if (!AcademyDamageHelper.hurt(player, target, com.mohistmc.academy.skill.SkillDamageSource.attack(player), damage))
+                    continue;
+                if (!DynamicSkillRules.tryPay(data, getId(), cost, 0)) return TickResult.ABORT_RESOURCE;
+                DynamicSkillRules.addExp(player, data, getId(), 0.002F);
+            }
+        }
+        return TickResult.CONTINUE;
     }
 
     /** Only the second press of the toggle reaches here; the drill has no maximum duration. */
-    @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return ticks >= getMinChargeTicks(data) && isDrilling(player);
+    @Override public boolean canRelease(SkillCast<State> cast) { return cast.state().paid; }
+
+    @Override public boolean release(SkillCast<State> cast) {
+        givePaper(cast.player());
+        // The release path applies getCooldownTicks (100) itself.
+        return true;
+    }
+
+    /** ExtraAcC's s_terminate set the 100-tick cooldown on every end, including CP run-out. */
+    @Override public void abort(SkillCast<State> cast, EndReason reason) {
+        if (!cast.state().paid) return;
+        givePaper(cast.player());
+        if (!cast.data().isDevMode()) cast.data().setCooldown(getId(), COOLDOWN_TICKS);
     }
 
     @Override
     public int getSessionTimeoutTicks(PlayerAbilityData data) {
         return Integer.MAX_VALUE;
-    }
-
-    @Override public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        ACTIVE.remove(player.getUUID());
-        givePaper(player);
-        // The release path applies getCooldownTicks (100) itself.
-        return true;
-    }
-
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        State state = ACTIVE.get(player.getUUID());
-        if (state != null && state.paid) stop(player, data);
-        else ACTIVE.remove(player.getUUID());
-    }
-
-    /** ExtraAcC's s_terminate set the 100-tick cooldown on every end, including CP run-out. */
-    private void stop(ServerPlayer player, PlayerAbilityData data) {
-        ACTIVE.remove(player.getUUID());
-        givePaper(player);
-        if (!data.isDevMode()) data.setCooldown(getId(), COOLDOWN_TICKS);
     }
 
     @Override public int getMinChargeTicks() { return 1; }
@@ -203,7 +171,6 @@ public final class PaperDrillEffect implements ChargingSkillEffect {
     @Override public int getCooldownTicks(float proficiency, int chargedTicks) {
         return COOLDOWN_TICKS;
     }
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
 
     static int countPaper(ServerPlayer player) {
         int total = 0;

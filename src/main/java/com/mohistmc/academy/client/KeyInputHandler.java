@@ -3,30 +3,21 @@ package com.mohistmc.academy.client;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.client.gui.DataTerminalGui;
 import com.mohistmc.academy.client.gui.SkillSlotGui;
-import com.mohistmc.academy.client.gui.LocationTeleportGui;
+import com.mohistmc.academy.client.skill.ClientSkills;
 import com.mohistmc.academy.client.sound.ClientSoundUtils;
-import com.mohistmc.academy.network.SkillKeyDownPacket;
-import com.mohistmc.academy.network.SkillKeyUpPacket;
-import com.mohistmc.academy.network.ChargingAckPacket;
-import com.mohistmc.academy.network.ChargingHandshake;
 import com.mohistmc.academy.network.ToggleAbilityPacket;
-import com.mohistmc.academy.network.UseSkillPacket;
-import com.mohistmc.academy.network.FlashingActionPacket;
-import com.mohistmc.academy.network.ChargingCancelPacket;
 import com.mohistmc.academy.network.SwitchPresetPacket;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
-import com.mohistmc.academy.skill.Skill;
-import com.mohistmc.academy.skill.ability.teleporter.FlashingTargeting;
+import com.mohistmc.academy.skill.ScrollRange;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.function.Predicate;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundSource;
-import com.mohistmc.academy.world.AcademyParticles;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -107,70 +98,33 @@ public class KeyInputHandler {
     );
 
     private static final KeyMapping[] SKILL_KEYS = { SKILL_1, SKILL_2, SKILL_3, SKILL_4 };
-
-    // 记录哪些技能槽位正在蓄力
-    private static final boolean[] CHARGING_SLOTS = new boolean[SKILL_KEYS.length];
-    private static final long[] CHARGING_EPOCHS = new long[SKILL_KEYS.length];
-    private static final String[] CHARGING_SKILLS = new String[SKILL_KEYS.length];
-    private static final boolean[] RELEASE_PENDING = new boolean[SKILL_KEYS.length];
-    private static final int[] CHARGING_REQUEST_TICKS = new int[SKILL_KEYS.length];
-    private static final long[] CHARGING_GENERATIONS = new long[SKILL_KEYS.length];
-    private static final boolean[] CHARGING_TOMBSTONES = new boolean[SKILL_KEYS.length];
-    private static final boolean[] CANCEL_PENDING = new boolean[SKILL_KEYS.length];
-    private record StaleTombstone(int slot, long generation, String skillId) {}
-    private static final int MAX_STALE_TOMBSTONES = 16;
-    private static final java.util.ArrayDeque<StaleTombstone> STALE_TOMBSTONES = new java.util.ArrayDeque<>();
+    private static final SkillKeySlot[] SLOTS = new SkillKeySlot[SKILL_KEYS.length];
+    static { for (int i = 0; i < SLOTS.length; i++) SLOTS[i] = new SkillKeySlot(i, SKILL_KEYS[i]); }
 
     private static boolean screenWasOpen;
     private static boolean toggleWasDown;
     private static long togglePressedAtMillis = -1;
     private static boolean formerDefaultMigrationChecked;
 
-    // 记录上一帧的 isDown() 状态，用于边缘检测（按下/抬起）
-    private static final boolean[] WAS_DOWN = new boolean[SKILL_KEYS.length];
-    // Set by a real release event since the last tick. A click while the key stays down is only a
-    // new press when one happened: holding a keyboard key also yields clicks through OS auto-repeat.
-    private static final boolean[] RELEASED_SINCE_TICK = new boolean[SKILL_KEYS.length];
-    private static boolean flashingActive = false;
-    private static int flashingHeldDirection = -1;
-    private static float penetrateDistance = Float.NaN;
-    public static void setFlashingActive(boolean active) {
-        flashingActive = active;
-        if (!active) flashingHeldDirection = -1;
-    }
-    public static boolean isFlashingActive() { return flashingActive; }
-    /** Presentation-only direction: 0=A, 1=D, 2=W, 3=S; never authorizes teleport. */
-    public static int getFlashingHeldDirection() { return flashingHeldDirection; }
-
     /** Local-only teardown. Never emits packets because the connection may already be gone. */
     public static void resetClientSession() {
-        for (int i = 0; i < SKILL_KEYS.length; i++) {
-            CHARGING_SLOTS[i] = false;
-            CHARGING_EPOCHS[i] = 0;
-            CHARGING_SKILLS[i] = null;
-            RELEASE_PENDING[i] = false;
-            CHARGING_REQUEST_TICKS[i] = 0;
-            CHARGING_GENERATIONS[i] = 0;
-            CHARGING_TOMBSTONES[i] = false;
-            CANCEL_PENDING[i] = false;
-            WAS_DOWN[i] = SKILL_KEYS[i].isDown();
-            RELEASED_SINCE_TICK[i] = false;
-        }
-
+        for (SkillKeySlot slot : SLOTS) slot.resetSession();
         screenWasOpen = false;
         toggleWasDown = false;
         togglePressedAtMillis = -1;
         com.mohistmc.academy.client.gui.CPBarOverlay.setShowNumbers(false);
-        flashingActive = false;
-        flashingHeldDirection = -1;
-        penetrateDistance = Float.NaN;
-        STALE_TOMBSTONES.clear();
-        LegacyVecmanipClientController.reset();
+        ClientSkills.reset();
     }
 
     /** Client presentation state only; the server remains authoritative. */
     public static boolean isSkillHeld(int slot) {
-        return slot >= 0 && slot < CHARGING_SLOTS.length && CHARGING_SLOTS[slot];
+        return slot >= 0 && slot < SLOTS.length && SLOTS[slot].held();
+    }
+
+    /** 有任何一个键位正在施法。同一时间只能有一次按住或开关类施法。 */
+    static boolean isCasting() {
+        for (SkillKeySlot slot : SLOTS) if (slot.busy()) return true;
+        return false;
     }
 
     public static KeyMapping[] getSkillKeys() {
@@ -205,59 +159,9 @@ public class KeyInputHandler {
         return false;
     }
 
-    /**
-     * 由 SyncChargingStatePacket 调用，用于同步服务端自动释放后的客户端状态
-     */
-    public static void resetChargingSlot(int slotIndex) {
-        if (slotIndex >= 0 && slotIndex < CHARGING_SLOTS.length) {
-            if ("penetrate_teleport".equals(CHARGING_SKILLS[slotIndex])) penetrateDistance = Float.NaN;
-            CHARGING_SLOTS[slotIndex] = false;
-            CHARGING_EPOCHS[slotIndex] = 0;
-            CHARGING_SKILLS[slotIndex] = null;
-            RELEASE_PENDING[slotIndex] = false;
-            CHARGING_REQUEST_TICKS[slotIndex] = 0;
-            CHARGING_TOMBSTONES[slotIndex] = false;
-            CANCEL_PENDING[slotIndex] = false;
-        }
-    }
-
-    public static void finishCharging(long epoch) {
-        if (epoch == 0) return;
-        for (int i=0;i<CHARGING_EPOCHS.length;i++) if (CHARGING_EPOCHS[i] == epoch) resetChargingSlot(i);
-    }
-
-    /** Accepts only the server-created session identity; delayed acks can safely flush an early key release. */
+    /** 收到 {@code SyncChargingStatePacket}；返回蓄力条是否应该跟着更新。 */
     public static boolean acceptChargingState(int slot, String skillId, long epoch, long generation, boolean accepted, int ticks) {
-        if (slot < 0 || slot >= CHARGING_SLOTS.length) return false;
-        ChargingHandshake.AckAction action=ChargingHandshake.ack(CHARGING_SLOTS[slot],CHARGING_TOMBSTONES[slot],
-                CHARGING_GENERATIONS[slot],CHARGING_SKILLS[slot],generation,skillId,accepted,epoch);
-        if (action == ChargingHandshake.AckAction.IGNORE) {
-            if (accepted && epoch != 0 && consumeStaleTombstone(slot, generation, skillId)) {
-                PacketDistributor.sendToServer(new ChargingAckPacket(epoch, generation));
-                PacketDistributor.sendToServer(new ChargingCancelPacket(slot, skillId, epoch));
-            }
-            return false;
-        }
-        if(action==ChargingHandshake.AckAction.CLEAR){resetChargingSlot(slot);return true;}
-        if (CHARGING_EPOCHS[slot] != 0 && CHARGING_EPOCHS[slot] != epoch) return false;
-        if (ticks < 0) { resetChargingSlot(slot); return true; }
-        boolean firstAck = CHARGING_EPOCHS[slot] == 0;
-        CHARGING_EPOCHS[slot]=epoch;
-        CHARGING_REQUEST_TICKS[slot]=0;
-        if (firstAck || CANCEL_PENDING[slot] || action==ChargingHandshake.AckAction.ACK_AND_CANCEL) {
-            PacketDistributor.sendToServer(new ChargingAckPacket(epoch,generation));
-        }
-        if (CANCEL_PENDING[slot] || action==ChargingHandshake.AckAction.ACK_AND_CANCEL) {
-            PacketDistributor.sendToServer(new ChargingCancelPacket(slot, skillId, epoch));
-            CANCEL_PENDING[slot]=false;
-            RELEASE_PENDING[slot]=false;
-            return false;
-        } else if (RELEASE_PENDING[slot]) {
-            PacketDistributor.sendToServer(releasePacket(slot, skillId, epoch));
-            // Keep the tombstone until the server's terminal state packet arrives.
-            RELEASE_PENDING[slot]=false;
-        }
-        return true;
+        return slot >= 0 && slot < SLOTS.length && SLOTS[slot].accept(skillId, epoch, generation, accepted, ticks);
     }
 
     public static void register(RegisterKeyMappingsEvent event) {
@@ -280,11 +184,10 @@ public class KeyInputHandler {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         if (event.getAction() == GLFW.GLFW_RELEASE) {
-            for (int i = 0; i < SKILL_KEYS.length; i++)
-                if (SKILL_KEYS[i].matches(event.getKey(), event.getScanCode())) RELEASED_SINCE_TICK[i] = true;
+            for (SkillKeySlot slot : SLOTS)
+                if (slot.key.matches(event.getKey(), event.getScanCode())) slot.keyReleased();
         }
-        int direction = flashingDirection(mc, event.getKey(), event.getScanCode());
-        handleAuxiliaryInput(mc, event.getAction(), direction);
+        handleAuxiliaryInput(mc, event.getAction(), key -> key.matches(event.getKey(), event.getScanCode()));
     }
 
     @SubscribeEvent
@@ -292,29 +195,13 @@ public class KeyInputHandler {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         if (event.getAction() == GLFW.GLFW_RELEASE) {
-            for (int i = 0; i < SKILL_KEYS.length; i++)
-                if (SKILL_KEYS[i].matchesMouse(event.getButton())) RELEASED_SINCE_TICK[i] = true;
+            for (SkillKeySlot slot : SLOTS) if (slot.key.matchesMouse(event.getButton())) slot.keyReleased();
         }
-        int direction = flashingMouseDirection(mc, event.getButton());
-        handleAuxiliaryInput(mc, event.getAction(), direction);
+        handleAuxiliaryInput(mc, event.getAction(), key -> key.matchesMouse(event.getButton()));
     }
 
-    private static void handleAuxiliaryInput(Minecraft mc, int action, int flashingDir) {
-        // Legacy Flashing semantics: a direction press creates a local destination marker;
-        // releasing that same key asks the authoritative server to perform. A lost release
-        // is also bounded by the server-side held-input timeout.  The final 1.12.2
-        // implementation deliberately follows the player's Minecraft movement
-        // bindings instead of assuming a US-layout WASD keyboard.
-        if (flashingActive && mc.screen == null && flashingDir >= 0) {
-            if (action == GLFW.GLFW_PRESS && flashingHeldDirection == -1) {
-                flashingHeldDirection = flashingDir;
-                PacketDistributor.sendToServer(new FlashingActionPacket(FlashingActionPacket.HOLD_BASE + flashingDir));
-            } else if (action == GLFW.GLFW_RELEASE && flashingHeldDirection == flashingDir) {
-                PacketDistributor.sendToServer(new FlashingActionPacket(FlashingActionPacket.RELEASE_BASE + flashingDir));
-                flashingHeldDirection = -1;
-            }
-            return;
-        }
+    private static void handleAuxiliaryInput(Minecraft mc, int action, Predicate<KeyMapping> matches) {
+        if (ClientSkills.FLASHING.handleKey(mc, action, matches)) return;
 
         if (action == GLFW.GLFW_REPEAT) {
             // Vanilla counts every auto-repeat as a click; left queued, the next unrelated key
@@ -365,7 +252,7 @@ public class KeyInputHandler {
         }
 
         if (SWITCH_PRESET.consumeClick()) {
-            if (hasAnyActiveCharge()) {
+            if (isCasting()) {
                 ClientSoundUtils.playClient(AcademySounds.ABILITY_DENY, SoundSource.MASTER, 0.4f, 1.0f);
                 return;
             }
@@ -377,49 +264,23 @@ public class KeyInputHandler {
         }
     }
 
-    /** The Penetrate Teleport distance the wheel sets while it charges, or NaN when it is not charging. */
-    public static float penetrateHintDistance() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || chargingSlot("penetrate_teleport") < 0) return Float.NaN;
-        return Float.isFinite(penetrateDistance) ? penetrateDistance
-                : penetrateMaximum(mc.player.getData(AcademyAttachments.PLAYER_ABILITY));
+    /** 当前施法用滚轮选中的数值（见 {@code ChargingSkillEffect#scrollRange}）；没有就是 NaN。只用于显示。 */
+    public static float scrollValue() {
+        for (SkillKeySlot slot : SLOTS) if (Float.isFinite(slot.scroll())) return slot.scroll();
+        return Float.NaN;
     }
 
-    /** Final 1.12.2 Penetrate Teleport owns the wheel while its marker is active; other held charges lock hotbar scroll. */
+    /** 施法中的技能可以占用滚轮调数值；其余按住蓄力的技能只是锁住快捷栏滚动。 */
     @SubscribeEvent
     public static void onMouseScroll(net.neoforged.neoforge.client.event.InputEvent.MouseScrollingEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null || event.getScrollDeltaY() == 0) return;
-        if (chargingSlot("penetrate_teleport") >= 0) {
-            PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-            float maximum = penetrateMaximum(data);
-            float current = Float.isFinite(penetrateDistance) ? penetrateDistance : maximum;
-            float next = current + (float) Math.signum(event.getScrollDeltaY());
-            // The legacy UI changes only if the complete wheel step remains in range.
-            if (next >= .5f && next <= maximum) penetrateDistance = next;
-            event.setCanceled(true);
-            return;
+        PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
+        for (SkillKeySlot slot : SLOTS) {
+            ScrollRange range = slot.scrollRange(data);
+            if (range != null) slot.scrollBy((float) Math.signum(event.getScrollDeltaY()), range);
+            if (range != null || slot.holding()) event.setCanceled(true);
         }
-        if (hasActiveHeldCharge()) {
-            event.setCanceled(true);
-        }
-    }
-
-    /** Final 1.12.2 Flashing direction order: left, right, forward, back. */
-    private static int flashingDirection(Minecraft mc, int keyCode, int scanCode) {
-        if (mc.options.keyLeft.matches(keyCode, scanCode)) return 0;
-        if (mc.options.keyRight.matches(keyCode, scanCode)) return 1;
-        if (mc.options.keyUp.matches(keyCode, scanCode)) return 2;
-        if (mc.options.keyDown.matches(keyCode, scanCode)) return 3;
-        return -1;
-    }
-
-    private static int flashingMouseDirection(Minecraft mc, int button) {
-        if (mc.options.keyLeft.matchesMouse(button)) return 0;
-        if (mc.options.keyRight.matchesMouse(button)) return 1;
-        if (mc.options.keyUp.matchesMouse(button)) return 2;
-        if (mc.options.keyDown.matchesMouse(button)) return 3;
-        return -1;
     }
 
     /**
@@ -435,17 +296,9 @@ public class KeyInputHandler {
         migrateFormerDefaults(mc);
         boolean screenOpen = mc.screen != null || !mc.isWindowActive();
         if (screenOpen) {
-            if (!screenWasOpen) cancelChargingForScreen();
+            if (!screenWasOpen) for (SkillKeySlot slot : SLOTS) slot.cancelForScreen();
             screenWasOpen = true;
-            if (flashingActive && flashingHeldDirection >= 0) {
-                PacketDistributor.sendToServer(new FlashingActionPacket(FlashingActionPacket.CANCEL_BASE + flashingHeldDirection));
-                flashingHeldDirection = -1;
-            }
-            for (int i=0;i<SKILL_KEYS.length;i++) {
-                while (SKILL_KEYS[i].consumeClick()) { /* drain queued clicks while UI/unfocused */ }
-                WAS_DOWN[i]=SKILL_KEYS[i].isDown();
-                RELEASED_SINCE_TICK[i] = false;
-            }
+            for (SkillKeySlot slot : SLOTS) slot.ignoreInput();
             while (TOGGLE_ABILITY.consumeClick()) { /* drain queued clicks while UI/unfocused */ }
             toggleWasDown = TOGGLE_ABILITY.isDown();
             togglePressedAtMillis = -1;
@@ -457,171 +310,7 @@ public class KeyInputHandler {
         PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
         handleAbilityToggle(mc, data);
 
-        if (flashingActive && flashingHeldDirection >= 0) {
-            // Heartbeats distinguish a legitimately long hold from a lost key-up packet.
-            if (mc.player.tickCount % 10 == 0)
-                PacketDistributor.sendToServer(new FlashingActionPacket(FlashingActionPacket.HOLD_BASE + flashingHeldDirection));
-            float exp = data.getProficiency("flashing");
-            Vec3 direction = FlashingTargeting.direction(mc.player, flashingHeldDirection);
-            Vec3 marker = FlashingTargeting.destination(mc.player, direction, 12 + 6 * exp);
-            if (marker != null && mc.level.random.nextDouble() < .4) {
-                mc.level.addParticle(AcademyParticles.TELEPORT.get(),
-                        marker.x + mc.level.random.nextDouble() * 2 - 1,
-                        marker.y + .2 + mc.level.random.nextDouble() * 1.4 - 1.6,
-                        marker.z + mc.level.random.nextDouble() * 2 - 1,
-                        (mc.level.random.nextDouble() * 2 - 1) * .03,
-                        mc.level.random.nextDouble() * .05,
-                        (mc.level.random.nextDouble() * 2 - 1) * .03);
-            }
-        }
-
-        for (int i = 0; i < SKILL_KEYS.length; i++) {
-            boolean down = SKILL_KEYS[i].isDown();
-            boolean clicked = false;
-            while (SKILL_KEYS[i].consumeClick()) { clicked = true; }
-            KeyEdge edge = KeyEdge.of(WAS_DOWN[i], down, clicked, RELEASED_SINCE_TICK[i]);
-            RELEASED_SINCE_TICK[i] = false;
-            if (edge.rePressed()) {
-                if (CHARGING_SLOTS[i] && !isToggleContextSkill(CHARGING_SKILLS[i])) {
-                    if (CHARGING_EPOCHS[i] != 0)
-                        PacketDistributor.sendToServer(releasePacket(i, CHARGING_SKILLS[i], CHARGING_EPOCHS[i]));
-                    else RELEASE_PENDING[i] = true;
-                }
-            }
-            boolean pressed = edge.pressed();
-            boolean fastPulse = edge.tapped();
-
-            // 上升沿：按键按下（包含单 tick 内按下并抬起的快按脉冲）
-            if (pressed) {
-                if (CHARGING_SLOTS[i] && CHARGING_TOMBSTONES[i] && CHARGING_EPOCHS[i] == 0) {
-                    recordStaleTombstone(i);
-                    resetChargingSlot(i);
-                }
-                Skill skill = data.getSlotSkill(data.getCurrentPresetIndex(), i);
-                String skillId = data.getCurrentPreset().getSlot(i);
-                // Inactive ability delegates do not own the key in 1.0.7;
-                // mouse 1/2 must remain ordinary mining/use without chat spam.
-                // The server owns CP, overload, cooldown and contextual
-                // preflight.  Rejecting on the client made a briefly stale
-                // sync snapshot swallow a valid key press without the server
-                // ever seeing it. Keep only presentation/dispatch routing
-                // here and let UseSkill/SkillKeyDown return the verdict.
-                if (data.isAbilityActive() && skillId != null && skill != null && SkillInputClientState.ready()) {
-                    if (skill.getEffect() instanceof ChargingSkillEffect) {
-                        if (CHARGING_SLOTS[i] && isToggleContextSkill(CHARGING_SKILLS[i])) {
-                            // These 1.0.7 delegates are toggles. Releasing the
-                            // first press does nothing; pressing the same delegate
-                            // again terminates its charge/active context.
-                            if (CHARGING_EPOCHS[i] != 0)
-                                PacketDistributor.sendToServer(releasePacket(i,
-                                        CHARGING_SKILLS[i], CHARGING_EPOCHS[i]));
-                            else RELEASE_PENDING[i] = true;
-                        } else if (!CHARGING_SLOTS[i]) {
-                            if (hasOtherActiveCharge(i)) {
-                                ClientSoundUtils.playClient(AcademySounds.ABILITY_DENY,
-                                        SoundSource.MASTER, 0.35f, 1.0f);
-                            } else {
-                                CHARGING_SLOTS[i] = true;
-                                CHARGING_SKILLS[i] = skillId;
-                                CHARGING_EPOCHS[i] = 0;
-                                RELEASE_PENDING[i] = fastPulse && !isToggleContextSkill(skillId);
-                                CHARGING_REQUEST_TICKS[i] = 0;
-                                CHARGING_TOMBSTONES[i] = false;
-                                CANCEL_PENDING[i] = false;
-                                if ("penetrate_teleport".equals(skillId)) penetrateDistance = penetrateMaximum(data);
-                                var inputToken = SkillInputClientState.next();
-                                long generation = inputToken.sequence();
-                                
-                                CHARGING_GENERATIONS[i] = generation;
-                                PacketDistributor.sendToServer(new SkillKeyDownPacket(i, inputToken));
-                            }
-                        }
-                    } else {
-                        activateOneShot(mc, i, skillId);
-                    }
-                } else if (data.isAbilityActive() && skillId == null) {
-                    mc.player.displayClientMessage(Component.translatable("message.academy.skill.slot_empty", i + 1)
-                            .withStyle(net.minecraft.ChatFormatting.GRAY), true);
-                } else if (data.isAbilityActive()) {
-                    mc.player.displayClientMessage(Component.translatable("message.academy.skill.unavailable")
-                            .withStyle(net.minecraft.ChatFormatting.RED), true);
-                    ClientSoundUtils.playClient(AcademySounds.ABILITY_DENY,
-                            SoundSource.MASTER, 0.4f, 1.0f);
-                }
-            }
-
-            // 下降沿：按键抬起
-            if (!down && WAS_DOWN[i]) {
-                if (CHARGING_SLOTS[i] && !isToggleContextSkill(CHARGING_SKILLS[i])) {
-                    if (CHARGING_EPOCHS[i] != 0)
-                        PacketDistributor.sendToServer(releasePacket(i, CHARGING_SKILLS[i], CHARGING_EPOCHS[i]));
-                    else RELEASE_PENDING[i] = true;
-                }
-            }
-
-            WAS_DOWN[i] = down;
-
-            // A dropped ack/NACK must not latch a slot forever. Two seconds is well above normal
-            // packet latency while still giving deterministic recovery after disconnect/race loss.
-            if (CHARGING_SLOTS[i] && CHARGING_EPOCHS[i] == 0) {
-                int ticks = ++CHARGING_REQUEST_TICKS[i];
-                if (!CHARGING_TOMBSTONES[i] && ChargingHandshake.shouldTombstone(true, 0, ticks)) {
-                    // Do not forget request identity: an accepted ACK may have crossed this timeout.
-                    // It will be answered immediately with the server epoch, closing the session.
-                    CHARGING_TOMBSTONES[i] = true;
-                    RELEASE_PENDING[i] = true;
-                } else if (ChargingHandshake.shouldExpireTombstone(true, CHARGING_TOMBSTONES[i], 0, ticks)) {
-                    recordStaleTombstone(i);
-                    resetChargingSlot(i);
-                }
-            }
-
-        }
-    }
-
-    private static void activateOneShot(Minecraft mc, int slot, String skillId) {
-        if ("location_teleport".equals(skillId)) {
-            mc.setScreen(new LocationTeleportGui());
-        } else if ("flashing".equals(skillId)) {
-            PacketDistributor.sendToServer(new FlashingActionPacket(
-                    flashingActive ? FlashingActionPacket.END : FlashingActionPacket.START));
-        } else {
-            PacketDistributor.sendToServer(new UseSkillPacket(slot, SkillInputClientState.next()));
-        }
-    }
-
-    private static boolean isToggleContextSkill(String skillId) {
-        // ExtraAcC Paper Drill used KeyDelegates.contextActivate: press to start, press again to stop.
-        // electron_missile departs from 1.0.7 on purpose: it is cast on the move, so holding is awkward.
-        return "storm_wing".equals(skillId) || "vec_deviation".equals(skillId)
-                || "vec_reflection".equals(skillId) || "paper_drill".equals(skillId)
-                || "electron_missile".equals(skillId);
-    }
-
-    private static int chargingSlot(String skillId) {
-        for (int i = 0; i < CHARGING_SKILLS.length; i++)
-            if (CHARGING_SLOTS[i] && skillId.equals(CHARGING_SKILLS[i])) return i;
-        return -1;
-    }
-
-    private static float penetrateMaximum(PlayerAbilityData data) {
-        float exp = data.getProficiency("penetrate_teleport");
-        return 10 + 25 * exp;
-    }
-
-    /** Presentation-only distance; the packet value is clamped again by the server. */
-    public static float getPenetrateDistance(PlayerAbilityData data) {
-        float maximum = penetrateMaximum(data);
-        float selected = Float.isFinite(penetrateDistance)
-                ? Math.clamp(penetrateDistance, .5f, maximum) : maximum;
-        selected = (float) Math.min(selected,
-                com.mohistmc.academy.skill.ability.teleporter.PenetrateTargeting.maximumDistance(data));
-        return Math.max(0, selected);
-    }
-
-    private static SkillKeyUpPacket releasePacket(int slot, String skillId, long epoch) {
-        float value = "penetrate_teleport".equals(skillId) ? penetrateDistance : Float.NaN;
-        return new SkillKeyUpPacket(slot, skillId, epoch, value);
+        for (SkillKeySlot slot : SLOTS) slot.tick(mc, data);
     }
 
     private static void handleAbilityToggle(Minecraft mc, PlayerAbilityData data) {
@@ -668,90 +357,11 @@ public class KeyInputHandler {
     /** Reconciles local input presentation when authoritative ability data changes on sync. */
     public static void reconcileWithAbilityData(PlayerAbilityData data) {
         boolean active = data != null && data.hasAbility() && data.isAbilityActive();
-        if (!active) {
-            boolean clearedAny = false;
-            for (int i = 0; i < CHARGING_SLOTS.length; i++) {
-                if (!CHARGING_SLOTS[i]) continue;
-                if (CHARGING_EPOCHS[i] == 0) recordStaleTombstone(i);
-                resetChargingSlot(i);
-                clearedAny = true;
-            }
-            if (clearedAny) ChargingHudOverlay.resetClientSession();
-            if (flashingActive) setFlashingActive(false);
-            return;
+        for (SkillKeySlot slot : SLOTS) {
+            String abandoned = slot.reconcile(data, active);
+            if (abandoned != null && (!active || ChargingHudOverlay.isCharging(abandoned)))
+                ChargingHudOverlay.resetClientSession();
         }
-        for (int i = 0; i < CHARGING_SLOTS.length; i++) {
-            if (!CHARGING_SLOTS[i]) continue;
-            String expectedSkill = CHARGING_SKILLS[i];
-            String boundSkill = data.getCurrentPreset().getSlot(i);
-            if (expectedSkill == null || !expectedSkill.equals(boundSkill) || !data.hasLearnedSkill(expectedSkill)) {
-                if (CHARGING_EPOCHS[i] == 0) recordStaleTombstone(i);
-                resetChargingSlot(i);
-                if (expectedSkill != null && ChargingHudOverlay.isCharging(expectedSkill)) {
-                    ChargingHudOverlay.resetClientSession();
-                }
-            }
-        }
-        if (flashingActive && !data.hasLearnedSkill("flashing")) {
-            setFlashingActive(false);
-        }
-    }
-
-    private static boolean hasAnyActiveCharge() {
-        for (int i = 0; i < CHARGING_SLOTS.length; i++) {
-            if (CHARGING_SLOTS[i] && !CHARGING_TOMBSTONES[i]) return true;
-        }
-        return false;
-    }
-
-    private static boolean hasOtherActiveCharge(int slot) {
-        for (int i = 0; i < CHARGING_SLOTS.length; i++) {
-            if (i != slot && CHARGING_SLOTS[i] && !CHARGING_TOMBSTONES[i]) return true;
-        }
-        return false;
-    }
-
-    private static boolean hasActiveHeldCharge() {
-        for (int i = 0; i < CHARGING_SLOTS.length; i++) {
-            if (CHARGING_SLOTS[i] && !CHARGING_TOMBSTONES[i] && !isToggleContextSkill(CHARGING_SKILLS[i])) return true;
-        }
-        return false;
-    }
-
-    private static void recordStaleTombstone(int slot) {
-        if (CHARGING_GENERATIONS[slot] == 0 || CHARGING_SKILLS[slot] == null) return;
-        while (STALE_TOMBSTONES.size() >= MAX_STALE_TOMBSTONES) STALE_TOMBSTONES.pollFirst();
-        STALE_TOMBSTONES.addLast(new StaleTombstone(slot, CHARGING_GENERATIONS[slot], CHARGING_SKILLS[slot]));
-    }
-
-    private static boolean consumeStaleTombstone(int slot, long generation, String skillId) {
-        var it = STALE_TOMBSTONES.iterator();
-        while (it.hasNext()) {
-            StaleTombstone entry = it.next();
-            if (entry.slot == slot && entry.generation == generation
-                    && java.util.Objects.equals(entry.skillId, skillId)) {
-                it.remove();
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static void cancelChargingForScreen() {
-        for (int i=0;i<CHARGING_SLOTS.length;i++) {
-            if (!CHARGING_SLOTS[i]) continue;
-            // Preserve active toggle defenses/flight (e.g. Vector Deviation/Reflection, Storm Wing, Paper Drill)
-            // when opening a screen, matching 1.12.2 behavior.
-            if (isToggleContextSkill(CHARGING_SKILLS[i])) continue;
-            if (CHARGING_EPOCHS[i] != 0) {
-                CANCEL_PENDING[i]=true;
-                RELEASE_PENDING[i]=false;
-                CHARGING_TOMBSTONES[i]=true;
-                PacketDistributor.sendToServer(new ChargingCancelPacket(i, CHARGING_SKILLS[i], CHARGING_EPOCHS[i]));
-            } else {
-                recordStaleTombstone(i);
-                resetChargingSlot(i);
-            }
-        }
+        if (!active || !data.hasLearnedSkill(ClientSkills.FLASHING.id)) ClientSkills.FLASHING.setActive(false);
     }
 }

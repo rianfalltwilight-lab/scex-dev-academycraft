@@ -5,6 +5,7 @@ import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
 import java.nio.file.*;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import net.minecraft.nbt.*;
@@ -124,7 +125,7 @@ public final class RecheckPersistenceProbe {
         tag.putBoolean("noGravity", player.isNoGravity()); return tag;
     }
     private static void assertNoTransientSession(ServerPlayer player) {
-        ensure(!SkillChargingManager.isCharging(player.getUUID()), "charging session leaked");
+        ensure(!SkillCasting.isCasting(player.getUUID()), "charging session leaked");
         ensure(!AeroPassiveRuntime.isFlyingActive(player) && !AeroPassiveRuntime.isOffenseArmourEngaged(player), "Aero paid session leaked");
         ensure(!TelekinesisPassiveHandler.isHardened(player), "hardening session leaked");
         ensure(!player.mayFly() && !player.getAbilities().flying && !player.isNoGravity(), "survival flight/gravity flags leaked: " + summary(player));

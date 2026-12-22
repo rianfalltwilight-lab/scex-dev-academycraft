@@ -8,6 +8,7 @@ import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.vecmanip.DirBlastEffect;
 import com.mohistmc.academy.skill.ability.vecmanip.DirShockEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.entity.CoinEntity;
 import com.mohistmc.academy.world.item.Coin;
@@ -41,10 +42,10 @@ public final class SkillFeedbackGameTests {
         data.setAbilityActive(true);
         data.setCurrentCp(data.getMaxCp());
         for (var effect : new com.mohistmc.academy.skill.ChargingSkillEffect[]{new DirShockEffect(), new DirBlastEffect()}) {
-            helper.assertTrue(!effect.canRelease(player, data, 6), "released before the minimum charge");
-            helper.assertTrue(effect.canRelease(player, data, 49), "lost the strike at a full meter");
-            helper.assertTrue(effect.canRelease(player, data, 120), "lost the strike when held past the meter");
-            helper.assertTrue(!effect.canRelease(player, data, 201), "survived the session timeout");
+            helper.assertTrue(!CastFixture.canRelease(effect, player, 6), "released before the minimum charge");
+            helper.assertTrue(CastFixture.canRelease(effect, player, 49), "lost the strike at a full meter");
+            helper.assertTrue(CastFixture.canRelease(effect, player, 120), "lost the strike when held past the meter");
+            helper.assertTrue(!CastFixture.canRelease(effect, player, 201), "survived the session timeout");
         }
         remove(player);
         helper.succeed();
