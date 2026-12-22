@@ -13,8 +13,9 @@ import com.mohistmc.academy.skill.cast.EndReason;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
 import com.mohistmc.academy.world.AcademySounds;
-import com.mohistmc.academy.world.effect.BeamStyle;
-import com.mohistmc.academy.world.effect.EffectHelper;
+import com.mohistmc.academy.world.effect.AttachedEffect;
+import com.mohistmc.academy.world.effect.AttachedEffects;
+import com.mohistmc.academy.world.effect.SkillEffect;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -41,35 +42,36 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** Legacy charged, widening and block-destructive Meltdowner ray. */
-public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCastable {
+public final class MeltdownerEffect implements ChargingSkillEffect<AttachedEffects.Handle>, MobCastable {
  private static final ResourceLocation CHARGE_SLOW=ResourceLocation.fromNamespaceAndPath("academy","meltdowner_charge_slow");
+ private static final int MIN_CHARGE=20,FULL_CHARGE=40;
+ private static final double RANGE=50;
  @Override public String getId(){return "meltdowner";}
  @Override public ChargeSound chargeSound(){return new ChargeSound(AcademySounds.MD_MD_CHARGE,1f,false);}
  @Override public boolean appliesBaseResourceCost(){return false;}
  @Override public boolean grantsActivationProficiency(){return false;}
- @Override public int getMinChargeTicks(){return 20;} @Override public int getMaxChargeTicks(){return 40;}
+ @Override public int getMinChargeTicks(){return MIN_CHARGE;} @Override public int getMaxChargeTicks(){return FULL_CHARGE;}
  @Override public int getSessionTimeoutTicks(PlayerAbilityData d){return 101;}
  @Override public TickResult getSessionTimeoutResult(){return TickResult.ABORT_RESOURCE;}
  private float startOl(PlayerAbilityData d){return lerpf(200,170,d.getProficiency(getId()));}
  @Override public boolean canStartCharging(ServerPlayer p,PlayerAbilityData d){return DynamicSkillRules.canPay(d,getId(),0,startOl(d));}
- @Override public boolean start(SkillCast<Void> cast){
+ @Override public boolean start(SkillCast<AttachedEffects.Handle> cast){
   if(!DynamicSkillRules.tryPay(cast.data(),getId(),0,startOl(cast.data())))return false;
-  cast.holdOverload();return true;
+  cast.holdOverload();cast.state(AttachedEffects.start(cast.player(),chargeVisual(cast.proficiency())));return true;
  }
- @Override public TickResult tick(SkillCast<Void> cast){
+ @Override public TickResult tick(SkillCast<AttachedEffects.Handle> cast){
   if(!DynamicSkillRules.tryPay(cast.data(),getId(),lerpf(10,15,cast.proficiency()),0))return TickResult.ABORT_RESOURCE;
-  charging(cast.player().serverLevel(),cast.player(),cast.ticks());return TickResult.CONTINUE;
+  applyChargeSlow(cast.player(),cast.ticks());return TickResult.CONTINUE;
  }
- @Override public boolean canRelease(SkillCast<Void> cast){return cast.ticks()<=100;}
- @Override public boolean release(SkillCast<Void> cast){
-  clearChargeSlow(cast.player());fire(cast.player(),cast.data(),Math.min(40,cast.ticks()));return true;
+ @Override public boolean canRelease(SkillCast<AttachedEffects.Handle> cast){return cast.ticks()<=100;}
+ @Override public boolean release(SkillCast<AttachedEffects.Handle> cast){
+  clearChargeSlow(cast.player());cast.state().stop();fire(cast.player(),cast.data(),Math.min(FULL_CHARGE,cast.ticks()));return true;
  }
- @Override public void abort(SkillCast<Void> cast,EndReason reason){clearChargeSlow(cast.player());}
- /** 蓄力时减速并冒出粒子；玩家和怪物共用。 */
- private static void charging(ServerLevel level,LivingEntity caster,int ticks){
-  applyChargeSlow(caster,ticks);
-  if((ticks&1)==0)EffectHelper.meltdownBurst(level,caster.getX(),caster.getY()+.8,caster.getZ(),3,.7);
+ @Override public void abort(SkillCast<AttachedEffects.Handle> cast,EndReason reason){
+  clearChargeSlow(cast.player());if(cast.state()!=null)cast.state().stop();
  }
+ /** 熟练度越高，环绕的电子球越多：3 到 5 颗。 */
+ private static AttachedEffect chargeVisual(float exp){return new AttachedEffect.CannonCharge(3+Math.round(2*exp),MIN_CHARGE,FULL_CHARGE);}
  private void fire(ServerPlayer player,PlayerAbilityData data,int charge){
   float exp=data.getProficiency(getId()),rate=lerpf(.8f,1.2f,(charge-20)/20f);
   ServerLevel level=player.serverLevel();
@@ -78,11 +80,14 @@ public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCas
  }
 
  /** Mob cast: a full 40-tick charge (slowed like a player), then the same ray; blocks only if it may grief. */
- @Override public boolean mobCast(MobCastContext c){clearChargeSlow(c.caster());
+ @Override public boolean mobCast(MobCastContext c){mobChargeAborted(c);
   ray(c.caster(),c.level(),c.proficiency(),Math.clamp(c.chargeTicks(),20,40),c.eye(),c.look(),c.mayDestroyBlocks());return true;}
  @Override public int mobChargeTicks(float p){return 40;}
- @Override public boolean mobChargeTick(MobCastContext c,int t){charging(c.level(),c.caster(),t);return true;}
- @Override public void mobChargeAborted(MobCastContext c){clearChargeSlow(c.caster());}
+ @Override public boolean mobChargeTick(MobCastContext c,int t){
+  if(t==1)AttachedEffects.start(c.caster(),chargeVisual(c.proficiency()));
+  applyChargeSlow(c.caster(),t);return true;
+ }
+ @Override public void mobChargeAborted(MobCastContext c){clearChargeSlow(c.caster());AttachedEffects.stop(c.caster(),AttachedEffect.CannonCharge.class);}
  /** The player's cooldown formula at the full 40-tick charge mobs use. */
  @Override public int mobCooldownTicks(float p){return (int)(lerpf(.8f,1.2f,1f)*20*lerpf(15,7,p));}
 
@@ -93,11 +98,11 @@ public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCas
   float energy=rate*lerpf(300,700,exp);double radius=lerpf(2,3,exp);
   Vec3 start=eye.add(look.scale(.1));Vec3 dir=look.normalize();
 
-  double stopDistance=50;Set<Integer> hit=new HashSet<>();
-  AABB bounds=new AABB(start,start.add(dir.scale(50))).inflate(radius*1.2);
+  double stopDistance=RANGE;Set<Integer> hit=new HashSet<>();
+  AABB bounds=new AABB(start,start.add(dir.scale(RANGE))).inflate(radius*1.2);
   List<Entity> targets=new ArrayList<>(level.getEntities(caster,bounds,
           target->target!=caster&&target.isAlive()));
-  targets.removeIf(target->{Vec3 delta=target.position().subtract(start);double axial=delta.dot(dir);return axial<0||axial>50||delta.subtract(dir.scale(axial)).length()>=radius*1.2;});
+  targets.removeIf(target->{Vec3 delta=target.position().subtract(start);double axial=delta.dot(dir);return axial<0||axial>RANGE||delta.subtract(dir.scale(axial)).length()>=radius*1.2;});
   targets.sort(Comparator.comparingDouble(target->target.distanceToSqr(caster)));
   for(Entity target:targets){
    Vec3 delta=target.position().subtract(start);float perpendicular=(float)delta.cross(dir).length();
@@ -111,8 +116,8 @@ public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCas
            com.mohistmc.academy.skill.SkillDamageSource.attack(caster),damage);
   }
 
-  double visualLength=Math.min(30,stopDistance);
-  EffectHelper.beam(level,BeamStyle.MELTDOWN,start,start.add(dir.scale(visualLength)),BeamStyle.LIFE);
+  SkillEffect.play(level,new SkillEffect.Cannon(caster.getId(),start,start.add(dir.scale(stopDistance)),
+          (float)radius,(charge-MIN_CHARGE)/(float)(FULL_CHARGE-MIN_CHARGE)));
   level.playSound(null,caster.getX(),caster.getY(),caster.getZ(),AcademySounds.MD_MELTDOWNER,
           caster instanceof Player?SoundSource.PLAYERS:SoundSource.HOSTILE,.5f,1f);
   if(mayDestroyBlocks)destroyCylinder(level,caster,start,dir,radius,energy,stopDistance);
@@ -165,7 +170,8 @@ public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCas
   // from the reflection point, even when it did not acquire a living target.
   double distance=attacker.getEyePosition().distanceTo(reflector.getEyePosition());
   Vec3 visualStart=attacker.getEyePosition().add(attackerLook.normalize().scale(distance));
-  EffectHelper.beam(level,BeamStyle.MELTDOWN,visualStart,visualStart.add(direction.scale(10)),BeamStyle.LIFE);
+  // 反射出去的只是一条 10 格的细线，画面也跟着细。
+  SkillEffect.play(level,new SkillEffect.Cannon(SkillEffect.NOBODY,visualStart,visualStart.add(direction.scale(10)),.6f,0));
  }
  private static void applyChargeSlow(LivingEntity player,int ticks){var movement=player.getAttribute(Attributes.MOVEMENT_SPEED);if(movement==null)return;movement.removeModifier(CHARGE_SLOW);double scale=Math.clamp((100-ticks)/100d,0d,1d);movement.addTransientModifier(new AttributeModifier(CHARGE_SLOW,scale-1d,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));}
  private static void clearChargeSlow(LivingEntity player){var movement=player.getAttribute(Attributes.MOVEMENT_SPEED);if(movement!=null)movement.removeModifier(CHARGE_SLOW);}

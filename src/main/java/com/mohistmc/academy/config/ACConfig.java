@@ -238,6 +238,9 @@ public final class ACConfig {
         public static final ModConfigSpec.BooleanValue REDUCE_FLASHING;
         public static final ModConfigSpec.DoubleValue CP_BAR_SCALE;
         public static final ModConfigSpec.DoubleValue KEY_HINT_SCALE;
+        public static final ModConfigSpec.DoubleValue SCREEN_SHAKE;
+        public static final ModConfigSpec.BooleanValue IMPACT_FRAMES;
+        public static final ModConfigSpec.DoubleValue EFFECT_DENSITY;
 
         static {
             ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -290,6 +293,19 @@ public final class ACConfig {
                     .defineInRange("keyHintScale", 1.0, 0.5, 2.0);
             builder.pop();
 
+            builder.push("effects");
+            SCREEN_SHAKE = builder
+                    .comment("Strength of camera shake and view kick from skills. 0 turns both off.")
+                    .defineInRange("screenShake", 1.0, 0.0, 1.0);
+            IMPACT_FRAMES = builder
+                    .comment("Show a brief full-screen negative when the strongest skills fire, at most once a second.",
+                            "Also off while hud.reduceFlashing or the vanilla Hide Lightning Flashes option is on.")
+                    .define("impactFrames", true);
+            EFFECT_DENSITY = builder
+                    .comment("How many secondary pieces (shards, scorch marks) skill effects draw.")
+                    .defineInRange("effectDensity", 1.0, 0.0, 1.0);
+            builder.pop();
+
             builder.push("generic");
             HEADS_OR_TAILS = builder
                     .comment("Show a heads-or-tails message after a normal coin toss (legacy generic.headsOrTails).")
@@ -326,14 +342,22 @@ public final class ACConfig {
         public static float cpBarScale() { return doubleOr(CP_BAR_SCALE, 1.0); }
         public static float keyHintScale() { return doubleOr(KEY_HINT_SCALE, 1.0); }
 
+        public static float screenShake() { return fractionOr(SCREEN_SHAKE, 1); }
+        public static boolean impactFrames() { return booleanOr(IMPACT_FRAMES, true) && !reduceFlashing(); }
+        public static float effectDensity() { return fractionOr(EFFECT_DENSITY, 1); }
+
+        private static float fractionOr(ModConfigSpec.DoubleValue value, float fallback) {
+            try { return value.get().floatValue(); }
+            catch (IllegalStateException unloaded) { return fallback; }
+        }
+
         private static float doubleOr(ModConfigSpec.DoubleValue value, double fallback) {
             try { return (float) Math.clamp(value.get(), 0.5, 2.0); }
             catch (IllegalStateException unloaded) { return (float) fallback; }
         }
         public static boolean enableSkillSounds() { return booleanOr(ENABLE_SKILL_SOUNDS, true); }
         public static float mediaPlayerVolume() {
-            try { return MEDIA_PLAYER_VOLUME.get().floatValue(); }
-            catch (IllegalStateException unloaded) { return 1.0f; }
+            return fractionOr(MEDIA_PLAYER_VOLUME, 1);
         }
         public static boolean headsOrTails() {
             try { return HEADS_OR_TAILS.get(); }

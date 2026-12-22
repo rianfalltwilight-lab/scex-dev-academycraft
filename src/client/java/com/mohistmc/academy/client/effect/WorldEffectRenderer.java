@@ -6,8 +6,10 @@ import com.mohistmc.academy.network.AttachedEffectPacket;
 import com.mohistmc.academy.network.BarrageEffectPacket;
 import com.mohistmc.academy.network.BeamEffectPacket;
 import com.mohistmc.academy.network.BloodEffectPacket;
+import com.mohistmc.academy.network.SkillEffectPacket;
 import com.mohistmc.academy.network.WaveRingsPacket;
 import com.mohistmc.academy.world.effect.AttachedEffect;
+import com.mohistmc.academy.world.effect.SkillEffect;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -32,6 +34,16 @@ public final class WorldEffectRenderer {
 
     public static void accept(WaveRingsPacket packet) { FIXED.add(new WaveRingsEffect(packet)); }
 
+    public static void accept(SkillEffectPacket packet) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return;
+        FIXED.add(switch (packet.effect()) {
+            case SkillEffect.Cannon cannon -> new CannonEffect(cannon, level);
+            case SkillEffect.Reflection reflection -> new ReflectionEffect(reflection, level);
+            case SkillEffect.Blink blink -> new BlinkEffect(blink, level);
+        });
+    }
+
     public static void accept(BloodEffectPacket packet) {
         for (var splash : packet.splashes()) FIXED.add(new BloodSplashEffect(packet.origin().add(splash.offset()), splash.scale()));
         for (var stain : packet.stains())
@@ -49,6 +61,7 @@ public final class WorldEffectRenderer {
             case AttachedEffect.MineRay ray -> new MineRayVisual(id, owner, age, ray.style());
             case AttachedEffect.StormWing wing -> new StormWingVisual(id, owner, age, wing.chargeTicks());
             case AttachedEffect.ElectronBall ball -> new ElectronBallVisual(id, owner, age, ball);
+            case AttachedEffect.CannonCharge charge -> new CannonChargeVisual(id, owner, age, charge);
         });
     }
 
@@ -61,6 +74,13 @@ public final class WorldEffectRenderer {
         for (WorldEffect.Attached effect : ATTACHED.all()) if (effect instanceof StormWingVisual wing) action.accept(wing);
     }
 
+    /** 这个实体刚传送完，正由特效一片片拼起来。 */
+    static boolean blinking(int entity, float partial) {
+        for (WorldEffect.Fixed effect : FIXED.all())
+            if (effect instanceof BlinkEffect blink && blink.joining(entity, partial)) return true;
+        return false;
+    }
+
     public static int activeCount() { return FIXED.all().size() + ATTACHED.all().size(); }
 
     @SubscribeEvent
@@ -68,6 +88,7 @@ public final class WorldEffectRenderer {
         var level = Minecraft.getInstance().level;
         FIXED.tick(effect -> effect.tick(level));
         ATTACHED.tick(effect -> effect.tick(level));
+        ScreenImpact.tick();
     }
 
     /** 和实体画在同一阶段，水和云仍会挡在它们前面。 */

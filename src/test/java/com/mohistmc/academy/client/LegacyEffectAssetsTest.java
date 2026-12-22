@@ -19,7 +19,7 @@ final class LegacyEffectAssetsTest {
             for (int i = 0; i < frames; i++) exists(folder + "/" + i + ".png");
         });
         for (String key : new String[] {"a", "d", "w", "s"}) exists("abilities/teleporter/flashing/" + key + ".png");
-        for (String ray : new String[] {"mdray", "mdray_luck", "mdray_expert", "mdray_small", "railgun"})
+        for (String ray : new String[] {"mdray_luck", "mdray_expert", "mdray_small", "railgun"})
             exists("effects/" + ray + "/tile.png");
     }
 

@@ -14,6 +14,7 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.effect.EffectHelper;
+import com.mohistmc.academy.world.effect.SkillEffect;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -151,7 +152,7 @@ public final class PassiveSkillEventHandler {
                 mark(entity);
             }
             AbilityMutationService.addSkillExp(player, data, "vec_deviation", .001f * entityDifficulty);
-            if (needsCue) vectorCue(player, cuePosition, false);
+            if (needsCue) deviationCue(player, cuePosition);
         }
 
         return maintained;
@@ -180,7 +181,8 @@ public final class PassiveSkillEventHandler {
             if (!pay(data, "vec_reflection",
                     VecDefenseLegacyMath.reflectionEntityCost(proficiency, entityDifficulty))) continue;
 
-            double speed = entity.getDeltaMovement().length();
+            Vec3 incoming = entity.getDeltaMovement();
+            double speed = incoming.length();
             Vec3 direction = aim.subtract(entity.getEyePosition());
             if (direction.lengthSqr() < 1.0e-6) direction = player.getLookAngle();
             // 1.0.7 retained the original shooter/damage attribution. In
@@ -188,11 +190,12 @@ public final class PassiveSkillEventHandler {
             // so redirecting the vector is sufficient; reset acceleration to
             // the value a freshly recreated legacy fireball had.
             if (entity instanceof Fireball fireball) fireball.accelerationPower = .1;
-            entity.setDeltaMovement(direction.normalize().scale(speed));
+            direction = direction.normalize();
+            entity.setDeltaMovement(direction.scale(speed));
             entity.hurtMarked = true;
             mark(entity);
             AbilityMutationService.addSkillExp(player, data, "vec_reflection", .0008f * entityDifficulty);
-            vectorCue(player, entity.position(), true);
+            reflectionCue(player, entity.position(), incoming, direction.scale(4), false);
         }
 
         // VecReflectionContext paid normal upkeep after processing entities.
@@ -215,7 +218,8 @@ public final class PassiveSkillEventHandler {
         Vec3 delta = attacker.getEyePosition().subtract(reflector.getEyePosition());
         Vec3 point = reflector.position().add(0, reflector.getBbHeight() * .6, 0);
         if (delta.lengthSqr() > 1.0e-6) point = point.add(delta.normalize().scale(.5));
-        vectorCue(reflector, point, true);
+        // 特殊射线都沿反射者的视线弹回去。
+        reflectionCue(reflector, point, delta.reverse(), reflector.getLookAngle().scale(10), false);
         return true;
     }
 
@@ -244,7 +248,7 @@ public final class PassiveSkillEventHandler {
                     VecDefenseLegacyMath.deviationDamageCost(proficiency, amount))) return;
             event.setAmount(amount * VecDefenseLegacyMath.deviationDamageMultiplier(proficiency));
             AbilityMutationService.addSkillExp(player, data, "vec_deviation", amount * .0006f);
-            vectorCue(player, player.position().add(0, player.getBbHeight() * .6, 0), false);
+            deviationCue(player, player.position().add(0, player.getBbHeight() * .6, 0));
         } else if (valid(player, data, "vec_reflection", VecDefense.Mode.REFLECTION)) {
             float proficiency = data.getProficiency("vec_reflection");
             Entity direct = event.getSource().getDirectEntity();
@@ -277,7 +281,10 @@ public final class PassiveSkillEventHandler {
                 } finally {
                     REFLECTING_DAMAGE.remove();
                 }
-                vectorCue(player, source.position(), true);
+                Vec3 chest = player.position().add(0, player.getBbHeight() * .6, 0);
+                Vec3 back = source.getBoundingBox().getCenter().subtract(chest);
+                Vec3 at = back.lengthSqr() < 1.0e-6 ? chest : chest.add(back.normalize().scale(Math.min(1.2, back.length() / 2)));
+                reflectionCue(player, at, back.reverse(), chest.add(back).subtract(at), true);
             }
             AbilityMutationService.addSkillExp(player, data, "vec_reflection", amount * .0004f);
             LegacyAdvancementBridge.award(player, "vecmanip/vec_reflection");
@@ -290,11 +297,16 @@ public final class PassiveSkillEventHandler {
         data.syncTo(player);
     }
 
-    private static void vectorCue(ServerPlayer player, Vec3 at, boolean reflection) {
-        EffectHelper.waveRings(player.serverLevel(), at, player.getLookAngle(),
-                reflection ? 2 : 1, reflection ? 1.1 : .6);
-        AcademySounds.playSound(player.serverLevel(), at.x, at.y, at.z,
-                reflection ? AcademySounds.VM_VEC_REFLECTION : AcademySounds.VM_VEC_DEVIATION,
+    private static void deviationCue(ServerPlayer player, Vec3 at) {
+        EffectHelper.waveRings(player.serverLevel(), at, player.getLookAngle(), 1, .6);
+        AcademySounds.playSound(player.serverLevel(), at.x, at.y, at.z, AcademySounds.VM_VEC_DEVIATION,
+                SoundSource.PLAYERS, .5f, 1);
+    }
+
+    /** {@code incoming} 和 {@code outgoing} 见 {@link SkillEffect.Reflection}。 */
+    private static void reflectionCue(ServerPlayer player, Vec3 at, Vec3 incoming, Vec3 outgoing, boolean strikes) {
+        SkillEffect.play(player.serverLevel(), new SkillEffect.Reflection(at, incoming, outgoing, strikes));
+        AcademySounds.playSound(player.serverLevel(), at.x, at.y, at.z, AcademySounds.VM_VEC_REFLECTION,
                 SoundSource.PLAYERS, .5f, 1);
     }
 }

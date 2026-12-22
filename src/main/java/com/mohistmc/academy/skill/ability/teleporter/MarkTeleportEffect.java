@@ -8,6 +8,7 @@ import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
+import com.mohistmc.academy.world.effect.SkillEffect;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,7 +44,9 @@ public final class MarkTeleportEffect implements ChargingSkillEffect<Vec3>, MobC
         if(!LoadedRaycast.isLoaded(p.serverLevel(), block)||!TeleportDestinations.isSafe(p,p.serverLevel(),dest))return false;
         double distance=p.position().distanceTo(dest);if(distance<3||!com.mohistmc.academy.skill.DynamicSkillRules.payForced(d,getId(),(float)(distance*cpb),lerpf(40,20,exp)))return false;
         ServerLevel level=p.serverLevel();
+        Vec3 from=p.position();
         TeleportSkillHelper.teleport(p,dest);
+        SkillEffect.play(level,new SkillEffect.Blink(p.getId(),from,dest));
         level.playSound(null,p.getX(),p.getY(),p.getZ(),AcademySounds.TP_TP,SoundSource.PLAYERS,.5f,1f);
         com.mohistmc.academy.skill.DynamicSkillRules.addExp(p,d,getId(),(float)(.00018*distance));return true;
     }
@@ -67,7 +70,9 @@ public final class MarkTeleportEffect implements ChargingSkillEffect<Vec3>, MobC
         Vec3 dest=mobDestination(c);
         if(dest==null)return false;
         if(caster.isPassenger())caster.stopRiding();
+        Vec3 from=caster.position();
         caster.teleportTo(dest.x,dest.y,dest.z);
+        SkillEffect.play(c.level(),new SkillEffect.Blink(caster.getId(),from,dest));
         caster.fallDistance=0;
         if(caster instanceof Mob mob)mob.getNavigation().stop();
         c.level().playSound(null,caster.getX(),caster.getY(),caster.getZ(),AcademySounds.TP_TP,SoundSource.HOSTILE,.5f,1f);

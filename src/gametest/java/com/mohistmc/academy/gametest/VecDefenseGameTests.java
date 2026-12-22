@@ -2,6 +2,7 @@ package com.mohistmc.academy.gametest;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
+import com.mohistmc.academy.network.SkillEffectPacket;
 import com.mohistmc.academy.network.WaveRingsPacket;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
@@ -11,6 +12,7 @@ import com.mohistmc.academy.skill.ability.vecmanip.VecReflectionEffect;
 import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
 import com.mohistmc.academy.skill.passive.VecDefense;
+import com.mohistmc.academy.world.effect.SkillEffect;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -94,30 +96,45 @@ public final class VecDefenseGameTests {
         helper.succeed();
     }
 
+    /** 画面要拿真实的来去方向：雪球从右边飞来，弹向准星所指。 */
     @GameTest(template = EMPTY)
-    public static void reflectionShowsItsWaveCue(GameTestHelper helper) {
-        assertCueIsShown(helper, "vec_reflection", new VecReflectionEffect());
+    public static void reflectionShowsWhereThingsCameFromAndWent(GameTestHelper helper) {
+        try (var session = RecheckPlayers.connect(helper)) {
+            ServerPlayer player = session.player();
+            vector(player, "vec_reflection", 1, 8_000);
+            Snowball snowball = new Snowball(helper.getLevel(), player);
+            snowball.setPos(player.getX() + 1, player.getEyeY(), player.getZ());
+            snowball.setDeltaMovement(new Vec3(-.4, 0, 0));
+            helper.getLevel().addFreshEntity(snowball);
+            session.listen(SkillEffectPacket.TYPE);
+
+            CastFixture.start(new VecReflectionEffect(), player);
+            CastFixture.step(player);
+            CastFixture.abort(player);
+            var shown = session.received(SkillEffectPacket.class).stream().map(SkillEffectPacket::effect).toList();
+            helper.assertTrue(shown.size() == 1 && shown.getFirst() instanceof SkillEffect.Reflection, "expected one reflection, got " + shown);
+            var reflection = (SkillEffect.Reflection) shown.getFirst();
+            helper.assertTrue(reflection.incoming().normalize().x < -.99, "came from " + reflection.incoming());
+            helper.assertTrue(reflection.outgoing().normalize().distanceTo(snowball.getDeltaMovement().normalize()) < 1e-3,
+                    "arrow " + reflection.outgoing() + " but the snowball went " + snowball.getDeltaMovement());
+            helper.succeed();
+        }
     }
 
     @GameTest(template = EMPTY)
     public static void deviationShowsItsWaveCue(GameTestHelper helper) {
-        assertCueIsShown(helper, "vec_deviation", new VecDeviationEffect());
-    }
-
-    private static void assertCueIsShown(GameTestHelper helper, String skill,
-                                         com.mohistmc.academy.skill.ChargingSkillEffect effect) {
         try (var session = RecheckPlayers.connect(helper)) {
             ServerPlayer player = session.player();
-            vector(player, skill, 1, 8_000);
+            vector(player, "vec_deviation", 1, 8_000);
             Snowball snowball = new Snowball(helper.getLevel(), player);
             snowball.setPos(player.getX() + 1, player.getEyeY(), player.getZ());
             helper.getLevel().addFreshEntity(snowball);
             session.listen(WaveRingsPacket.TYPE);
 
-            CastFixture.start(effect, player);
+            CastFixture.start(new VecDeviationEffect(), player);
             for (int i = 0; i < 3; i++) CastFixture.step(player);
             CastFixture.abort(player);
-            helper.assertFalse(session.received(WaveRingsPacket.class).isEmpty(), skill + " showed no wave cue");
+            helper.assertFalse(session.received(WaveRingsPacket.class).isEmpty(), "vec_deviation showed no wave cue");
             helper.succeed();
         }
     }

@@ -138,6 +138,7 @@ public final class MobCastChargeElectromasterGameTests {
             helper.assertTrue(caster.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)
                     .getModifier(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("academy",
                             "meltdowner_charge_slow")) == null, "mob Meltdowner kept its charge slow");
+            helper.assertTrue(balls(caster).isEmpty(), "mob Meltdowner kept its charge dial");
             assertCooldown(helper, caster, "meltdowner", options);
         });
     }
@@ -238,7 +239,7 @@ public final class MobCastChargeElectromasterGameTests {
 
     @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 60)
     public static void mobMeltdownerAbortsWhenCasterDiscarded(GameTestHelper helper) {
-        abortTest(helper, "meltdowner", false);
+        abortTest(helper, "meltdowner", true);
     }
 
     @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 60)
@@ -266,6 +267,11 @@ public final class MobCastChargeElectromasterGameTests {
     @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 60)
     public static void mobScatterBombAbortRemovesBalls(GameTestHelper helper) {
         abortWhileAliveTest(helper, "scatter_bomb");
+    }
+
+    @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 60)
+    public static void mobMeltdownerAbortRemovesItsDial(GameTestHelper helper) {
+        abortWhileAliveTest(helper, "meltdowner");
     }
 
     @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 60)

@@ -1025,6 +1025,11 @@
     "jei.academy.info.developer": "開發機用於覺醒能力、提升等級和學習技能。便攜開發機使用自身電量；普通和高級開發機是多方塊結構，由無線節點或 FE 線纜供電。越高級的開發機能學越高等級的技能，速度也越快。",
     "jei.academy.info.terminal": "使用終端安裝器安裝資料終端（用終端鍵開啟）。終端裡有設定、技能樹、媒體等應用。",
     "academy.configuration.cpBarScale": "CP 條大小",
+    "academy.configuration.effects": "技能特效",
+    "academy.configuration.screenShake": "鏡頭震動強度",
+    "academy.configuration.impactFrames": "衝擊定格畫面",
+    "academy.configuration.effectDensity": "特效密度",
+    "ac.hud.blink_distance": "%s 格",
     "academy.configuration.keyHintScale": "按鍵提示大小",
     "academy.configuration.tutorialToInventory": "教程物品放入背包"
 }

@@ -98,6 +98,8 @@ neoForge {
             gameDirectory = project.file(acceptanceRunRoot == null ? 'run-vfx-gate' : acceptanceRunRoot + '/vfx')
             systemProperty 'academy.vfxGate', 'true'
             systemProperty 'academy.vfxGate.only', providers.gradleProperty('vfxOnly').getOrElse('')
+            // -PvfxScenes=true 改为在地面场景里慢放新一批技能特效。
+            systemProperty 'academy.vfxGate.scenes', providers.gradleProperty('vfxScenes').getOrElse('false')
         }
 
         clientRecipeGate {

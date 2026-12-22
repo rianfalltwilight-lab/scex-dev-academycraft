@@ -1025,6 +1025,11 @@
     "jei.academy.info.developer": "개발기는 능력 각성, 레벨 상승, 스킬 습득에 쓰입니다. 휴대용 개발기는 자체 전력으로 작동하고, 일반·고급 개발기는 무선 노드나 FE 케이블로 전력을 받는 멀티블록입니다. 상위 개발기일수록 높은 레벨의 스킬을 더 빨리 배웁니다.",
     "jei.academy.info.terminal": "단말기 설치기를 사용하면 데이터 단말기가 설치됩니다(단말기 키로 엽니다). 설정, 스킬 트리, 미디어 등의 앱이 있습니다.",
     "academy.configuration.cpBarScale": "CP 바 크기",
+    "academy.configuration.effects": "스킬 효과",
+    "academy.configuration.screenShake": "화면 흔들림 세기",
+    "academy.configuration.impactFrames": "임팩트 프레임",
+    "academy.configuration.effectDensity": "효과 밀도",
+    "ac.hud.blink_distance": "%s블록",
     "academy.configuration.keyHintScale": "키 힌트 크기",
     "academy.configuration.tutorialToInventory": "튜토리얼 아이템을 인벤토리에 넣기"
 }

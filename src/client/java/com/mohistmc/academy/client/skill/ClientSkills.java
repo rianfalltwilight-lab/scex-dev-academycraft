@@ -1,14 +1,15 @@
 package com.mohistmc.academy.client.skill;
 
 import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.client.ChargingHudOverlay;
 import com.mohistmc.academy.client.gui.LocationTeleportGui;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
-import com.mohistmc.academy.client.render.RenderUtils;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -42,11 +43,26 @@ public final class ClientSkills {
                 if (charging()) SkillAimRenderer.teleportMark(event, mc, data, proficiency(data));
             }
 
-            @Override public void renderCue(GuiGraphics graphics, boolean held, int screenWidth, int screenHeight) {
-                if (!held) return;
-                int size = 32;
-                RenderUtils.render(size, size, screenWidth / 2 - size / 2, screenHeight / 2 - size / 2, graphics,
-                        SkillAimRenderer.TP_MARK_FRAMES[(int) (System.currentTimeMillis() / 70L & 7L)]);
+            /** 进度就是地上的刻度线，准星下方写着能传多远。 */
+            @Override public boolean renderDial(GuiGraphics graphics, Component hint, int screenWidth, int screenHeight) {
+                Minecraft mc = Minecraft.getInstance();
+                PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
+                graphics.drawCenteredString(mc.font, Component.translatable("ac.hud.blink_distance",
+                        Math.round(SkillAimRenderer.markDistance(data, proficiency(data)))), screenWidth / 2, screenHeight / 2 + 12, 0xE8DEFF);
+                graphics.drawCenteredString(mc.font, hint, screenWidth / 2, screenHeight / 2 + 23, 0x9B7BFF);
+                return true;
+            }
+        });
+        register(new ClientSkill("meltdowner") {
+            /** 进度是绕着准星的刻度环，读数和提示写在环的右上方；第三人称看不到环。 */
+            @Override public boolean renderDial(GuiGraphics graphics, Component hint, int screenWidth, int screenHeight) {
+                Minecraft mc = Minecraft.getInstance();
+                if (!mc.options.getCameraType().isFirstPerson()) return false;
+                int full = 40, reached = Math.min(ChargingHudOverlay.currentTicks(), full), color = reached >= full ? 0xF0FFEE : 0x3DF070;
+                int x = screenWidth / 2 + screenHeight * 3 / 10, y = screenHeight / 2 - screenHeight / 5;
+                graphics.drawString(mc.font, reached + " / " + full, x, y, color);
+                graphics.drawString(mc.font, hint, x, y + 11, color);
+                return true;
             }
         });
         aim("penetrate_teleport", SkillAimRenderer::penetrateMark);
