@@ -75,15 +75,15 @@ public class ChargingHudOverlay {
         // Above the action bar (skill reject reasons) and the held-item name; 1.12.2 used -60.
         int y = screenHeight - 84;
 
-        graphics.fill(x, y, x + barWidth, y + barHeight, 0xFF333333);
-
         float progress = chargeProgress();
         String currentSkillId = STATE.skill();
         int progressWidth = (int) (barWidth * progress);
         int color = progress >= 1.0f ? 0xFF00FF00 : 0xFFFFFF00;
-        graphics.fill(x, y, x + progressWidth, y + barHeight, color);
-
-        graphics.renderOutline(x, y, barWidth, barHeight, 0xFFFFFFFF);
+        graphics.drawManaged(() -> {
+            graphics.fill(x, y, x + barWidth, y + barHeight, 0xFF333333);
+            graphics.fill(x, y, x + progressWidth, y + barHeight, color);
+            graphics.renderOutline(x, y, barWidth, barHeight, 0xFFFFFFFF);
+        });
 
         float penetrate = KeyInputHandler.penetrateHintDistance();
         boolean showedPenetrateHint = "penetrate_teleport".equals(currentSkillId) && Float.isFinite(penetrate);

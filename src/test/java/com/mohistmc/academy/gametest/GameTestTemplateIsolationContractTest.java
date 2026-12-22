@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 final class GameTestTemplateIsolationContractTest {
     @Test
     void emptyTemplateBoundsEveryRealTestFixture() throws Exception {
-        Path path = Path.of("src/main/resources/data/academy/structure/empty.nbt");
+        Path path = Path.of("src/gametest/resources/data/academy/structure/empty.nbt");
         try (DataInputStream input = new DataInputStream(
                 new GZIPInputStream(Files.newInputStream(path)))) {
             assertTrue(input.readUnsignedByte() == 10 && input.readUTF().isEmpty(),

@@ -60,14 +60,8 @@ if ($testResultFiles.Count -eq 0) {
         $errors += [int]$suite.testsuite.errors
         $skipped += [int]$suite.testsuite.skipped
     }
-    $junitEvidence = "$tests tests, $failures failures, $errors errors, $skipped skipped; includes static contracts and is not a gameplay-parity rate"
+    $junitEvidence = "$tests tests, $failures failures, $errors errors, $skipped skipped; includes resource checks and is not a gameplay-parity rate"
 }
-
-$testSources = @(Get-ChildItem -LiteralPath (Join-Path $projectRoot 'src/test/java') `
-    -Filter '*.java' -File -Recurse -ErrorAction SilentlyContinue)
-$sourceContractHeuristic = @($testSources | Where-Object {
-    Select-String -LiteralPath $_.FullName -Pattern 'Files\.readString|\.contains\(' -Quiet
-}).Count
 
 $content = @(
     'Format-Version=2'
@@ -84,7 +78,6 @@ $content = @(
     'Source-Tree-Hash-Algorithm=SHA-256 over ordinal-relative-path-sorted UTF-8 lines: lowercase-file-sha256 two-spaces relative-path newline'
     'Source-Tree-Inventory=scripts/source-files.ps1; root build/license/readme files plus gradle/**,src/**,scripts/**,docs/**,.github/**; excludes BUILD-INFO.txt,linked paths,log files and runtime/cache/build/audit directories'
     "JUnit-Tests=$junitEvidence"
-    "Source-Contract-Heuristic=$sourceContractHeuristic of $($testSources.Count) test source files contain Files.readString or .contains(; review docs/TESTING.md"
     "GameTests=$GameTestEvidence"
     "Client-Machine-Gate=$ClientMachineGateEvidence"
     "Packaged-Server-Gate=$PackagedServerGateEvidence"

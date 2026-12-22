@@ -4,22 +4,49 @@ Test counts are not feature-completion percentages. Release evidence must identi
 was actually exercised:
 
 1. **Unit/policy tests** execute isolated calculations, state policies, codecs, or ledgers.
-2. **Source/resource contracts** read source text or verify that assets/registrations exist. They
-   catch accidental deletion but do not prove rendering, input, networking, or gameplay parity.
+2. **Resource and architecture checks** verify shipped assets and data files, and scan the compiled
+   classes for project-wide rules (`ArchitectureRulesTest`). They do not prove rendering, input,
+   networking, or gameplay parity.
 3. **GameTests** execute server-side behavior in a generated Minecraft test world.
 4. **Userdev client gates** launch a real client from compiled development classes and resources.
    Self-driven fixtures must be described as such and are not packaged-JAR black-box tests.
-5. **Packaged gates** load the exact release JAR through a formal NeoForge client or server launch.
-   Loading alone does not prove a recipe, GUI, multiplayer, or skill workflow.
+5. **Packaged gates** load a built JAR through a formal NeoForge client or server launch. The release
+   JAR contains no test code, so gates that drive the game need the `-acceptance` JAR, which is the
+   release content plus `src/gametest`. Loading alone does not prove a recipe, GUI, multiplayer, or
+   skill workflow.
 6. **External black-box parity tests** drive player-visible inputs from outside production code and
    assert authoritative server state plus rendered/audio output. Only this layer can close a full
    end-to-end parity row.
 
-`BUILD-INFO.txt` records each layer separately. A passing JUnit aggregate may include source
-contracts and must never be converted into an AcademyCraft behavior-completion claim. GameTest and
+`BUILD-INFO.txt` records each layer separately. A passing JUnit aggregate includes resource checks
+and must never be converted into an AcademyCraft behavior-completion claim. GameTest and
 client/server gate claims must be regenerated for the exact release JAR; inherited results from an
 older version are recorded as unverified, not copied forward.
 
-中文摘要：源码字符串、类名和资源存在性测试只能防止文件误删，不能证明游戏行为或视觉等价。
+## Where tests live
+
+| Folder | Contents | Command |
+| --- | --- | --- |
+| `src/test` | JUnit; no running game | `./gradlew check` |
+| `src/gametest` | GameTests, client gates, benchmarks | `./gradlew runGameTestServer` (every test must pass) |
+| `src/auditTest` | opt-in adversarial probes | `scripts/run-audit-gametests.ps1` |
+
+Tests must not assert on the text of `.java` files: that fails on harmless rewrites and passes when
+the behavior breaks. Test the behavior, or add a rule to `ArchitectureRulesTest`.
+
+`./gradlew check` also fails if test classes leak into the release JAR. `./gradlew acceptanceJar`
+builds the JAR for packaged gates; never publish it.
+
+## Benchmarks
+
+`./gradlew runServerBenchmark` and `./gradlew runClientBenchmark` create their own worlds, append
+results to `benchmark-results.txt` under `run-benchmark/`, and exit. The client run also saves a
+screenshot of each scene; `-PbenchOnly=<text>` runs only the scenes whose name contains the text.
+Timings vary between runs and machines, so compare two builds on the same machine, back to back.
+
+中文摘要：资源检查和架构规则只能防止误删和违反约定，不能证明游戏行为或视觉等价。测试不得断言
+`.java` 源码的文字，应当测行为，或在 `ArchitectureRulesTest` 里加一条规则。GameTest 必须全部通过。
+正式 JAR 不含测试代码，需要自动操作游戏的打包验收改用 `acceptanceJar` 生成的 `-acceptance` JAR，
+该文件不得发布。性能基准只在同一台机器上前后对比。
 发布记录必须分别标注单元测试、GameTest、开发客户端门禁、正式 JAR 门禁和外部黑盒验收，
 不得把测试数量直接换算成功能完成度。

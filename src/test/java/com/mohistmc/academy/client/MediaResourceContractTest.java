@@ -35,15 +35,6 @@ class MediaResourceContractTest {
 
     @Test
     void legacyTransportVolumeAndAuxHudAreImplementedWithoutGlobalAudioPause() throws Exception {
-        String manager = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/client/MediaPlayerManager.java"));
-        assertTrue(manager.contains("Channel::pause"));
-        assertTrue(manager.contains("Channel::unpause"));
-        assertTrue(manager.contains("MEDIA_PLAYER_VOLUME.set"));
-        assertTrue(!manager.contains("getSoundManager().pause()"),
-                "media pause must not pause every Minecraft sound");
-        assertTrue(Files.isRegularFile(Path.of(
-                "src/main/java/com/mohistmc/academy/client/gui/MediaPlayerHudOverlay.java")));
         String at = Files.readString(Path.of("src/main/resources/META-INF/accesstransformer.cfg"));
         assertTrue(at.contains("SoundManager soundEngine"));
         assertTrue(at.contains("SoundEngine instanceToChannel"));
@@ -51,25 +42,6 @@ class MediaResourceContractTest {
 
     @Test
     void legacyExternalMediaWorkspaceStreamingCoversAndEditableMetadataAreRestored() throws Exception {
-        String external = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/client/media/ExternalMediaManager.java"));
-        assertTrue(external.contains("resolve(\"acmedia\")"));
-        assertTrue(external.contains("resolve(\"source\")"));
-        assertTrue(external.contains("resolve(\"cover\")"));
-        assertTrue(external.contains("metadata.json"));
-        assertTrue(external.contains("DynamicTexture"));
-        assertTrue(external.contains("MAX_TRACKS = 256"));
-
-        String player = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/client/MediaPlayerManager.java"));
-        assertTrue(player.contains("JOrbisAudioStream"));
-        assertTrue(player.contains("getStream(SoundBufferLibrary"));
-        assertTrue(player.contains("playerTick() % 5 == 0"));
-
-        String screen = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/client/gui/MediaPlayerAppGui.java"));
-        assertTrue(screen.contains("refreshed.addAll(ExternalMediaManager.getTracks())"));
-        assertTrue(screen.contains("ExternalMediaManager.updateMetadata"));
         assertTrue(Files.isRegularFile(Path.of(
                 "src/main/resources/assets/academy/media/readme_template.txt")));
     }

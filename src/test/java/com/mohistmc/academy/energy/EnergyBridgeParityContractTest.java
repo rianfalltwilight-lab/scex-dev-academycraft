@@ -14,37 +14,6 @@ class EnergyBridgeParityContractTest {
     private static final Path ROOT = Path.of("src/main");
 
     @Test
-    void registersBothDirectionalBridgesAndTheirAuthoritativeBoundaries() throws Exception {
-        String blocks = source("java/com/mohistmc/academy/world/AcademyBlocks.java");
-        String entities = source("java/com/mohistmc/academy/world/AcademyBlockEntities.java");
-        String items = source("java/com/mohistmc/academy/world/AcademyItems.java");
-        String menus = source("java/com/mohistmc/academy/world/AcademyMenus.java");
-        String mod = source("java/com/mohistmc/academy/AcademyCraft.java");
-        for (String id : List.of("rf_input", "rf_output")) {
-            assertTrue(blocks.contains("\"" + id + "\""));
-            assertTrue(entities.contains("\"" + id + "\""));
-            assertTrue(items.contains("\"" + id + "\""));
-        }
-        assertTrue(menus.contains("ENERGY_BRIDGE_MENU"));
-        assertTrue(mod.contains("AcademyBlockEntities.RF_INPUT"));
-        assertTrue(mod.contains("AcademyBlockEntities.RF_OUTPUT"));
-
-        String base = source("java/com/mohistmc/academy/world/block/entity/EnergyBridgeBlockEntity.java");
-        String input = source("java/com/mohistmc/academy/world/block/entity/EnergyBridgeInputBlockEntity.java");
-        String output = source("java/com/mohistmc/academy/world/block/entity/EnergyBridgeOutputBlockEntity.java");
-        assertTrue(base.contains("MAX_IF = 2000"));
-        assertTrue(base.contains("BANDWIDTH_IF = 100.0"));
-        assertTrue(base.contains("bridgeStoredFe"));
-        assertTrue(input.contains("implements IWirelessGenerator"));
-        assertTrue(input.contains("canReceive() { return true; }"));
-        assertTrue(input.contains("canExtract() { return false; }"));
-        assertTrue(output.contains("implements IWirelessReceiver"));
-        assertTrue(output.contains("Direction.values()"));
-        assertTrue(output.contains("canReceive() { return false; }"));
-        assertTrue(output.contains("canExtract() { return true; }"));
-    }
-
-    @Test
     void shipsExactLegacyTexturesRecipesLootAndTutorial() throws Exception {
         Path inputTexture = ROOT.resolve("resources/assets/academy/textures/block/rf_input.png");
         Path outputTexture = ROOT.resolve("resources/assets/academy/textures/block/rf_output.png");
@@ -67,12 +36,6 @@ class EnergyBridgeParityContractTest {
                 .contains("academy:reso_crystal"));
         assertTrue(Files.isRegularFile(ROOT.resolve("resources/assets/academy/tutorials/en_us/energy_bridge.md")));
         assertTrue(Files.isRegularFile(ROOT.resolve("resources/assets/academy/tutorials/zh_cn/energy_bridge.md")));
-        assertTrue(source("java/com/mohistmc/academy/tutorial/TutorialInit.java")
-                .contains("defnTut(\"energy_bridge\")"));
-    }
-
-    private static String source(String path) throws Exception {
-        return Files.readString(ROOT.resolve(path));
     }
 
     private static String sha256(Path path) throws Exception {

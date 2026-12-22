@@ -24,10 +24,6 @@ class DatapackOverhaulContractTest {
             String raw = Files.readString(dataPath(rel));
             assertTrue(JsonParser.parseString(raw).getAsJsonObject().has("values"), rel);
         }
-        String railgun = Files.readString(Path.of("src/main/java/com/mohistmc/academy/skill/ability/electromaster/RailgunEffect.java"));
-        String mine = Files.readString(Path.of("src/main/java/com/mohistmc/academy/skill/ability/electromaster/MineDetectEffect.java"));
-        assertTrue(railgun.contains("RAILGUN_AMMO") && railgun.contains("stack.is(RAILGUN_AMMO)"));
-        assertTrue(mine.contains("MINE_DETECTABLE") && mine.contains("MINE_DETECT_EXCLUDED"));
     }
 
     @Test
@@ -37,12 +33,6 @@ class DatapackOverhaulContractTest {
             assertTrue("minecraft:blasting".equals(json.get("type").getAsString()), name);
             assertTrue(json.get("cookingtime").getAsInt() == 100, name);
         }
-    }
-
-    @Test
-    void legacyHardcodedRecipeInitRemovedFromCommonSetup() throws Exception {
-        String mainMod = Files.readString(Path.of("src/main/java/com/mohistmc/academy/AcademyCraft.java"));
-        assertFalse(mainMod.contains("MFIFRecipes.init()"));
     }
 
     @Test

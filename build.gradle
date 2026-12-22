@@ -45,6 +45,15 @@ base {
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+// GameTest、客户端自动检查和性能基准。开发运行时它们和主代码合为同一个模组，
+// 发布 JAR 里不包含。
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
 // Optional isolated run root keeps prior runtime evidence intact.
 def acceptanceRunRoot = providers.gradleProperty('acceptanceRunRoot').orNull
 neoForge {
@@ -78,13 +87,12 @@ neoForge {
             programArguments.addAll '--quickPlayMultiplayer', '127.0.0.1:25566'
         }
 
-        // Screenshots of every effect preview; needs a save named VfxGate in the game directory.
+        // 新建平坦世界，给每个特效预览截图。
         clientVfxGate {
             client()
             gameDirectory = project.file(acceptanceRunRoot == null ? 'run-vfx-gate' : acceptanceRunRoot + '/vfx')
             systemProperty 'academy.vfxGate', 'true'
             systemProperty 'academy.vfxGate.only', providers.gradleProperty('vfxOnly').getOrElse('')
-            programArguments.addAll '--quickPlaySingleplayer', 'VfxGate'
         }
 
         clientRecipeGate {
@@ -125,6 +133,22 @@ neoForge {
             type = "gameTestServer"
             if (acceptanceRunRoot != null) gameDirectory = project.file(acceptanceRunRoot + '/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // 让 ChargingOutputGameTests 给木棍和金块注册测试用的 FE 能力。
+            systemProperty 'academy.chargingOutputGate', 'true'
+        }
+
+        // 性能基准；结果追加到游戏目录的 benchmark-results.txt。
+        serverBenchmark {
+            type = "gameTestServer"
+            gameDirectory = project.file(acceptanceRunRoot == null ? 'run-benchmark/server' : acceptanceRunRoot + '/benchmark-server')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'academy_bench'
+        }
+
+        clientBenchmark {
+            client()
+            gameDirectory = project.file(acceptanceRunRoot == null ? 'run-benchmark/client' : acceptanceRunRoot + '/benchmark-client')
+            systemProperty 'academy.clientBenchmark', 'true'
+            systemProperty 'academy.clientBenchmark.only', providers.gradleProperty('benchOnly').getOrElse('')
         }
 
         data {
@@ -159,6 +183,7 @@ neoForge {
         // multi mod projects should define one per mod
         "${mod_id}" {
             sourceSet(sourceSets.main)
+            sourceSet(sourceSets.gametest)
         }
     }
 }
@@ -212,6 +237,8 @@ tasks.named('runClientMachineGate').configure {
 configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
+
+neoForge.addModdingDependenciesTo(sourceSets.gametest)
 
 dependencies {
     testImplementation platform('org.junit:junit-bom:5.11.4')
@@ -270,10 +297,47 @@ tasks.named('test', Test).configure {
 // Opt-in adversarial runtime probes. These classes never enter the release JAR.
 sourceSets {
     auditTest {
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        compileClasspath += sourceSets.main.output + sourceSets.gametest.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.gametest.output + sourceSets.main.runtimeClasspath
     }
 }
+// 发布 JAR 加上 GameTest 和自动检查，只用于打包后的客户端/服务端验收，不发布。
+// 必须合成一个文件：NeoForge 的两个模组模块不能共用同一个包。
+tasks.register('acceptanceJar', Jar) {
+    archiveClassifier = 'acceptance'
+    from(zipTree(tasks.named('jar', Jar).flatMap { it.archiveFile })) { exclude 'META-INF/MANIFEST.MF' }
+    from sourceSets.gametest.output
+    manifest.from(tasks.named('jar', Jar).get().manifest)
+}
+// 确认发布 JAR 里没有混入测试代码。
+tasks.register('verifyReleaseJar') {
+    def releaseJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    def testClassDirs = sourceSets.gametest.output.classesDirs
+    inputs.files(releaseJar, testClassDirs)
+    doLast {
+        def testClasses = testClassDirs.files.findAll { it.directory }.collectMany { dir ->
+            def root = dir.toPath()
+            def stream = java.nio.file.Files.walk(root)
+            try {
+                stream.filter { it.toString().endsWith('.class') }
+                        .map { root.relativize(it).toString().replace('\\', '/') }
+                        .collect(java.util.stream.Collectors.toSet())
+            } finally {
+                stream.close()
+            }
+        }.toSet()
+        if (testClasses.empty) throw new GradleException('No GameTest classes were compiled')
+        def zip = new java.util.zip.ZipFile(releaseJar.get().asFile)
+        try {
+            def entries = zip.entries().collect { it.name }
+            def leaked = entries.findAll { it in testClasses || it.contains('/gametest/') || it.contains('/gate/') }
+            if (!leaked.empty) throw new GradleException("Release JAR contains test code: ${leaked}")
+        } finally {
+            zip.close()
+        }
+    }
+}
+tasks.named('check').configure { dependsOn tasks.named('verifyReleaseJar') }
 tasks.register('auditTestJar', Jar) {
     archiveClassifier = 'audit-tests'
     from sourceSets.auditTest.output

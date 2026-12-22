@@ -33,13 +33,6 @@ class DatapackPhase3Test {
 
     @Test
     void phaseGenAndMetalEntityHooksAreWiredToDatapackRegistries() throws Exception {
-        String phaseGen = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/world/block/entity/PhaseGenBlockEntity.java"));
-        assertTrue(phaseGen.contains("AcademyDataMaps.phaseGenFuel"));
-
-        String metal = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/skill/ability/electromaster/ElectromasterMetalTargets.java"));
-        assertTrue(metal.contains("METAL_ENTITY_TAG"));
         assertTrue(Files.exists(Path.of("src/main/resources/data/academy/tags/entity_type/metal.json")));
     }
 }

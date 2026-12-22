@@ -10,16 +10,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** Pack-facing c: and academy: tags exist, reference real ids, and are read by code. */
 class ModpackTagContractTest {
     private static final Path DATA = Path.of("src/main/resources/data");
-    private static final Path JAVA = Path.of("src/main/java/com/mohistmc/academy");
-    private static final Pattern REGISTER = Pattern.compile("\\.register(?:SimpleItem)?\\(\"([a-z0-9_/]+)\"");
 
     private static final Map<String, List<String>> EXPECTED = Map.ofEntries(
             Map.entry("c/tags/block/ores.json", List.of("#c:ores/constraint_metal", "#c:ores/imag_crystal",
@@ -53,8 +49,6 @@ class ModpackTagContractTest {
             Map.entry("academy/tags/block/metal/weak.json", List.of()));
 
     @Test void packTagsExistAndReferenceRealIds() throws Exception {
-        Set<String> blocks = registered("world/AcademyBlocks.java");
-        Set<String> items = registered("world/AcademyItems.java");
         for (var entry : EXPECTED.entrySet()) {
             Path file = DATA.resolve(entry.getKey());
             assertTrue(Files.isRegularFile(file), "missing " + file);
@@ -70,8 +64,9 @@ class ModpackTagContractTest {
                     assertTrue(Files.isRegularFile(DATA.resolve(id[0] + "/tags/" + registry + "/" + id[1] + ".json")),
                             file + " references missing tag " + value);
                 } else {
-                    Set<String> known = "block".equals(registry) ? blocks : items;
-                    assertTrue(value.startsWith("academy:") && known.contains(value.substring(8)),
+                    String known = "block".equals(registry) ? "blockstates/" : "models/item/";
+                    assertTrue(value.startsWith("academy:") && Files.isRegularFile(
+                            Path.of("src/main/resources/assets/academy", known + value.substring(8) + ".json")),
                             file + " references unknown " + registry + " " + value);
                 }
             }
@@ -89,29 +84,5 @@ class ModpackTagContractTest {
         Set<String> actual = new HashSet<>();
         json.getAsJsonArray("values").forEach(v -> actual.add(v.getAsString()));
         assertEquals(expected, actual);
-    }
-
-    @Test void codeReadsTheModTags() throws Exception {
-        String vector = Files.readString(JAVA.resolve("skill/passive/PassiveSkillEventHandler.java"));
-        assertTrue(vector.contains("\"vector_immune\"") && vector.contains("\"vector_affectable\""));
-        int immune = vector.indexOf("entity.getType().is(VECTOR_IMMUNE)) return false;");
-        int affectable = vector.indexOf("entity.getType().is(VECTOR_AFFECTABLE)");
-        assertTrue(immune > 0 && immune < affectable, "vector_immune must be checked before the opt-in");
-        assertTrue(vector.contains("!source.getType().is(VECTOR_IMMUNE)") && vector.contains("target.getType().is(VECTOR_IMMUNE)"),
-                "reflected counter-damage must skip vector_immune entities");
-        String mineRay = Files.readString(JAVA.resolve("skill/ability/meltdowner/AbstractMineRayEffect.java"));
-        assertTrue(mineRay.contains("\"mine_ray_immune\"") && mineRay.contains("if(state.is(MINE_RAY_IMMUNE))return false;"));
-        String metal = Files.readString(JAVA.resolve("skill/ability/electromaster/ElectromasterMetalTargets.java"));
-        assertTrue(metal.contains("\"metal/normal\"") && metal.contains("\"metal/weak\""));
-        assertTrue(metal.contains("state.is(NORMAL_METAL_TAG)") && metal.contains("ACConfig.Server.normalMetalBlocks()"));
-        assertTrue(metal.contains("state.is(WEAK_METAL_TAG)") && metal.contains("ACConfig.Server.weakMetalBlocks()"));
-    }
-
-    private static Set<String> registered(String source) throws Exception {
-        Set<String> ids = new HashSet<>();
-        Matcher m = REGISTER.matcher(Files.readString(JAVA.resolve(source)));
-        while (m.find()) ids.add(m.group(1));
-        assertFalse(ids.isEmpty(), source);
-        return ids;
     }
 }
