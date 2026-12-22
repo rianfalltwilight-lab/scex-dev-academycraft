@@ -1,3 +1,4 @@
+# The *Gate switches need the -acceptance JAR (./gradlew acceptanceJar) in the mods folder; the release JAR has no gate code.
 param(
     [Parameter(Mandatory = $true)][string]$InstanceRoot,
     [string]$VersionId = 'neoforge-21.1.248',

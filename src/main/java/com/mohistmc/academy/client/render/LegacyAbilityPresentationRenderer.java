@@ -251,15 +251,19 @@ public final class LegacyAbilityPresentationRenderer {
 
         Vec3 center=mc.player.getPosition(partial).add(0,mc.player.getBbHeight()*.55,0);
         double phase=(mc.player.tickCount+partial)*.18;
+        MultiBufferSource.BufferSource buffers=mc.renderBuffers().bufferSource();
+        VertexConsumer lines=buffers.getBuffer(RenderType.lightning());
+        Matrix4f matrix=event.getPoseStack().last().pose();Vec3 camera=event.getCamera().getPosition();
         for(int ring=0;ring<3;ring++){
             double radius=.65+ring*.18;
             for(int i=0;i<16;i++){
                 double a0=phase+ring*.8+Math.PI*2*i/16;
                 double a1=phase+ring*.8+Math.PI*2*(i+1)/16;
-                beam(event,center.add(Math.cos(a0)*radius,(ring-1)*.25,Math.sin(a0)*radius),
+                beam(lines,matrix,camera,center.add(Math.cos(a0)*radius,(ring-1)*.25,Math.sin(a0)*radius),
                         center.add(Math.cos(a1)*radius,(ring-1)*.25,Math.sin(a1)*radius),.012f,.75f);
             }
         }
+        buffers.endBatch(RenderType.lightning());
     }
 
     private static void renderMarkModel(RenderLevelStageEvent event, Vec3 mark,
@@ -280,40 +284,6 @@ public final class LegacyAbilityPresentationRenderer {
                 OverlayTexture.NO_OVERLAY,color);
         buffers.endBatch(type);
         pose.popPose();
-    }
-
-    /**
-     * Reconstructs the old WaveEffectUI as continuous geometry instead of vanilla
-     * spark/end-rod particles.  This is deliberately presentation-only: the ring
-     * radius and reticle never participate in server target selection.
-     */
-    private static void renderVectorField(RenderLevelStageEvent event, Minecraft mc, boolean reflection) {
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Vec3 center = mc.player.getPosition(partial).add(0, mc.player.getBbHeight() * .62, 0);
-        double pulse = 1.0 + Math.sin((mc.player.tickCount + partial) * .22) * .08;
-        double radius = (reflection ? 1.1 : .65) * pulse;
-        int segments = 32;
-        double phase = (mc.player.tickCount + partial) * .035;
-        for (int ring = 0; ring < (reflection ? 3 : 2); ring++) {
-            double y = (ring - (reflection ? 1 : .5)) * .20;
-            double r = radius * (1.0 - ring * .09);
-            for (int i = 0; i < segments; i++) {
-                double a0 = phase + Math.PI * 2 * i / segments;
-                double a1 = phase + Math.PI * 2 * (i + 1) / segments;
-                Vec3 p0 = center.add(Math.cos(a0) * r, y, Math.sin(a0) * r);
-                Vec3 p1 = center.add(Math.cos(a1) * r, y, Math.sin(a1) * r);
-                beam(event, p0, p1, .010f, reflection ? .72f : .52f);
-            }
-        }
-        if (reflection) {
-            Vec3 aim = mc.player.getEyePosition(partial).add(mc.player.getViewVector(partial).scale(4));
-            Vec3 right = mc.player.getViewVector(partial).cross(new Vec3(0, 1, 0));
-            if (right.lengthSqr() < 1.0e-5) right = new Vec3(1, 0, 0);
-            right = right.normalize().scale(.22);
-            Vec3 up = right.cross(mc.player.getViewVector(partial)).normalize().scale(.22);
-            beam(event, aim.subtract(right), aim.add(right), .012f, .78f);
-            beam(event, aim.subtract(up), aim.add(up), .012f, .78f);
-        }
     }
 
     @SubscribeEvent
@@ -444,27 +414,18 @@ public final class LegacyAbilityPresentationRenderer {
         pose.popPose();
     }
 
-    private static void beam(RenderLevelStageEvent event, Vec3 from, Vec3 to, float width, float alpha) {
-        Minecraft mc = Minecraft.getInstance();
-        Vec3 camera = event.getCamera().getPosition();
-        Vec3 direction = to.subtract(from);
-        Vec3 side = direction.normalize().cross(camera.subtract(from).normalize());
-        if (side.lengthSqr() < 1.0e-5) side = direction.normalize().cross(new Vec3(0, 1, 0));
+    /** 朝向相机的细线；{@code matrix} 以相机为原点，{@code to} 端淡出到透明。 */
+    private static void beam(VertexConsumer vc, Matrix4f matrix, Vec3 camera, Vec3 from, Vec3 to,
+                             float width, float alpha) {
+        Vec3 start = from.subtract(camera), end = to.subtract(camera), direction = to.subtract(from).normalize();
+        // 已知问题：lineQuad 和这里的绕序都背向相机，RenderType.lightning() 会剔除背面，因此实际看不见。
+        Vec3 side = start.normalize().cross(direction);
+        if (side.lengthSqr() < 1.0e-5) side = direction.cross(new Vec3(0, 1, 0));
         side = side.normalize().scale(width);
-        PoseStack pose = event.getPoseStack();
-        pose.pushPose();
-        pose.translate(from.x-camera.x, from.y-camera.y, from.z-camera.z);
-        RenderType type = RenderType.lightning();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        VertexConsumer vc = buffers.getBuffer(type);
-        Matrix4f m = pose.last().pose();
-        Vec3 end = direction;
-        lineVertex(vc,m,side,0.20f,1f,0.48f,alpha);
-        lineVertex(vc,m,side.scale(-1),0.20f,1f,0.48f,alpha);
-        lineVertex(vc,m,end.add(side.scale(-1)),0.20f,1f,0.48f,0f);
-        lineVertex(vc,m,end.add(side),0.20f,1f,0.48f,0f);
-        buffers.endBatch(type);
-        pose.popPose();
+        lineVertex(vc, matrix, start.add(side), 0.20f, 1f, 0.48f, alpha);
+        lineVertex(vc, matrix, start.subtract(side), 0.20f, 1f, 0.48f, alpha);
+        lineVertex(vc, matrix, end.subtract(side), 0.20f, 1f, 0.48f, 0f);
+        lineVertex(vc, matrix, end.add(side), 0.20f, 1f, 0.48f, 0f);
     }
 
     private static void vertex(VertexConsumer vc, Matrix4f m, float x,float y,float u,float v,

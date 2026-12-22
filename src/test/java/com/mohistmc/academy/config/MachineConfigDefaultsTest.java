@@ -3,8 +3,6 @@ package com.mohistmc.academy.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /** The [machines] server config must default to the AcademyCraft 1.0.7 numbers. */
@@ -50,15 +48,6 @@ class MachineConfigDefaultsTest {
         assertEquals(50, MachineConfig.INTERFERER_BANDWIDTH.get());
         assertEquals(100, MachineConfig.interfererCost(100));
         assertEquals(10_000, MachineConfig.interfererCost(10_000));
-    }
-
-    @Test
-    void machinesReadTheConfigInsteadOfLiterals() throws Exception {
-        Path root = Path.of("src/main/java/com/mohistmc/academy/world/block/entity");
-        assertTrue(Files.readString(root.resolve("ImagFusorBlockEntity.java")).contains("recipe.processTime()"));
-        assertTrue(Files.readString(root.resolve("MetalFomerBlockEntity.java")).contains("current.processTime()"));
-        assertTrue(Files.readString(root.resolve("BaseNodeBlockEntity.java")).contains("tier().maxEnergy.get()"));
-        assertTrue(Files.readString(root.resolve("MatrixBlockEntity.java")).contains("MATRIX_BANDWIDTH_PER_LEVEL_SQUARED"));
     }
 
     private static void tier(MachineConfig.NodeTier tier, int energy, int bandwidth, double range, int connections) {

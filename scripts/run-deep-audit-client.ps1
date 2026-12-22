@@ -13,7 +13,7 @@ try {
     $recipe=Get-Content "$Base/launch/recipe.json" -Raw|ConvertFrom-Json
     $manifest=Get-Content "$Base/manifest.json" -Raw|ConvertFrom-Json
     foreach($entry in $manifest.files){if((Get-FileHash -LiteralPath (Join-Path $Base $entry.path)).Hash -ine $entry.sha256){throw "Frozen base changed: $($entry.path)"}}
-    if((Get-ChildItem "$run/mods" -Filter '*.jar').Count -ne 2){throw 'Expected release and separate audit probe JARs'}
+    if((Get-ChildItem "$run/mods" -Filter '*.jar').Count -ne 2){throw 'Expected the -acceptance JAR and the separate audit probe JAR'}
     $vm=[IO.File]::ReadAllText("$Base/launch/client.vmargs") -replace '(?m)^-Dscex.runtime.*\r?\n',''
     [IO.File]::WriteAllText("$run/client.vmargs",$vm)
     [IO.File]::WriteAllText("$run/options.txt","onboardAccessibility:false`nstartedCleanly:true`nskipMultiplayerWarning:true`nmaxFps:30`nrenderDistance:4`nsimulationDistance:5`nfullscreen:false`nguiScale:2`nlang:ja_jp`n")

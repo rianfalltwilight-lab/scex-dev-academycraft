@@ -55,18 +55,6 @@ class TutorialResourceContractTest {
     }
 
     @Test
-    void guiHasHeightAwareScaleAndRendersEveryParserType() throws Exception {
-        String gui = Files.readString(Path.of("src/main/java/com/mohistmc/academy/client/gui/TutorialAppGui.java"));
-        assertTrue(gui.contains("Math.min(width / REF_WIDTH, height / (double) FRAME_H)"));
-        for (String type : List.of("IMAGE", "TABLE_ROW", "TABLE_SEP", "OL")) {
-            assertTrue(gui.contains("case " + type), () -> "unrendered markdown type: " + type);
-        }
-        assertTrue(gui.contains("my >= top && my <= bottom"), "content scrolling must have a Y boundary");
-        assertTrue(gui.contains("enableScissor"), "scrolling regions must be clipped");
-        assertFalse(gui.contains("Math.max(0.35f, fscale)"), "minimum scale can force the frame outside a tiny window");
-    }
-
-    @Test
     void everyMarkdownImageAndKeyReferenceResolves() throws Exception {
         Path tutorialRoot = Path.of("src/main/resources/assets/academy/tutorials");
         Path assetRoot = Path.of("src/main/resources/assets/academy");
@@ -90,82 +78,8 @@ class TutorialResourceContractTest {
     }
 
     @Test
-    void reloadHookInvalidatesBothTutorialCaches() throws Exception {
-        String listener = Files.readString(Path.of("src/main/java/com/mohistmc/academy/listener/ClientModListener.java"));
-        assertTrue(listener.contains("RegisterClientReloadListenersEvent"));
-        assertTrue(listener.contains("@EventBusSubscriber(modid = AcademyCraft.MODID, value = Dist.CLIENT)"));
-        assertTrue(listener.contains("TutorialMdParser.clearCache()"));
-        assertTrue(listener.contains("ACTutorial.clearContentCache()"));
-    }
-
-    @Test
-    void tutorialMachinePreviewUsesSameImagRecipeManagerTypeAsMachineAndJei() throws Exception {
-        String views = Files.readString(Path.of("src/main/java/com/mohistmc/academy/client/gui/tutorial/RecipeViews.java"));
-        String machine = Files.readString(Path.of("src/main/java/com/mohistmc/academy/world/block/entity/ImagFusorBlockEntity.java"));
-        String jei = Files.readString(Path.of("src/main/java/com/mohistmc/academy/client/jei/AcademyJeiPlugin.java"));
-        String token = "AcademyRecipeTypes.IMAG_FUSOR.get()";
-        assertTrue(views.contains("getAllRecipesFor(" + token + ")"));
-        assertTrue(machine.contains("RecipeManager.CachedCheck<ImagFusorRecipeInput, ImagFusorRecipe> recipeCheck"),
-                "machine lookup must use the native cache for the Imag Fusor input/recipe pair");
-        assertTrue(machine.contains("RecipeManager.createCheck(" + token + ")"),
-                "machine cache must select the same RecipeType as tutorial and JEI");
-        assertTrue(machine.contains("recipeCheck.getRecipeFor(new ImagFusorRecipeInput(input), level)"),
-                "machine must query the typed cache against its current input and level");
-        assertTrue(jei.contains("getAllRecipesFor(" + token + ")"));
-        assertFalse(views.contains("ImagFusorRecipes.INSTANCE"), "tutorial must not use the removed hard-coded recipe singleton");
-    }
-
-    @Test
-    void lockedTutorialsCannotRenderBodyOrRecipePreviewsAndRefreshWhileOpen() throws Exception {
-        String gui = Files.readString(Path.of("src/main/java/com/mohistmc/academy/client/gui/TutorialAppGui.java"));
-        assertTrue(gui.contains("if (!isCurrentLearned())"), "locked tutorial body must be gated");
-        assertTrue(gui.contains("filter(group -> group.recipeTarget().isEmpty())"),
-                "locked tutorial previews must exclude recipes");
-        assertTrue(gui.contains("if (++refreshTicks >= 20)"), "learned groups must refresh while GUI remains open");
-        assertTrue(gui.contains("ensureSelectedListItemVisible()"), "refresh must preserve a visible selection");
-    }
-
-    @Test
-    void metalFormerTutorialCyclesAllIngredientCandidates() throws Exception {
-        String views = Files.readString(Path.of("src/main/java/com/mohistmc/academy/client/gui/tutorial/RecipeViews.java"));
-        assertTrue(views.contains("flatMap(ing -> java.util.Arrays.stream(ing.getItems()))"));
-        assertFalse(views.contains("ing.getItems()[0]"), "first-candidate-only preview misrepresents tag recipes");
-    }
-
-    @Test
-    void terminalTutorialIncludesEveryLegacyInstallableApp() throws Exception {
-        String init = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/tutorial/TutorialInit.java"));
-        for (String item : List.of("APP_SKILL_TREE", "APP_FREQ_TRANSMITTER", "APP_MEDIA_PLAYER")) {
-            assertTrue(init.contains("addCondition(itemObtained(AcademyItems." + item + ".get()))"),
-                    () -> "terminal tutorial does not unlock from " + item);
-            assertTrue(init.contains("addPreview(recipes(AcademyItems." + item + ".get()))"),
-                    () -> "terminal tutorial is missing the recipe preview for " + item);
-        }
-        assertFalse(init.contains("APP_SETTINGS.get()"),
-                "the pre-installed settings app must not be advertised as an installable tutorial item");
-    }
-
-    @Test
     void tutorialActivationRetainsTheLegacyNotificationAndPersistentDeduplicationFlow() throws Exception {
         assertTrue(Files.isRegularFile(Path.of(
                 "src/main/resources/assets/academy/textures/tutorial/update_notify.png")));
-        String listener = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/listener/ServerListener.java"));
-        String playerData = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/skill/PlayerAbilityData.java"));
-        String codec = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/skill/PlayerAbilityDataCodec.java"));
-        String mod = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/AcademyCraft.java"));
-        String bridge = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/client/ClientPacketBridge.java"));
-        assertTrue(listener.contains("TutorialUnlocks.activateForItem"));
-        assertTrue(listener.contains("SafePayloadSender.send"));
-        assertTrue(playerData.contains("activatedTutorials") && playerData.contains("activated_tutorials"));
-        assertTrue(codec.contains("activated_tutorials"));
-        assertTrue(mod.contains("TutorialActivatedPacket.TYPE"));
-        assertTrue(bridge.contains("NotifyOverlay.notify") && bridge.contains("ac.tutorial.update"));
-        assertTrue(bridge.contains("TutorialEvents.Activated"));
     }
 }

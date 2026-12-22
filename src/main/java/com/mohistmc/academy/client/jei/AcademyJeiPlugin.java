@@ -56,12 +56,6 @@ public final class AcademyJeiPlugin implements IModPlugin {
         }
     };
 
-    @Override public void onRuntimeAvailable(mezz.jei.api.runtime.IJeiRuntime runtime) {
-        if (Boolean.getBoolean("academy.extraJeiGate")) {
-            var gate = new ExtraJeiVisualGate(runtime);
-            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(gate::tick);
-        }
-    }
     @Override public ResourceLocation getPluginUid() {
         return ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "jei_plugin");
     }

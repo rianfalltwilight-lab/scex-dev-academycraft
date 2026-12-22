@@ -479,17 +479,17 @@ public class KeyInputHandler {
             boolean down = SKILL_KEYS[i].isDown();
             boolean clicked = false;
             while (SKILL_KEYS[i].consumeClick()) { clicked = true; }
-            boolean rePressed = WAS_DOWN[i] && down && clicked && RELEASED_SINCE_TICK[i];
+            KeyEdge edge = KeyEdge.of(WAS_DOWN[i], down, clicked, RELEASED_SINCE_TICK[i]);
             RELEASED_SINCE_TICK[i] = false;
-            if (rePressed) {
+            if (edge.rePressed()) {
                 if (CHARGING_SLOTS[i] && !isToggleContextSkill(CHARGING_SKILLS[i])) {
                     if (CHARGING_EPOCHS[i] != 0)
                         PacketDistributor.sendToServer(releasePacket(i, CHARGING_SKILLS[i], CHARGING_EPOCHS[i]));
                     else RELEASE_PENDING[i] = true;
                 }
             }
-            boolean pressed = ((down || clicked) && !WAS_DOWN[i]) || rePressed;
-            boolean fastPulse = clicked && !down && !WAS_DOWN[i];
+            boolean pressed = edge.pressed();
+            boolean fastPulse = edge.tapped();
 
             // 上升沿：按键按下（包含单 tick 内按下并抬起的快按脉冲）
             if (pressed) {

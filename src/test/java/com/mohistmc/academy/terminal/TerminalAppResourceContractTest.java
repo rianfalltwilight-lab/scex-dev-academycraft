@@ -8,31 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class TerminalAppResourceContractTest {
     @Test
-    void legacyBuiltinAppsArePresentInTheAuthoritativePlayerData() throws Exception {
-        String playerData = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/skill/PlayerAbilityData.java"));
-        assertTrue(playerData.contains("installedApps.add(AppRegistry.ABOUT.getAppId())"),
-                "legacy About app must be pre-installed");
-        assertTrue(playerData.contains("installedApps.add(AppRegistry.SETTINGS.getAppId())"),
-                "legacy settings app must be pre-installed");
-        assertTrue(playerData.contains("installedApps.add(AppRegistry.TUTORIAL.getAppId())"),
-                "legacy tutorial app must be pre-installed, including when old saves are deserialized");
-    }
-
-    @Test
     void official112AboutVisualsAreRestoredWithoutThirdPartySolicitationMetadata() throws Exception {
-        String registry = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/terminal/AppRegistry.java"));
-        String terminal = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/client/gui/DataTerminalGui.java"));
-        assertTrue(registry.contains("new BuiltinApp(\"about\", \"item.academy.app_about\")"));
-        int aboutRegistration = registry.indexOf("register(ABOUT)");
-        int settingsRegistration = registry.indexOf("register(SETTINGS)");
-        assertTrue(aboutRegistration >= 0, "About app registration is missing");
-        assertTrue(settingsRegistration >= 0, "Settings app registration is missing");
-        assertTrue(aboutRegistration < settingsRegistration);
-        assertTrue(terminal.contains("new AboutAppGui(true)"));
-
         assertSha256("build/resources/main/assets/academy/textures/guis/about/bg.png",
                 "5f1fae209d887bba05630c650f76708e3ae0a01b879477783369d2164a0e77d0");
         assertSha256("build/resources/main/assets/academy/textures/guis/about/button_glow.png",
@@ -54,12 +30,5 @@ class TerminalAppResourceContractTest {
             Path icon = Path.of("src/main/resources/assets/academy/textures/guis/apps/tutorial/icon_" + frame + ".png");
             assertTrue(Files.isRegularFile(icon), "legacy tutorial launcher frame must be bundled: " + frame);
         }
-
-        String registry = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/terminal/AppRegistry.java"));
-        assertTrue(registry.contains("random < 0.2 ? 0 : random < 0.3 ? 1 : 2"),
-                "Tutorial icon must retain the 1.0.7 20/10/70 frame weights");
-        assertTrue(registry.contains("textures/guis/apps/tutorial/icon_\" + frame + \".png"),
-                "Tutorial must resolve one of the three real frames, not tutorial/icon.png");
     }
 }

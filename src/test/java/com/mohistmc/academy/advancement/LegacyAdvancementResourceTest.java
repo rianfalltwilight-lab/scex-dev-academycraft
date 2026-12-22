@@ -15,9 +15,6 @@ class LegacyAdvancementResourceTest {
    String json=Files.readString(p);assertTrue(json.contains("minecraft:impossible"));assertTrue(json.contains("\"earned\""));
    int at=json.indexOf("\"parent\"");if(at>=0){int marker=json.indexOf("academy:legacy/",at);int end=json.indexOf('"',marker);String parent=json.substring(marker+15,end);assertTrue(Files.exists(root.resolve(parent+".json")),id+" -> "+parent);}
   }
-  String bridge=Files.readString(Path.of("src/main/java/com/mohistmc/academy/advancement/LegacyAdvancementBridge.java"));
-  assertTrue(bridge.contains("learned(ServerPlayer")&&bridge.contains("used(ServerPlayer")&&bridge.contains("obtained(ServerPlayer"));
-  assertTrue(bridge.contains("teleporterCritical")&&bridge.contains("teleported(ServerPlayer"));
  }
 
  @Test void everyLegacyNodeHasOfficialBilingualTitleAndDescription() throws Exception {

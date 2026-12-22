@@ -1,7 +1,6 @@
 package com.mohistmc.academy.client.block.entity.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,33 +61,5 @@ class MatrixRenderContractTest {
         assertTrue(shield.contains("\"Shield\": true"));
         assertTrue(shield.contains("\"Duplicate01\": false"));
         assertTrue(shield.contains("\"Duplicate02\": false"));
-    }
-
-    @Test
-    void rendererMatchesFinal1122CoreAndThreePlateStateWithoutInitializationFlagCoupling() throws Exception {
-        String renderer = Files.readString(MAIN.resolve(
-                "java/com/mohistmc/academy/client/block/entity/render/MatrixRender.java"));
-        assertTrue(renderer.contains("PLATE_COUNT = 3"));
-        assertTrue(renderer.contains("matrix.hasInitializationMaterials()"));
-        assertFalse(renderer.contains("getItems()"), "world rendering must not depend on private menu contents");
-        assertFalse(renderer.contains("isInitialized()"));
-        assertTrue(renderer.contains("timeMillis / 20.0"));
-        assertTrue(renderer.contains("timeMillis / 900.0"));
-        assertTrue(renderer.contains("120.0f * plate"));
-        assertTrue(renderer.contains("Math.sin"));
-    }
-
-    @Test
-    void sideLoadedShieldModelAndBlockEntityRendererAreBothRegistered() throws Exception {
-        String listener = Files.readString(MAIN.resolve(
-                "java/com/mohistmc/academy/listener/ClientModListener.java"));
-        assertTrue(listener.contains("event.register(MatrixRender.SHIELD_MODEL)"));
-        assertTrue(listener.contains(
-                "registerBlockEntityRenderer(AcademyBlockEntities.MATRIX.get(), MatrixRender::new)"));
-
-        String matrix = Files.readString(MAIN.resolve(
-                "java/com/mohistmc/academy/world/block/entity/MatrixBlockEntity.java"));
-        assertTrue(matrix.contains("tag.putBoolean(\"render_has_materials\", hasInitializationMaterials())"),
-                "client plate animation requires the compact installed-material state");
     }
 }

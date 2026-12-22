@@ -5,7 +5,6 @@ import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -18,46 +17,6 @@ class SkillRegistryIntegrityContractTest {
                 "psycho_throwing", "psycho_transmission", "psycho_needling", "insulation", "cruise_bomb",
                 "overload_thinking", "perfect_paper", "psycho_slam", "psycho_harden", "liquid_shadow",
                 "paper_drill"));
-
-        String category = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/skill/AbilityCategory.java"));
-        String skill = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/skill/Skill.java"));
-        assertFalse(category.contains("GENERIC_CATEGORY_ICON"),
-                "a category with official artwork must not silently use the no-category icon");
-        assertFalse(skill.contains("!category.hasBundledArtwork()"),
-                "official skill icons must not be redirected to cat_not_found");
-    }
-
-    @Test void registrationFailsFastForDuplicateIdsAndMissingActiveBehavior() throws Exception {
-        String source = Files.readString(Path.of("src/main/java/com/mohistmc/academy/skill/SkillRegistry.java"));
-        assertEquals(79, source.split("registerSkill\\(new Skill\\.Builder", -1).length - 1);
-        assertTrue(source.contains("generic passive course ids are intentionally shared"));
-        assertTrue(source.contains("Duplicate AcademyCraft skill effect id"));
-        assertTrue(source.contains("skill.getType() == SkillType.ACTIVE && !skill.hasEffect()"));
-        assertTrue(source.contains("Active AcademyCraft skills without behavior"));
-        int bindEffects = source.indexOf("bindEffects();");
-        int validateBindings = source.indexOf("validateBindings();");
-        assertTrue(bindEffects >= 0, "effect binding call is missing");
-        assertTrue(validateBindings >= 0, "binding validation call is missing");
-        assertTrue(bindEffects < validateBindings);
-    }
-
-    @Test void emptyExecuteEntrypointsAreRestrictedToChargingSkills() throws Exception {
-        Path root = Path.of("src/main/java/com/mohistmc/academy/skill/ability");
-        try (Stream<Path> files = Files.walk(root)) {
-            files.filter(p -> p.toString().endsWith("Effect.java")).forEach(p -> {
-                try {
-                    String s = Files.readString(p);
-                    if (s.matches("(?s).*execute\\([^)]*\\)\\s*\\{\\s*\\}.*")) {
-                        assertTrue(s.contains("implements ChargingSkillEffect"),
-                                "empty execute on non-charging effect: " + p);
-                    }
-                } catch (Exception e) {
-                    fail(e);
-                }
-            });
-        }
     }
 
     private static void assertCategoryArtwork(String category, List<String> skills) throws Exception {

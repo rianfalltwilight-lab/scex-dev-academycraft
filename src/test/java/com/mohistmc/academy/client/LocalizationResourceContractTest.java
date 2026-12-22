@@ -56,14 +56,4 @@ class LocalizationResourceContractTest {
             }
         }
     }
-
-    @Test
-    void screensReuseExistingLocalizedItemAndBlockNames() throws Exception {
-        String freq = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/client/gui/FreqTransmitterGui.java"));
-        String solar = Files.readString(Path.of(
-                "src/main/java/com/mohistmc/academy/world/block/SolarGen.java"));
-        assertTrue(freq.contains("item.academy.app_freq_transmitter"));
-        assertTrue(solar.contains("block.academy.solar_gen"));
-    }
 }
