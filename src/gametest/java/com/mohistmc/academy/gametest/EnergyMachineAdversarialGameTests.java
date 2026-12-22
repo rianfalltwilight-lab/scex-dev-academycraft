@@ -2,11 +2,9 @@ package com.mohistmc.academy.gametest;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.entity.DevAdvancedBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevAdvancedSubBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevNormalSubBlockEntity;
-import com.mohistmc.academy.world.block.entity.NodeBasicBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineSubBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
 import com.mohistmc.academy.world.block.entity.SolarGenBlockEntity;
 import com.mohistmc.academy.energy.impl.WiWorldData;
@@ -36,8 +34,8 @@ public final class EnergyMachineAdversarialGameTests {
         level.setBlock(copiedProxyPos, AcademyBlocks.DEV_ADVANCED_SUB.get().defaultBlockState(), 3);
 
         UUID copiedId = UUID.randomUUID();
-        DevAdvancedBlockEntity main = (DevAdvancedBlockEntity) level.getBlockEntity(mainPos);
-        DevAdvancedSubBlockEntity proxy = (DevAdvancedSubBlockEntity) level.getBlockEntity(copiedProxyPos);
+        DevMachineBlockEntity main = (DevMachineBlockEntity) level.getBlockEntity(mainPos);
+        DevMachineSubBlockEntity proxy = (DevMachineSubBlockEntity) level.getBlockEntity(copiedProxyPos);
         if (main == null || proxy == null) {
             helper.fail("developer identity fixture did not create block entities"); return;
         }
@@ -58,13 +56,13 @@ public final class EnergyMachineAdversarialGameTests {
         malformed.putString("structureId", "not-a-uuid");
         var registries = helper.getLevel().registryAccess();
 
-        DevNormalBlockEntity normal = new DevNormalBlockEntity(BlockPos.ZERO,
+        DevMachineBlockEntity normal = new DevMachineBlockEntity(BlockPos.ZERO,
                 AcademyBlocks.DEV_NORMAL.get().defaultBlockState());
-        DevAdvancedBlockEntity advanced = new DevAdvancedBlockEntity(BlockPos.ZERO,
+        DevMachineBlockEntity advanced = new DevMachineBlockEntity(BlockPos.ZERO,
                 AcademyBlocks.DEV_ADVANCED.get().defaultBlockState());
-        DevNormalSubBlockEntity normalSub = new DevNormalSubBlockEntity(BlockPos.ZERO,
+        DevMachineSubBlockEntity normalSub = new DevMachineSubBlockEntity(BlockPos.ZERO,
                 AcademyBlocks.DEV_NORMAL_SUB.get().defaultBlockState());
-        DevAdvancedSubBlockEntity advancedSub = new DevAdvancedSubBlockEntity(BlockPos.ZERO,
+        DevMachineSubBlockEntity advancedSub = new DevMachineSubBlockEntity(BlockPos.ZERO,
                 AcademyBlocks.DEV_ADVANCED_SUB.get().defaultBlockState());
         normal.loadWithComponents(malformed, registries);
         advanced.loadWithComponents(malformed, registries);
@@ -96,7 +94,7 @@ public final class EnergyMachineAdversarialGameTests {
         BlockPos machinePos = helper.absolutePos(new BlockPos(5, 1, 2));
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(machinePos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        NodeBasicBlockEntity node = (NodeBasicBlockEntity) level.getBlockEntity(nodePos);
+        NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodePos);
         PhaseGenBlockEntity phase = (PhaseGenBlockEntity) level.getBlockEntity(machinePos);
         if (node == null || phase == null || !WirelessSystem.linkGenerator(level, node, phase, false, "")) {
             helper.fail("wireless removal fixture could not establish generator link"); return;
@@ -116,7 +114,7 @@ public final class EnergyMachineAdversarialGameTests {
         }
         level.destroyBlock(nodePos, false);
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        NodeBasicBlockEntity replacementNode = (NodeBasicBlockEntity) level.getBlockEntity(nodePos);
+        NodeBlockEntity replacementNode = (NodeBlockEntity) level.getBlockEntity(nodePos);
         if (replacementNode == null || data.getExistingNodeConnection(replacementNode) != null
                 || data.getNodeConnection(replacementGenerator) != null) {
             helper.fail("same-coordinate node replacement inherited removed node topology"); return;
@@ -128,7 +126,7 @@ public final class EnergyMachineAdversarialGameTests {
     public static void unownedLegacyNodeRejectsOrdinaryVisitorClaim(GameTestHelper helper) {
         BlockPos pos = helper.absolutePos(new BlockPos(2, 1, 2));
         helper.getLevel().setBlock(pos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        NodeBasicBlockEntity node = (NodeBasicBlockEntity) helper.getLevel().getBlockEntity(pos);
+        NodeBlockEntity node = (NodeBlockEntity) helper.getLevel().getBlockEntity(pos);
         var first = helper.makeMockServerPlayerInLevel();
         if (node == null || node.getOwnerUUID() != null) {
             helper.fail("legacy node ownership fixture was not unowned"); return;

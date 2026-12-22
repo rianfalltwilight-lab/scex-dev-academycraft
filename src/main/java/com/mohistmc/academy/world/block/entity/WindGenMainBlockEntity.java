@@ -1,32 +1,34 @@
 package com.mohistmc.academy.world.block.entity;
 
+import com.mohistmc.academy.utils.LoadedChunks;
 import com.mohistmc.academy.world.AcademyBlockEntities;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.block.WindGenBase;
 import com.mohistmc.academy.world.block.WindGenBaseSubBlock;
+import com.mohistmc.academy.world.block.WindGenFan;
 import com.mohistmc.academy.world.block.WindGenMain;
 import com.mohistmc.academy.world.block.WindGenPillar;
-import com.mohistmc.academy.world.block.WindGenFan;
+import com.mojang.authlib.GameProfile;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
-import net.neoforged.neoforge.event.EventHooks;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import com.mojang.authlib.GameProfile;
-import java.util.UUID;
+import net.neoforged.neoforge.event.EventHooks;
 
-public class WindGenMainBlockEntity extends AcademyContainerBlockEntity {
+public class WindGenMainBlockEntity extends AcademyContainerBlockEntity implements OwnedMachine {
     private static final long FAN_RETRY_TICKS = 40;
     private long nextFanAttemptTick;
     private long lastRefreshTick = Long.MIN_VALUE;
@@ -39,7 +41,7 @@ public class WindGenMainBlockEntity extends AcademyContainerBlockEntity {
 
     public WindGenMainBlockEntity(BlockPos p_155229_, BlockState p_155230_) {
         super(AcademyBlockEntities.WINDGEN_MAIN.get(), p_155229_, p_155230_);
-        setItems(net.minecraft.core.NonNullList.withSize(getContainerSize(), net.minecraft.world.item.ItemStack.EMPTY));
+        setItems(NonNullList.withSize(getContainerSize(), ItemStack.EMPTY));
     }
 
     @Override
@@ -47,20 +49,9 @@ public class WindGenMainBlockEntity extends AcademyContainerBlockEntity {
         return 1;
     }
 
-    public UUID getOwnerUUID() { return ownerUUID; }
+    @Override public UUID getOwnerUUID() { return ownerUUID; }
     public void setOwnerUUID(UUID ownerUUID) { this.ownerUUID = ownerUUID; setChanged(); }
-    /** Migrate a command-placed or pre-owner turbine only through an administrator interaction. */
-    public boolean claimLegacyOwnerIfAbsent(Player player) {
-        if (MachineOwnership.canClaimLegacy(ownerUUID, player)) {
-            ownerUUID = player.getUUID();
-            setChanged();
-            if (level != null && !level.isClientSide()) {
-                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
-            }
-            return true;
-        }
-        return false;
-    }
+    @Override public void assignOwner(Player player) { setOwnerUUID(player.getUUID()); }
     /** Compatibility name retained for existing integration tests/callers. */
     public boolean hasValidFan() { return working; }
     public boolean isStructureComplete() { return structureComplete; }
@@ -196,7 +187,7 @@ public class WindGenMainBlockEntity extends AcademyContainerBlockEntity {
 
     private void updateProxyRunning(Level level, BlockPos mainPos, boolean running) {
         for (BlockPos proxy : WindGenMain.proxyPositions(mainPos, getBlockState())) {
-            if (!com.mohistmc.academy.world.block.LoadedMachineChunks.contains(level, proxy)) continue;
+            if (!LoadedChunks.contains(level, proxy)) continue;
             BlockEntity fanEntity = level.getBlockEntity(proxy);
             if (fanEntity instanceof WindGenFanBlockEntity fan && fan.isRunning != running) {
                 fan.isRunning = running;
@@ -247,7 +238,7 @@ public class WindGenMainBlockEntity extends AcademyContainerBlockEntity {
                 for (int dz = -7; dz <= 7; dz++) {
                     if (dy == 0 && dz == 0) continue;
                     BlockPos checkPos = new BlockPos(x, y + dy, z + dz);
-                    if (!com.mohistmc.academy.world.block.LoadedMachineChunks.contains(level, checkPos)) return false;
+                    if (!LoadedChunks.contains(level, checkPos)) return false;
                     BlockState state = level.getBlockState(checkPos);
                     if (!state.isAir()) {
                         return false;
@@ -259,7 +250,7 @@ public class WindGenMainBlockEntity extends AcademyContainerBlockEntity {
                 for (int dx = -7; dx <= 7; dx++) {
                     if (dy == 0 && dx == 0) continue;
                     BlockPos checkPos = new BlockPos(x + dx, y + dy, z);
-                    if (!com.mohistmc.academy.world.block.LoadedMachineChunks.contains(level, checkPos)) return false;
+                    if (!LoadedChunks.contains(level, checkPos)) return false;
                     BlockState state = level.getBlockState(checkPos);
                     if (!state.isAir()) {
                         return false;
@@ -277,7 +268,7 @@ public class WindGenMainBlockEntity extends AcademyContainerBlockEntity {
         boolean sawBaseSubBlock = false;
         for (int i = 1; i <= WindGenBase.MAX_PILLARS + 2; i++) {
             BlockPos below = pos.below(i);
-            if (!com.mohistmc.academy.world.block.LoadedMachineChunks.contains(level, below)) return null;
+            if (!LoadedChunks.contains(level, below)) return null;
             BlockEntity be = level.getBlockEntity(below);
             Block block = level.getBlockState(below).getBlock();
             if (!sawBaseSubBlock && block instanceof WindGenPillar) {

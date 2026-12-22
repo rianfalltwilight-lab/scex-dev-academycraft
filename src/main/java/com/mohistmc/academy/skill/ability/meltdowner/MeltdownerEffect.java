@@ -1,9 +1,9 @@
 package com.mohistmc.academy.skill.ability.meltdowner;
 
 import com.mohistmc.academy.skill.ChargeSound;
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 

@@ -1,81 +1,50 @@
 package com.mohistmc.academy.world.block;
 
-import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.entity.AcademyContainerBlockEntity;
 import com.mohistmc.academy.world.block.entity.WindGenBaseBlockEntity;
+import com.mohistmc.academy.world.block.entity.WindGenMainBlockEntity;
 import com.mohistmc.academy.world.menu.WindGenBaseMenu;
 import com.mojang.serialization.MapCodec;
-import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.MenuProvider;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.HorizontalDirectionalBlock;
-import net.minecraft.world.level.block.Mirror;
-import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
-import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class WindGenBase extends BaseEntityBlock {
-    /** Comparators read the stored energy (MZ5 / UX-10). */
-    @Override public boolean hasAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state) { return true; }
-    @Override public int getAnalogOutputSignal(net.minecraft.world.level.block.state.BlockState state,
-            net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
-        return MachineComparator.signal(level, pos);
-    }
-
+public class WindGenBase extends HorizontalMachineBlock {
     public static final MapCodec<WindGenBase> CODEC = simpleCodec(WindGenBase::new);
     /** AcademyCraft 1.0.7 WindGenerator.MIN_PILLARS / MAX_PILLARS. */
     public static final int MIN_PILLARS = 8;
     public static final int MAX_PILLARS = 40;
     /** Runtime structure state used by the block model and synced to clients. */
     public static final BooleanProperty ENABLE = BooleanProperty.create("enable");
-    public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
-    public WindGenBase(Properties properties) {
-        super(properties);
-        this.registerDefaultState(this.getStateDefinition().any().setValue(ENABLE, false).setValue(FACING, Direction.NORTH));
 
+    public WindGenBase(Properties properties) {
+        super(properties, "block.academy.windgen_base", WindGenBaseMenu::new);
+        registerDefaultState(defaultBlockState().setValue(ENABLE, false));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(ENABLE);
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new WindGenBaseBlockEntity(pos, state);
     }
 
     @Override
     protected MapCodec<WindGenBase> codec() {
         return CODEC;
-    }
-
-    @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> p_49915_) {
-        p_49915_.add(ENABLE, FACING);
-        super.createBlockStateDefinition(p_49915_);
-    }
-
-    @Nullable
-    @Override
-    public BlockState getStateForPlacement(BlockPlaceContext p_49820_) {
-        return this.defaultBlockState().setValue(FACING, p_49820_.getHorizontalDirection().getOpposite());
-    }
-
-    @Override
-    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState p_60569_, boolean p_60570_) {
-        // Structure placement is owned by WindGenBaseBlockItem's atomic transaction.
     }
 
     @Nullable
@@ -103,7 +72,7 @@ public class WindGenBase extends BaseEntityBlock {
                     mainY = scanPos.getY();
                     if (mainHeight >= MIN_PILLARS && mainHeight <= MAX_PILLARS) {
                         BlockEntity mainEntity = level.getBlockEntity(scanPos);
-                        if (mainEntity instanceof com.mohistmc.academy.world.block.entity.WindGenMainBlockEntity wind) {
+                        if (mainEntity instanceof WindGenMainBlockEntity wind) {
                             working = wind.refreshIfDue(level, scanPos,
                                     level.getBlockState(scanPos).getValue(WindGenMain.FACING));
                             structureComplete = wind.isStructureComplete();
@@ -130,84 +99,18 @@ public class WindGenBase extends BaseEntityBlock {
     }
 
     @Override
-    public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult p_60508_) {
-        if (!level.isClientSide()) {
-            player.openMenu(getMenuProvider(state, level, pos), pos);
-            return InteractionResult.CONSUME;
-        }
-        return InteractionResult.PASS;
-    }
-
-    @Override
-    public MenuProvider getMenuProvider(BlockState state, Level level, BlockPos pos) {
-
-        return new MenuProvider() {
-            @Override
-            public Component getDisplayName() {
-                return Component.translatable("block.academy.windgen_base");
-            }
-
-            @Override
-            public AbstractContainerMenu createMenu(int p_39954_, Inventory inv, Player p_39956_) {
-                return new WindGenBaseMenu(p_39954_, inv, new FriendlyByteBuf(Unpooled.buffer()).writeBlockPos(pos));
-            }
-        };
-    }
-
-
-    @Override
     public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos neighbor, boolean p_60514_) {
         if (!level.isClientSide && neighbor.equals(pos.above())
                 && !(level.getBlockState(neighbor).getBlock() instanceof WindGenBaseSubBlock)) {
-            Block.popResource(level, pos, new net.minecraft.world.item.ItemStack(this));
+            Block.popResource(level, pos, new ItemStack(this));
             level.destroyBlock(pos, false);
         }
         super.neighborChanged(state, level, pos, block, neighbor, p_60514_);
     }
 
-
+    /** 上半格也要一起拆；整个结构由 WindGenBaseBlockItem 一次放好，这里不负责放置。 */
     @Override
-    public BlockState rotate(BlockState p_48722_, Rotation p_48723_) {
-        return p_48722_.setValue(FACING, p_48723_.rotate(p_48722_.getValue(FACING)));
-    }
-
-    @Override
-    public BlockState mirror(BlockState p_48719_, Mirror p_48720_) {
-        return p_48719_.rotate(p_48720_.getRotation(p_48719_.getValue(FACING)));
-    }
-
-    @Nullable
-    @Override
-    public BlockEntity newBlockEntity(BlockPos p_153215_, BlockState p_153216_) {
-        return new WindGenBaseBlockEntity(p_153215_, p_153216_);
-    }
-
-    @Override
-    public RenderShape getRenderShape(BlockState p_49232_) {
-        return RenderShape.MODEL;
-    }
-
-    @Override
-    public void onRemove(BlockState p_60515_, Level world, BlockPos pos, BlockState p_60518_, boolean p_60519_) {
-        if (!p_60515_.is(p_60518_.getBlock())) {
-            BlockEntity entity = world.getBlockEntity(pos);
-            if (!world.isClientSide && entity instanceof AcademyContainerBlockEntity blockEntity) {
-                if (world instanceof net.minecraft.server.level.ServerLevel server
-                        && blockEntity instanceof com.mohistmc.academy.energy.api.block.IWirelessUser user) {
-                    com.mohistmc.academy.energy.impl.WirelessSystem.unlinkUser(server, user);
-                }
-                blockEntity
-                        .getItems()
-                        .forEach(item -> {
-                            world.addFreshEntity(new ItemEntity(world, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, item));
-                        });
-                blockEntity.getItems().clear();
-            }
-            if (!world.isClientSide && world.getBlockState(pos.above()).getBlock() instanceof WindGenBaseSubBlock) {
-                world.destroyBlock(pos.above(), false);
-            }
-            super.onRemove(p_60515_, world, pos, p_60518_, p_60519_);
-        }
-
+    protected void removed(BlockState state, ServerLevel level, BlockPos pos, @Nullable BlockEntity machine) {
+        if (level.getBlockState(pos.above()).getBlock() instanceof WindGenBaseSubBlock) level.destroyBlock(pos.above(), false);
     }
 }

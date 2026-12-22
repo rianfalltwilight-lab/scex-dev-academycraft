@@ -1,20 +1,22 @@
 package com.mohistmc.academy.energy.impl;
 
+import com.mohistmc.academy.api.event.WirelessEvents;
 import com.mohistmc.academy.energy.api.block.IWirelessGenerator;
+import com.mohistmc.academy.energy.api.block.IWirelessMatrix;
 import com.mohistmc.academy.energy.api.block.IWirelessNode;
 import com.mohistmc.academy.energy.api.block.IWirelessReceiver;
+import com.mohistmc.academy.energy.api.block.IWirelessUser;
 import com.mohistmc.academy.energy.impl.VBlocks.VNGenerator;
 import com.mohistmc.academy.energy.impl.VBlocks.VNReceiver;
 import com.mohistmc.academy.energy.impl.VBlocks.VWNode;
-import com.mohistmc.academy.energy.api.block.IWirelessUser;
-import net.minecraft.server.level.ServerLevel;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import com.mohistmc.academy.api.event.WirelessEvents;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * 无线能源系统入口 —— 监听服务端 tick，驱动所有网络和节点连接的更新。
@@ -67,9 +69,9 @@ public class WirelessSystem {
 
     /** 创建无线网络 */
     public static boolean createNetwork(ServerLevel level,
-                                         com.mohistmc.academy.energy.api.block.IWirelessMatrix matrix,
+                                         IWirelessMatrix matrix,
                                          String ssid, String password) {
-        if (level == null || !(matrix instanceof net.minecraft.world.level.block.entity.BlockEntity) || ssid == null || password == null
+        if (level == null || !(matrix instanceof BlockEntity) || ssid == null || password == null
                 || ssid.length() > 64 || password.length() > 64) return false;
         WirelessEvents.Create event = new WirelessEvents.Create(matrix, ssid, password);
         NeoForge.EVENT_BUS.post(event);
@@ -80,8 +82,8 @@ public class WirelessSystem {
 
     /** Roll back a just-created network when matrix initialization cannot commit. */
     public static boolean removeNetwork(ServerLevel level,
-                                        com.mohistmc.academy.energy.api.block.IWirelessMatrix matrix) {
-        if (level == null || !(matrix instanceof net.minecraft.world.level.block.entity.BlockEntity)) return false;
+                                        IWirelessMatrix matrix) {
+        if (level == null || !(matrix instanceof BlockEntity)) return false;
         WiWorldData data = WiWorldData.getNonCreate(level);
         boolean removed = data != null && data.removeNetwork(matrix);
         if (removed) NeoForge.EVENT_BUS.post(new WirelessEvents.Destroy(matrix));
@@ -90,18 +92,18 @@ public class WirelessSystem {
 
     /** 节点加入网络 */
     public static boolean linkNode(ServerLevel level,
-                                    com.mohistmc.academy.energy.api.block.IWirelessMatrix matrix,
-                                    com.mohistmc.academy.energy.api.block.IWirelessNode node,
+                                    IWirelessMatrix matrix,
+                                    IWirelessNode node,
                                     String password) {
-        if (level == null || !(matrix instanceof net.minecraft.world.level.block.entity.BlockEntity)
-                || !(node instanceof net.minecraft.world.level.block.entity.BlockEntity)
+        if (level == null || !(matrix instanceof BlockEntity)
+                || !(node instanceof BlockEntity)
                 || password == null || password.length() > 64) return false;
         WirelessEvents.LinkNode event = new WirelessEvents.LinkNode(node, matrix, password);
         NeoForge.EVENT_BUS.post(event);
         if (event.isCanceled()) return false;
         WiWorldData data = WiWorldData.get(level);
-        if (matrix instanceof com.mohistmc.academy.world.block.entity.MatrixBlockEntity be
-                && !reconcileMatrixNetwork(level, be).active()) return false;
+        if (matrix instanceof StoredMatrix stored
+                && !reconcileMatrixNetwork(level, stored).active()) return false;
         WirelessNet net = data.getNetwork(matrix);
         if (net == null) return false;
         boolean linked = net.addNode(new VWNode(node), password);
@@ -110,10 +112,10 @@ public class WirelessSystem {
     }
 
     public static boolean unlinkNode(ServerLevel level,
-                                     com.mohistmc.academy.energy.api.block.IWirelessMatrix matrix,
-                                     com.mohistmc.academy.energy.api.block.IWirelessNode node) {
-        if (level == null || !(matrix instanceof net.minecraft.world.level.block.entity.BlockEntity)
-                || !(node instanceof net.minecraft.world.level.block.entity.BlockEntity)) return false;
+                                     IWirelessMatrix matrix,
+                                     IWirelessNode node) {
+        if (level == null || !(matrix instanceof BlockEntity)
+                || !(node instanceof BlockEntity)) return false;
         WiWorldData data = WiWorldData.getNonCreate(level);
         if (data == null) return false;
         WirelessNet matrixNet = data.getNetwork(matrix);
@@ -128,11 +130,11 @@ public class WirelessSystem {
 
     /** 发电机加入节点 */
     public static boolean linkGenerator(ServerLevel level,
-                                         com.mohistmc.academy.energy.api.block.IWirelessNode node,
+                                         IWirelessNode node,
                                          IWirelessGenerator gen,
                                          boolean needAuth, String password) {
-        if (level == null || !(node instanceof net.minecraft.world.level.block.entity.BlockEntity)
-                || !(gen instanceof net.minecraft.world.level.block.entity.BlockEntity)
+        if (level == null || !(node instanceof BlockEntity)
+                || !(gen instanceof BlockEntity)
                 || password == null || password.length() > 64) return false;
         WirelessEvents.LinkUser event = new WirelessEvents.LinkUser(gen, node, needAuth, password);
         NeoForge.EVENT_BUS.post(event);
@@ -150,11 +152,11 @@ public class WirelessSystem {
 
     /** 接收器加入节点 */
     public static boolean linkReceiver(ServerLevel level,
-                                        com.mohistmc.academy.energy.api.block.IWirelessNode node,
+                                        IWirelessNode node,
                                         IWirelessReceiver rec,
                                         boolean needAuth, String password) {
-        if (level == null || !(node instanceof net.minecraft.world.level.block.entity.BlockEntity)
-                || !(rec instanceof net.minecraft.world.level.block.entity.BlockEntity)
+        if (level == null || !(node instanceof BlockEntity)
+                || !(rec instanceof BlockEntity)
                 || password == null || password.length() > 64) return false;
         WirelessEvents.LinkUser event = new WirelessEvents.LinkUser(rec, node, needAuth, password);
         NeoForge.EVENT_BUS.post(event);
@@ -176,7 +178,7 @@ public class WirelessSystem {
      * every generator/receiver sharing the same node.
      */
     public static boolean unlinkUser(ServerLevel level, IWirelessUser user) {
-        if (level == null || !(user instanceof net.minecraft.world.level.block.entity.BlockEntity)) {
+        if (level == null || !(user instanceof BlockEntity)) {
             return false;
         }
         WiWorldData data = WiWorldData.getNonCreate(level);
@@ -204,6 +206,13 @@ public class WirelessSystem {
         return removed;
     }
 
+    /** 机器被拆掉时立刻断开它的全部无线关系；不是无线机器时什么都不做。 */
+    public static void detachOnRemoval(ServerLevel level, BlockEntity machine) {
+        if (machine instanceof IWirelessNode node) detachNodeOnRemoval(level, node);
+        else if (machine instanceof IWirelessMatrix matrix) removeNetwork(level, matrix);
+        else if (machine instanceof IWirelessUser user) unlinkUser(level, user);
+    }
+
     /**
      * Remove every coordinate-based relationship owned by a node while its
      * block entity is still present.  Waiting for the next SavedData tick lets
@@ -211,7 +220,7 @@ public class WirelessSystem {
      * membership because virtual blocks deliberately use stable coordinates.
      */
     public static boolean detachNodeOnRemoval(ServerLevel level, IWirelessNode node) {
-        if (level == null || !(node instanceof net.minecraft.world.level.block.entity.BlockEntity)) {
+        if (level == null || !(node instanceof BlockEntity)) {
             return false;
         }
         boolean changed = false;
@@ -248,8 +257,8 @@ public class WirelessSystem {
 
     /** 获取节点连接信息 */
     public static NodeConn getNodeConnection(ServerLevel level,
-                                               com.mohistmc.academy.energy.api.block.IWirelessNode node) {
-        if (level == null || !(node instanceof net.minecraft.world.level.block.entity.BlockEntity)) return null;
+                                               IWirelessNode node) {
+        if (level == null || !(node instanceof BlockEntity)) return null;
         WiWorldData data = WiWorldData.getNonCreate(level);
         if (data == null) return null;
         return data.getNodeConnection(node);
@@ -257,8 +266,8 @@ public class WirelessSystem {
 
     /** Read-only lookup used by the legacy developer status panel. */
     public static NodeConn getUserConnection(ServerLevel level,
-                                               com.mohistmc.academy.energy.api.block.IWirelessUser user) {
-        if (level == null || !(user instanceof net.minecraft.world.level.block.entity.BlockEntity)) return null;
+                                               IWirelessUser user) {
+        if (level == null || !(user instanceof BlockEntity)) return null;
         WiWorldData data = WiWorldData.getNonCreate(level);
         if (data == null) return null;
         return data.getNodeConnection(user);
@@ -266,8 +275,8 @@ public class WirelessSystem {
 
     /** 获取节点所属网络 */
     public static WirelessNet getNetwork(ServerLevel level,
-                                           com.mohistmc.academy.energy.api.block.IWirelessNode node) {
-        if (level == null || !(node instanceof net.minecraft.world.level.block.entity.BlockEntity)) return null;
+                                           IWirelessNode node) {
+        if (level == null || !(node instanceof BlockEntity)) return null;
         WiWorldData data = WiWorldData.getNonCreate(level);
         if (data == null) return null;
         return data.getNetwork(node);
@@ -281,10 +290,9 @@ public class WirelessSystem {
      * initialized again.  Recovery is server-only, idempotent, never mutates
      * component slots, and reuses an existing network instead of replacing it.
      */
-    public static MatrixNetworkState reconcileMatrixNetwork(ServerLevel level,
-            com.mohistmc.academy.world.block.entity.MatrixBlockEntity matrix) {
-        if (level == null || matrix == null || matrix.getLevel() != level
-                || level.getBlockEntity(matrix.getBlockPos()) != matrix) {
+    public static MatrixNetworkState reconcileMatrixNetwork(ServerLevel level, StoredMatrix matrix) {
+        if (level == null || !(matrix instanceof BlockEntity be) || be.getLevel() != level
+                || level.getBlockEntity(be.getBlockPos()) != be) {
             return MatrixNetworkState.RECOVERY_FAILED;
         }
 
@@ -304,7 +312,7 @@ public class WirelessSystem {
                 matrix.setPassword(existing.getPassword());
                 changed = true;
             }
-            if (changed) syncMatrix(level, matrix);
+            if (changed) syncMatrix(level, be);
             return MatrixNetworkState.PRESENT;
         }
 
@@ -318,19 +326,18 @@ public class WirelessSystem {
             // cannot destroy energy or node membership.  It restores the normal
             // INIT path without consuming or duplicating the installed parts.
             matrix.setInitialized(false);
-            syncMatrix(level, matrix);
+            syncMatrix(level, be);
             return MatrixNetworkState.NEEDS_REINITIALIZATION;
         }
 
         if (!createNetwork(level, matrix, ssid, password)) {
             return MatrixNetworkState.RECOVERY_FAILED;
         }
-        syncMatrix(level, matrix);
+        syncMatrix(level, be);
         return MatrixNetworkState.RECOVERED;
     }
 
-    private static void syncMatrix(ServerLevel level,
-            com.mohistmc.academy.world.block.entity.MatrixBlockEntity matrix) {
+    private static void syncMatrix(ServerLevel level, BlockEntity matrix) {
         matrix.setChanged();
         level.sendBlockUpdated(matrix.getBlockPos(), matrix.getBlockState(), matrix.getBlockState(), 3);
     }
@@ -342,24 +349,22 @@ public class WirelessSystem {
     }
 
     private static void refreshNodeState(IWirelessNode node) {
-        if (node instanceof com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity be) {
-            be.refreshConnectionState();
-        }
+        if (node instanceof ShowsConnection shown) shown.refreshConnectionState();
     }
 
     /** Server-authoritative password mutation boundary for integrations and GUIs. */
     public static boolean changeSSID(ServerLevel level,
-                                     com.mohistmc.academy.energy.api.block.IWirelessMatrix matrix,
+                                     IWirelessMatrix matrix,
                                      String ssid) {
-        if (level == null || !(matrix instanceof net.minecraft.world.level.block.entity.BlockEntity)
+        if (level == null || !(matrix instanceof BlockEntity)
                 || ssid == null || ssid.isBlank() || ssid.length() > 32) return false;
         WiWorldData data = WiWorldData.getNonCreate(level);
         WirelessNet net = data == null ? null : data.getNetwork(matrix);
         if (net == null) return false;
         net.setSSID(ssid);
-        if (matrix instanceof com.mohistmc.academy.world.block.entity.MatrixBlockEntity be) {
-            be.setSSID(ssid);
-            syncMatrix(level, be);
+        if (matrix instanceof StoredMatrix stored) {
+            stored.setSSID(ssid);
+            syncMatrix(level, (BlockEntity) matrix);
         }
         data.setDirty();
         return true;
@@ -367,16 +372,16 @@ public class WirelessSystem {
 
     /** Server-authoritative password mutation boundary for integrations and GUIs. */
     public static boolean changePassword(ServerLevel level,
-                                         com.mohistmc.academy.energy.api.block.IWirelessMatrix matrix,
+                                         IWirelessMatrix matrix,
                                          String password) {
-        if (level == null || !(matrix instanceof net.minecraft.world.level.block.entity.BlockEntity)
+        if (level == null || !(matrix instanceof BlockEntity)
                 || password == null || password.length() > 64) return false;
         WirelessNet net = WiWorldData.getNonCreate(level) == null ? null : WiWorldData.getNonCreate(level).getNetwork(matrix);
         if (net == null) return false;
         WirelessEvents.ChangePassword event = new WirelessEvents.ChangePassword(matrix, password);
         NeoForge.EVENT_BUS.post(event);
         if (event.isCanceled() || !net.resetPassword(password)) return false;
-        if (matrix instanceof com.mohistmc.academy.world.block.entity.MatrixBlockEntity be) be.setPassword(password);
+        if (matrix instanceof StoredMatrix stored) stored.setPassword(password);
         WiWorldData.getNonCreate(level).setDirty();
         return true;
     }

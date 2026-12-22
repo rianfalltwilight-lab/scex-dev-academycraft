@@ -63,7 +63,7 @@ public class BaseFactor extends AcademyItem {
         NeoForge.EVENT_BUS.post(new AbilityEvents.CategoryChanged(player, oldCategory, category));
         NeoForge.EVENT_BUS.post(new AbilityEvents.LevelChanged(player, oldLevel, data.getPlayerLevel()));
         if(player instanceof net.minecraft.server.level.ServerPlayer sp)
-            com.mohistmc.academy.advancement.LegacyAdvancementBridge.levels(sp,data);
+            com.mohistmc.academy.skill.LegacyAdvancementBridge.levels(sp,data);
         data.syncTo(player);
         return InteractionResultHolder.success(stack);
     }

@@ -3,7 +3,7 @@ package com.mohistmc.academy.gametest;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -68,7 +68,7 @@ public final class NodeConfigServerGate {
                 // Nearby same-name and default-name nodes exercise target identity in the selector.
                 for (BlockPos extra : new BlockPos[]{new BlockPos(4,81,2),new BlockPos(5,81,-1)}) {
                     level.setBlock(extra,AcademyBlocks.NODE_BASIC.get().defaultBlockState(),3);
-                    var neighbour=(BaseNodeBlockEntity)level.getBlockEntity(extra);
+                    var neighbour=(NodeBlockEntity)level.getBlockEntity(extra);
                     neighbour.setOwnerUUID(a.getUUID());
                     if(extra.getX()==4)neighbour.setNodeName(NAME_FIRST);
                 }
@@ -113,8 +113,8 @@ public final class NodeConfigServerGate {
         }
     }
     private static boolean acked(String role) { return NodeConfigGateState.read(role+"-ack.txt").equals(Integer.toString(stage)); }
-    private static BaseNodeBlockEntity node(ServerLevel level) {
-        if(!(level.getBlockEntity(NODE) instanceof BaseNodeBlockEntity node)) throw new IllegalStateException("node missing");
+    private static NodeBlockEntity node(ServerLevel level) {
+        if(!(level.getBlockEntity(NODE) instanceof NodeBlockEntity node)) throw new IllegalStateException("node missing");
         return node;
     }
     private static boolean connected(ServerLevel level) {

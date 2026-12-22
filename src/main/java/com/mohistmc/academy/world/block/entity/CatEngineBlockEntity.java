@@ -7,19 +7,16 @@ import com.mohistmc.academy.world.AcademyBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * 风力猫引擎 —— 实现 IWirelessGenerator 向无线能源网络供电。
  * @author Mgazul
  */
-public class CatEngineBlockEntity extends AcademyContainerBlockEntity implements IWirelessGenerator {
+public class CatEngineBlockEntity extends GeneratorBlockEntity {
 
     /** Transient client animation; the renderer only interpolates this tick-owned state. */
     private double previousSpinDegrees;
@@ -31,8 +28,6 @@ public class CatEngineBlockEntity extends AcademyContainerBlockEntity implements
     public static final double BANDWIDTH = 200;
     public static final double MAX_GENERATION = 500;
 
-    private static int maxStorage() { return MachineConfig.CAT_BUFFER.get(); }
-    private float storedEnergy = 0;
     private double thisTickGeneration;
     private boolean linked;
     private double lastSyncedGeneration;
@@ -44,7 +39,10 @@ public class CatEngineBlockEntity extends AcademyContainerBlockEntity implements
 
     @Override public int getContainerSize() { return 0; }
 
-    // ==================== Animation ====================
+    @Override
+    public int getMaxEnergyStored() {
+        return MachineConfig.CAT_BUFFER.get();
+    }
 
     public static void tickAnim(Level level, BlockPos blockPos, BlockState blockState, CatEngineBlockEntity e) {
         e.previousSpinDegrees = e.spinDegrees;
@@ -66,11 +64,8 @@ public class CatEngineBlockEntity extends AcademyContainerBlockEntity implements
     public void tick(Level level, BlockPos pos, BlockState state) {
         if (level.isClientSide) return;
         float before = storedEnergy;
-        int maxStorage = maxStorage();
-        if (storedEnergy > maxStorage) storedEnergy = maxStorage;
-        double required = Math.max(0, maxStorage - storedEnergy);
-        thisTickGeneration = Math.min(required, MachineConfig.CAT_GENERATION.get());
-        storedEnergy = Math.min(maxStorage, storedEnergy + (float) thisTickGeneration);
+        thisTickGeneration = Math.min(Math.max(0, getMaxEnergyStored() - storedEnergy), MachineConfig.CAT_GENERATION.get());
+        generate(thisTickGeneration);
 
         boolean nowLinked = linked;
         if (level instanceof ServerLevel server
@@ -89,19 +84,8 @@ public class CatEngineBlockEntity extends AcademyContainerBlockEntity implements
         if (runtimeChanged || generationSyncDue) {
             lastSyncedGeneration = thisTickGeneration;
             lastGenerationSyncTick = level.getGameTime();
-            level.sendBlockUpdated(pos, state, state, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
         }
-    }
-
-    // ==================== IWirelessGenerator ====================
-
-    @Override
-    public double getProvidedEnergy(double req) {
-        if (!Double.isFinite(req) || req <= 0) return 0;
-        double give = Math.min(Math.max(0, req), storedEnergy);
-        storedEnergy -= (float) give;
-        if (give > 0) markMachineChanged();
-        return give;
     }
 
     @Override
@@ -109,8 +93,6 @@ public class CatEngineBlockEntity extends AcademyContainerBlockEntity implements
         return MachineConfig.CAT_BANDWIDTH.get();
     }
 
-    public float getStoredEnergy() { return storedEnergy; }
-    public int getMaxStorage() { return maxStorage(); }
     public double getThisTickGeneration() { return thisTickGeneration; }
     public boolean isLinked() { return linked; }
 
@@ -120,28 +102,19 @@ public class CatEngineBlockEntity extends AcademyContainerBlockEntity implements
         setChanged();
         if (level != null && !level.isClientSide()) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(),
-                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+                    Block.UPDATE_CLIENTS);
         }
     }
-
-    // ==================== NBT ====================
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.loadAdditional(tag, provider);
-        if (tag.contains("storedEnergy")) storedEnergy = MachineStateSanitizer.clampFinite(tag.getFloat("storedEnergy"), maxStorage());
         if (tag.contains("thisTickGeneration")) {
             double loaded = tag.getDouble("thisTickGeneration");
             thisTickGeneration = Double.isFinite(loaded) ? Math.clamp(loaded, 0, MachineConfig.CAT_GENERATION.get()) : 0;
         }
         if (tag.contains("linked")) linked = tag.getBoolean("linked");
         if (tag.contains("enable")) enable = tag.getBoolean("enable");
-    }
-
-    @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider provider) {
-        super.saveAdditional(tag, provider);
-        tag.putFloat("storedEnergy", storedEnergy);
     }
 
     @Override
@@ -152,10 +125,5 @@ public class CatEngineBlockEntity extends AcademyContainerBlockEntity implements
         tag.putBoolean("linked", linked);
         tag.putBoolean("enable", enable);
         return tag;
-    }
-
-    @Override
-    public Packet<ClientGamePacketListener> getUpdatePacket() {
-        return ClientboundBlockEntityDataPacket.create(this);
     }
 }

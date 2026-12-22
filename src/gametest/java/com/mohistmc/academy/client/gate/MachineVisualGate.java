@@ -1,16 +1,14 @@
 package com.mohistmc.academy.client.gate;
 
+import com.mohistmc.academy.world.block.MachineBlock;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.client.block.gui.AbilityInterfererGui;
-import com.mohistmc.academy.client.block.gui.DevAdvancedGui;
-import com.mohistmc.academy.client.block.gui.DevNormalGui;
+import com.mohistmc.academy.client.block.gui.DevMachineGui;
 import com.mohistmc.academy.client.block.gui.EnergyBridgeGui;
 import com.mohistmc.academy.client.block.gui.ImagFusorGui;
 import com.mohistmc.academy.client.block.gui.MatrixGui;
 import com.mohistmc.academy.client.block.gui.MetalFomerGui;
-import com.mohistmc.academy.client.block.gui.NodeAdvancedGui;
-import com.mohistmc.academy.client.block.gui.NodeBasicGui;
-import com.mohistmc.academy.client.block.gui.NodeStandardGui;
+import com.mohistmc.academy.client.block.gui.NodeGui;
 import com.mohistmc.academy.client.block.gui.PhaseGenGui;
 import com.mohistmc.academy.client.block.gui.SolarGenGui;
 import com.mohistmc.academy.client.block.gui.WindBaseGui;
@@ -18,6 +16,8 @@ import com.mohistmc.academy.client.block.gui.WindMainGui;
 import com.mohistmc.academy.client.KeyInputHandler;
 import com.mohistmc.academy.client.gui.AcademyBaseUI;
 import com.mohistmc.academy.client.gui.SkillTreeGui;
+import com.mohistmc.academy.config.ACConfig;
+import com.mohistmc.academy.config.BalanceProfile;
 import com.mohistmc.academy.energy.api.block.IWirelessUser;
 import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
@@ -26,30 +26,18 @@ import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.DevMachineBase;
+import com.mohistmc.academy.world.block.DevMachineBlock;
 import com.mohistmc.academy.world.block.Matrix;
-import com.mohistmc.academy.world.block.NodeBasic;
-import com.mohistmc.academy.world.block.PhaseGen;
 import com.mohistmc.academy.world.block.WindGenBase;
 import com.mohistmc.academy.world.block.WindGenFan;
 import com.mohistmc.academy.world.block.WindGenMain;
-import com.mohistmc.academy.world.block.AbilityInterferer;
-import com.mohistmc.academy.world.block.EnergyBridgeBlock;
-import com.mohistmc.academy.world.block.ImagFusor;
-import com.mohistmc.academy.world.block.MetalFomer;
-import com.mohistmc.academy.world.block.NodeAdvanced;
-import com.mohistmc.academy.world.block.NodeStandard;
-import com.mohistmc.academy.world.block.SolarGen;
 import com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevAdvancedBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
 import com.mohistmc.academy.world.block.entity.EnergyBridgeBlockEntity;
 import com.mohistmc.academy.world.block.entity.ImagFusorBlockEntity;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.block.entity.MetalFomerBlockEntity;
-import com.mohistmc.academy.world.block.entity.NodeAdvancedBlockEntity;
-import com.mohistmc.academy.world.block.entity.NodeStandardBlockEntity;
 import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
 import com.mohistmc.academy.world.block.entity.SolarGenBlockEntity;
 import com.mohistmc.academy.world.block.entity.WindGenBaseBlockEntity;
@@ -77,7 +65,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -292,7 +280,7 @@ public final class MachineVisualGate {
                         }
                     });
             case WAIT_DEVELOPER_NETWORK -> {
-                if (!(mc.screen instanceof DevAdvancedGui gui) || !gui.isNetworkPanelOpenForVisualGate()
+                if (!(mc.screen instanceof DevMachineGui gui) || !gui.isNetworkPanelOpenForVisualGate()
                         || gui.visibleNodesForVisualGate() < 1 || stageTicks < 8) return;
                 if (!gui.connectFirstProtectedNodeForVisualGate("gate-pass")) {
                     throw new IllegalStateException("developer protected-node click/password/Enter path failed");
@@ -301,7 +289,7 @@ public final class MachineVisualGate {
                 enter(Stage.WAIT_DEVELOPER_NETWORK_CONNECTED);
             }
             case WAIT_DEVELOPER_NETWORK_CONNECTED -> {
-                if (!(mc.screen instanceof DevAdvancedGui gui) || !gui.hasActiveNodeForVisualGate()) return;
+                if (!(mc.screen instanceof DevMachineGui gui) || !gui.hasActiveNodeForVisualGate()) return;
                 if (!serverAssertionComplete && !operationPending) assertDeveloperNodeLink(mc);
                 if (!serverAssertionComplete || operationPending || operationFailure != null || stageTicks < 12) return;
                 evidence("advanced developer linked to the protected standalone node through the player-facing page");
@@ -309,7 +297,7 @@ public final class MachineVisualGate {
             }
             case CAPTURE_DEVELOPER_NETWORK -> capture(mc, "academy-gate-developer-network.png",
                     Stage.WAIT_DEVELOPER_RETURN, () -> {
-                        if (!(mc.screen instanceof DevAdvancedGui gui)
+                        if (!(mc.screen instanceof DevMachineGui gui)
                                 || !gui.clickReturnToSkillTreeForVisualGate()) {
                             throw new IllegalStateException("developer return hit box rejected the click");
                         }
@@ -454,7 +442,7 @@ public final class MachineVisualGate {
             case CAPTURE_MATRIX_OPERATIONAL -> capture(mc, "academy-gate-matrix-operational.png",
                     Stage.WAIT_NODE, () -> openBlock(mc, nodePos));
             case WAIT_NODE -> {
-                if (operationPending || !(mc.screen instanceof NodeBasicGui gui) || stageTicks < 8) return;
+                if (operationPending || !(mc.screen instanceof NodeGui gui) || stageTicks < 8) return;
                 if (!gui.renameNodeForVisualGate("Gate Renamed")) {
                     throw new IllegalStateException("basic-node production property editor rejected rename input");
                 }
@@ -463,7 +451,7 @@ public final class MachineVisualGate {
             case WAIT_NODE_RENAMED -> {
                 if (!serverAssertionComplete && !operationPending) assertNodeRenamePersistedAndReopen(mc);
                 if (operationPending || !serverAssertionComplete
-                        || !(mc.screen instanceof NodeBasicGui gui)
+                        || !(mc.screen instanceof NodeGui gui)
                         || !"Gate Renamed".equals(gui.getMenu().getInitialNodeName())) return;
                 evidence("node rename traversed the real editor/C2S path, persisted to NBT and survived menu reopen");
                 enter(Stage.CAPTURE_NODE);
@@ -557,7 +545,7 @@ public final class MachineVisualGate {
                         }
                     });
             case WAIT_NORMAL_DEVELOPER_NETWORK -> {
-                if (!(mc.screen instanceof DevNormalGui gui)
+                if (!(mc.screen instanceof DevMachineGui gui)
                         || !gui.isNetworkPanelOpenForVisualGate() || stageTicks < 8) return;
                 evidence("normal developer wireless button opened its registered authenticated menu");
                 enter(Stage.CAPTURE_NORMAL_DEVELOPER_NETWORK);
@@ -741,6 +729,10 @@ public final class MachineVisualGate {
 
     private static void prepareFixturesAndOpenDeveloper(Minecraft mc) {
         runServer(mc, (level, player) -> {
+            // 不依赖种子存档和默认配置：旁观者点不了菜单，创造模式不扣算力，下面核对的是 1.0.7 档的数值。
+            player.setGameMode(GameType.SURVIVAL);
+            ACConfig.Server.BALANCE_PROFILE.set(BalanceProfile.LEGACY);
+            ACConfig.Server.BALANCE_PROFILE.save(); // 只改内存会被随后的配置文件重载覆盖
             BlockPos playerPos = player.blockPosition();
             int baseY = Math.max(playerPos.getY() + 3,
                     level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
@@ -778,9 +770,9 @@ public final class MachineVisualGate {
 
             AUX_MACHINES.clear();
             AUX_MACHINES.add(new AuxMachineFixture(AuxMachine.NODE_STANDARD, standardNodePos,
-                    NodeStandardGui.class, "standard wireless node", "academy-gate-node-standard.png"));
+                    NodeGui.class, "standard wireless node", "academy-gate-node-standard.png"));
             AUX_MACHINES.add(new AuxMachineFixture(AuxMachine.NODE_ADVANCED, advancedNodePos,
-                    NodeAdvancedGui.class, "advanced wireless node", "academy-gate-node-advanced.png"));
+                    NodeGui.class, "advanced wireless node", "academy-gate-node-advanced.png"));
             // Inspect the seeded node tiers before any receiver starts drawing
             // from the live network.  Exact initial energy is meaningful here;
             // after the interferer connects it is expected to change every tick.
@@ -833,7 +825,7 @@ public final class MachineVisualGate {
             throw new IllegalStateException("production advanced-developer item did not place its multiblock");
         }
         assertDeveloperStructure(level, developerPos);
-        if (!(level.getBlockEntity(developerPos) instanceof DevAdvancedBlockEntity developer)) {
+        if (!(level.getBlockEntity(developerPos) instanceof DevMachineBlockEntity developer)) {
             throw new IllegalStateException("advanced developer block entity missing");
         }
         // The quick-play gate deliberately reuses its world.  WiWorldData is
@@ -844,7 +836,7 @@ public final class MachineVisualGate {
         if (WirelessSystem.getUserConnection(level, developer) != null) {
             throw new IllegalStateException("advanced developer retained a stale wireless link");
         }
-        developer.setEnergy(DevAdvancedBlockEntity.MAX_ENERGY);
+        developer.setEnergy(DevMachineBlockEntity.ADVANCED_MAX_ENERGY);
     }
 
     private static void placeNormalDeveloper(ServerLevel level, ServerPlayer player) {
@@ -855,19 +847,19 @@ public final class MachineVisualGate {
             throw new IllegalStateException("production normal-developer item did not place its multiblock");
         }
         assertDeveloperStructure(level, normalDeveloperPos);
-        if (!(level.getBlockEntity(normalDeveloperPos) instanceof DevNormalBlockEntity developer)) {
+        if (!(level.getBlockEntity(normalDeveloperPos) instanceof DevMachineBlockEntity developer)) {
             throw new IllegalStateException("normal developer block entity missing");
         }
-        developer.setEnergy(DevNormalBlockEntity.MAX_ENERGY / 2);
+        developer.setEnergy(DevMachineBlockEntity.NORMAL_MAX_ENERGY / 2);
     }
 
     private static void assertDeveloperStructure(ServerLevel level, BlockPos mainPos) {
         BlockState state = level.getBlockState(mainPos);
-        if (!(state.getBlock() instanceof DevMachineBase machine)) {
+        if (!(state.getBlock() instanceof DevMachineBlock machine)) {
             throw new IllegalStateException("developer main block disappeared at " + mainPos);
         }
-        Direction direction = state.getValue(DevMachineBase.FACING).getOpposite();
-        for (DevMachineBase.SubBlockPos sub : machine.getRotatedSubBlocks(direction)) {
+        Direction direction = state.getValue(DevMachineBlock.FACING).getOpposite();
+        for (DevMachineBlock.SubBlockPos sub : machine.getRotatedSubBlocks(direction)) {
             BlockPos part = mainPos.offset(sub.dx(), sub.dy(), sub.dz());
             if (!level.getBlockState(part).is(machine.getStructureSubBlock())) {
                 throw new IllegalStateException("developer transaction left an invalid proxy at " + part);
@@ -884,7 +876,7 @@ public final class MachineVisualGate {
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         if (!(level.getBlockEntity(phasePos) instanceof PhaseGenBlockEntity phase)
                 || !(level.getBlockEntity(phaseRapidPos) instanceof PhaseGenBlockEntity rapidPhase)
-                || !(level.getBlockEntity(nodePos) instanceof BaseNodeBlockEntity node)) {
+                || !(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)) {
             throw new IllegalStateException("phase/node block entity missing");
         }
         phase.getItems().set(0, new ItemStack(AcademyItems.MATTER_UNIT_PHASE_LIQUID.get(), 2));
@@ -949,11 +941,11 @@ public final class MachineVisualGate {
         level.setBlock(metalFormerPos, AcademyBlocks.METAL_FORMER.get().defaultBlockState(), 3);
 
         if (!(level.getBlockEntity(interfererPos) instanceof AbilityInterfererBlockEntity interferer)
-                || !(level.getBlockEntity(standardNodePos) instanceof NodeStandardBlockEntity standard)
-                || !(level.getBlockEntity(advancedNodePos) instanceof NodeAdvancedBlockEntity advanced)) {
+                || !(level.getBlockEntity(standardNodePos) instanceof NodeBlockEntity standard)
+                || !(level.getBlockEntity(advancedNodePos) instanceof NodeBlockEntity advanced)) {
             throw new IllegalStateException("auxiliary interferer/node block entity missing");
         }
-        interferer.assignOwnerOnPlacement(player);
+        interferer.assignOwner(player);
         interferer.setEnergy(interferer.getMaxEnergyStored() / 2);
         interferer.setRange(20);
         interferer.setEnabled(true);
@@ -1086,7 +1078,7 @@ public final class MachineVisualGate {
                     if (!(level.getBlockEntity(fixture.pos()) instanceof AbilityInterfererBlockEntity interferer)) {
                         throw new IllegalStateException("ability interferer block entity missing");
                     }
-                    interferer.assignOwnerOnPlacement(player);
+                    interferer.assignOwner(player);
                     interferer.setEnergy(interferer.getMaxEnergyStored() / 2);
                     interferer.setRange(20);
                     interferer.setEnabled(true);
@@ -1149,23 +1141,29 @@ public final class MachineVisualGate {
                 }
             }
             case NODE_STANDARD -> {
-                NodeStandardGui gui = (NodeStandardGui) screen;
+                NodeGui gui = (NodeGui) screen;
                 if (gui.getMenu().getNodeEnergy() != 25_000
                         || gui.getMenu().getNodeMaxEnergy() != 50_000
                         || gui.getMenu().getNodeBandwidth() != 300
                         || !"Gate Standard".equals(gui.getMenu().getInitialNodeName())
                         || !gui.getMenu().canEditNode()) {
-                    throw new IllegalStateException("standard-node menu data was truncated or bound to the wrong tier");
+                    throw new IllegalStateException("standard-node menu data was truncated or bound to the wrong tier: energy="
+                            + gui.getMenu().getNodeEnergy() + "/" + gui.getMenu().getNodeMaxEnergy() + ", bandwidth="
+                            + gui.getMenu().getNodeBandwidth() + ", name=" + gui.getMenu().getInitialNodeName()
+                            + ", canEdit=" + gui.getMenu().canEditNode());
                 }
             }
             case NODE_ADVANCED -> {
-                NodeAdvancedGui gui = (NodeAdvancedGui) screen;
+                NodeGui gui = (NodeGui) screen;
                 if (gui.getMenu().getNodeEnergy() != 100_000
                         || gui.getMenu().getNodeMaxEnergy() != 200_000
                         || gui.getMenu().getNodeBandwidth() != 900
                         || !"Gate Advanced".equals(gui.getMenu().getInitialNodeName())
                         || !gui.getMenu().canEditNode()) {
-                    throw new IllegalStateException("advanced-node menu data was truncated or bound to the wrong tier");
+                    throw new IllegalStateException("advanced-node menu data was truncated or bound to the wrong tier: energy="
+                            + gui.getMenu().getNodeEnergy() + "/" + gui.getMenu().getNodeMaxEnergy() + ", bandwidth="
+                            + gui.getMenu().getNodeBandwidth() + ", name=" + gui.getMenu().getInitialNodeName()
+                            + ", canEdit=" + gui.getMenu().canEditNode());
                 }
             }
             case IMAG_FUSOR -> {
@@ -1210,7 +1208,7 @@ public final class MachineVisualGate {
     private static void assertAuxiliaryNodeJoinedMatrix(Minecraft mc, AuxMachineFixture fixture) {
         operationPending = true;
         runServerUnchecked(mc, (level, player) -> {
-            if (!(level.getBlockEntity(fixture.pos()) instanceof BaseNodeBlockEntity node)
+            if (!(level.getBlockEntity(fixture.pos()) instanceof NodeBlockEntity node)
                     || !(level.getBlockEntity(matrixPos) instanceof MatrixBlockEntity matrix)) {
                 throw new IllegalStateException("auxiliary node or Matrix vanished before network assertion");
             }
@@ -1311,37 +1309,10 @@ public final class MachineVisualGate {
                 pos.getZ() + 2.5, 180.0f, 0.0f);
         BlockState state = level.getBlockState(pos);
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
-        InteractionResult result;
-        Block block = state.getBlock();
-        if (block instanceof DevMachineBase machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof AbilityInterferer machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof NodeStandard machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof NodeAdvanced machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof ImagFusor machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof SolarGen machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof EnergyBridgeBlock machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof MetalFomer machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof PhaseGen machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof NodeBasic machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof Matrix machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof WindGenMain machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else if (block instanceof WindGenBase machine) {
-            result = machine.useWithoutItem(state, level, pos, player, hit);
-        } else {
-            throw new IllegalStateException("unsupported fixture block at " + pos + ": " + block);
+        if (!(state.getBlock() instanceof MachineBlock machine)) {
+            throw new IllegalStateException("unsupported fixture block at " + pos + ": " + state);
         }
+        InteractionResult result = machine.useWithoutItem(state, level, pos, player, hit);
         if (!result.consumesAction()) {
             throw new IllegalStateException("interaction was not consumed at " + pos + ": " + result);
         }
@@ -1351,7 +1322,7 @@ public final class MachineVisualGate {
         operationPending = true;
         runServerUnchecked(mc, (level, player) -> {
             if (!(level.getBlockEntity(phasePos) instanceof PhaseGenBlockEntity phase)
-                    || !(level.getBlockEntity(nodePos) instanceof BaseNodeBlockEntity node)) {
+                    || !(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)) {
                 throw new IllegalStateException("phase/node disappeared before standalone assertion");
             }
             WiWorldData data = WiWorldData.getNonCreate(level);
@@ -1373,8 +1344,8 @@ public final class MachineVisualGate {
     private static void assertDeveloperNodeLink(Minecraft mc) {
         operationPending = true;
         runServerUnchecked(mc, (level, player) -> {
-            if (!(level.getBlockEntity(developerPos) instanceof DevAdvancedBlockEntity developer)
-                    || !(level.getBlockEntity(nodePos) instanceof BaseNodeBlockEntity node)) {
+            if (!(level.getBlockEntity(developerPos) instanceof DevMachineBlockEntity developer)
+                    || !(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)) {
                 throw new IllegalStateException("developer/node disappeared before binding assertion");
             }
             WiWorldData data = WiWorldData.getNonCreate(level);
@@ -1389,7 +1360,7 @@ public final class MachineVisualGate {
     private static void assertNodeRenamePersistedAndReopen(Minecraft mc) {
         operationPending = true;
         runServerUnchecked(mc, (level, player) -> {
-            if (!(level.getBlockEntity(nodePos) instanceof BaseNodeBlockEntity node)
+            if (!(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)
                     || !"Gate Renamed".equals(node.getNodeName())) {
                 throw new IllegalStateException("node rename packet did not update the authoritative block entity");
             }
@@ -1495,7 +1466,7 @@ public final class MachineVisualGate {
         operationPending = true;
         runServerUnchecked(mc, (level, player) -> {
             if (!(level.getBlockEntity(phasePos) instanceof PhaseGenBlockEntity phase)
-                    || !(level.getBlockEntity(nodePos) instanceof BaseNodeBlockEntity node)) {
+                    || !(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)) {
                 throw new IllegalStateException("phase/node disappeared after Matrix link");
             }
             WiWorldData data = WiWorldData.getNonCreate(level);

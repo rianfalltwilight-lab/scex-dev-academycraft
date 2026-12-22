@@ -40,7 +40,7 @@ public class TerminalInstaller extends AcademyItem {
             data.terminal().setInstalled(true);
             NeoForge.EVENT_BUS.post(new TerminalEvents.Installed(player));
             data.syncTo(player);
-            com.mohistmc.academy.network.SafePayloadSender.send((ServerPlayer) player, new StartTerminalInstallPacket());
+            com.mohistmc.academy.utils.SafePayloadSender.send((ServerPlayer) player, new StartTerminalInstallPacket());
             if (!player.getAbilities().instabuild) stack.shrink(1);
         }
 

@@ -1,48 +1,39 @@
 package com.mohistmc.academy.world.block;
 
+import com.mohistmc.academy.energy.impl.WirelessSystem;
+import com.mohistmc.academy.network.MatrixNodesPacket;
+import com.mohistmc.academy.utils.LoadedChunks;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.menu.MatrixMenu;
-import com.mohistmc.academy.network.NetworkInputLimits;
 import com.mojang.serialization.MapCodec;
-import io.netty.buffer.Unpooled;
+import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.Containers;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.MenuProvider;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.HorizontalDirectionalBlock;
-import net.minecraft.world.level.block.Mirror;
-import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import org.jetbrains.annotations.Nullable;
 
-public class Matrix extends BaseEntityBlock {
+/** 放置由 MatrixBlockItem 一次完成：主方块和七个子方块都通过检查才算放下。 */
+public class Matrix extends HorizontalMachineBlock {
     public static final MapCodec<Matrix> CODEC = simpleCodec(Matrix::new);
-    public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
 
     public Matrix(Properties properties) {
-        super(properties);
-        this.registerDefaultState(this.getStateDefinition().any().setValue(FACING, Direction.NORTH));
+        super(properties, "block.academy.matrix", MatrixMenu::new);
+    }
+
+    @Override
+    public boolean hasAnalogOutputSignal(BlockState state) {
+        return false;
     }
 
     @Override
@@ -50,83 +41,40 @@ public class Matrix extends BaseEntityBlock {
         return CODEC;
     }
 
-
     @Override
-    public void setPlacedBy(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, @org.jetbrains.annotations.Nullable net.minecraft.world.entity.LivingEntity placer, net.minecraft.world.item.ItemStack stack) {
-        super.setPlacedBy(level, pos, state, placer, stack);
-        if (placer != null && level.getBlockEntity(pos) instanceof com.mohistmc.academy.world.block.entity.MatrixBlockEntity be) {
-            be.setOwnerUUID(placer.getUUID());
+    protected void open(BlockState state, Level level, BlockPos pos, ServerPlayer player, @Nullable BlockEntity machine) {
+        if (!(machine instanceof MatrixBlockEntity matrix)) return;
+        if (level instanceof ServerLevel server && matrix.canManage(player)) {
+            switch (WirelessSystem.reconcileMatrixNetwork(server, matrix)) {
+                case RECOVERED -> tell(player, "message.academy.matrix.recovered_relink", ChatFormatting.GREEN);
+                case NEEDS_REINITIALIZATION -> tell(player, "message.academy.matrix.data_missing", ChatFormatting.YELLOW);
+                case RECOVERY_FAILED -> tell(player, "message.academy.matrix.recovery_rejected", ChatFormatting.RED);
+                default -> {}
+            }
         }
+        player.openMenu(getMenuProvider(state, level, pos),
+                buffer -> MatrixMenu.writeOpeningData(buffer, pos, matrix, player));
     }
 
-    @Override
-    public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
-        if (!level.isClientSide()) {
-            if (level.getBlockEntity(pos) instanceof MatrixBlockEntity matrix) {
-                matrix.claimLegacyOwnerIfAbsent(player);
-                if (level instanceof net.minecraft.server.level.ServerLevel server && matrix.canManage(player)) {
-                    var recovery = com.mohistmc.academy.energy.impl.WirelessSystem
-                            .reconcileMatrixNetwork(server, matrix);
-                    if (recovery == com.mohistmc.academy.energy.impl.WirelessSystem.MatrixNetworkState.RECOVERED) {
-                        player.sendSystemMessage(Component.translatable("message.academy.matrix.recovered_relink").withStyle(net.minecraft.ChatFormatting.GREEN));
-                    } else if (recovery == com.mohistmc.academy.energy.impl.WirelessSystem.MatrixNetworkState.NEEDS_REINITIALIZATION) {
-                        player.sendSystemMessage(Component.translatable("message.academy.matrix.data_missing").withStyle(net.minecraft.ChatFormatting.YELLOW));
-                    } else if (recovery == com.mohistmc.academy.energy.impl.WirelessSystem.MatrixNetworkState.RECOVERY_FAILED) {
-                        player.sendSystemMessage(Component.translatable("message.academy.matrix.recovery_rejected").withStyle(net.minecraft.ChatFormatting.RED));
-                    }
-                }
-                if (player instanceof ServerPlayer serverPlayer) {
-                    serverPlayer.openMenu(getMenuProvider(state, level, pos),
-                            buffer -> MatrixMenu.writeOpeningData(buffer, pos, matrix, player));
-                }
-            }
-            return InteractionResult.CONSUME;
-        }
-        return InteractionResult.CONSUME;
+    private static void tell(ServerPlayer player, String key, ChatFormatting color) {
+        player.sendSystemMessage(Component.translatable(key).withStyle(color));
     }
 
-    @Nullable
-    @Override
-    public MenuProvider getMenuProvider(BlockState state, Level level, BlockPos pos) {
-        return new MenuProvider() {
-            @Override
-            public Component getDisplayName() {
-                return Component.translatable("block.academy.matrix");
-            }
-
-            @Override
-            public AbstractContainerMenu createMenu(int windowId, Inventory inv, Player player) {
-                return new MatrixMenu(windowId, inv, new FriendlyByteBuf(Unpooled.buffer()).writeBlockPos(pos));
-            }
-        };
-    }
-
-    @Override
-    public void animateTick(BlockState p_220827_, Level p_220828_, BlockPos p_220829_, RandomSource p_220830_) {
-    }
-
-    @Override
-    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState p_60569_, boolean p_60570_) {
-        // Player placement is committed by MatrixBlockItem only after the main block and
-        // all seven proxy positions pass placement/permission checks. Keeping this hook mutation-free also means
-        // cancellation of the main BlockItem transaction cannot strand sub-blocks.
-    }
-
-    public static java.util.List<BlockPos> structurePositions(BlockPos pos, BlockState state) {
+    public static List<BlockPos> structurePositions(BlockPos pos, BlockState state) {
         Direction d = state.getValue(FACING).getOpposite();
-        java.util.List<BlockPos> lower = switch (d) {
-            case NORTH -> java.util.List.of(pos.south(), pos.east(), pos.east().south());
-            case SOUTH -> java.util.List.of(pos.north(), pos.west(), pos.west().north());
-            case WEST -> java.util.List.of(pos.east(), pos.north(), pos.north().east());
-            case EAST -> java.util.List.of(pos.west(), pos.south(), pos.south().west());
-            default -> java.util.List.of();
+        List<BlockPos> lower = switch (d) {
+            case NORTH -> List.of(pos.south(), pos.east(), pos.east().south());
+            case SOUTH -> List.of(pos.north(), pos.west(), pos.west().north());
+            case WEST -> List.of(pos.east(), pos.north(), pos.north().east());
+            case EAST -> List.of(pos.west(), pos.south(), pos.south().west());
+            default -> List.of();
         };
         if (lower.isEmpty()) return lower;
         // AcademyCraft 1.0.7 BlockMatrix reserves the entire 2x2x2 logical
         // footprint: three peers beside the main at y=0 and all four cells at
         // y=1.  Reserving only the lower peers let blocks overlap the visible
         // upper half and made those parts impossible to interact with.
-        return java.util.List.of(
+        return List.of(
                 lower.get(0), lower.get(1), lower.get(2),
                 pos.above(), lower.get(0).above(), lower.get(1).above(), lower.get(2).above());
     }
@@ -138,13 +86,13 @@ public class Matrix extends BaseEntityBlock {
 
     @Override
     public void destroy(LevelAccessor level, BlockPos pos, BlockState state) {
-        com.mohistmc.academy.network.MatrixNodesPacket.clearMatrix(pos);
+        MatrixNodesPacket.clearMatrix(pos);
         removeStructureParts(level, pos, state);
     }
 
     private static void removeStructureParts(LevelAccessor level, BlockPos pos, BlockState state) {
         for (BlockPos subPos : structurePositions(pos, state)) {
-            if (com.mohistmc.academy.world.block.LoadedMachineChunks.contains(level, subPos) && level.getBlockState(subPos).getBlock() instanceof MatrixSubBlock) {
+            if (LoadedChunks.contains(level, subPos) && level.getBlockState(subPos).getBlock() instanceof MatrixSubBlock) {
                 level.destroyBlock(subPos, false);
             }
         }
@@ -152,7 +100,7 @@ public class Matrix extends BaseEntityBlock {
 
     private static boolean hasCompleteStructure(LevelAccessor level, BlockPos pos, BlockState state) {
         return structurePositions(pos, state).stream()
-                .allMatch(part -> com.mohistmc.academy.world.block.LoadedMachineChunks.contains(level, part) && level.getBlockState(part).getBlock() instanceof MatrixSubBlock);
+                .allMatch(part -> LoadedChunks.contains(level, part) && level.getBlockState(part).getBlock() instanceof MatrixSubBlock);
     }
 
     @Override
@@ -170,7 +118,7 @@ public class Matrix extends BaseEntityBlock {
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        if (!structurePositions(pos, state).stream().allMatch(part -> com.mohistmc.academy.world.block.LoadedMachineChunks.contains(level, part))) { level.scheduleTick(pos, this, 20); return; }
+        if (!structurePositions(pos, state).stream().allMatch(part -> LoadedChunks.contains(level, part))) { level.scheduleTick(pos, this, 20); return; }
         if (!hasCompleteStructure(level, pos, state)) {
             // Structural invalidation is not a player loot path. Materialize the
             // recoverable main block explicitly, then let onRemove drop the four
@@ -181,62 +129,13 @@ public class Matrix extends BaseEntityBlock {
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock())) {
-            if (!level.isClientSide() && level.getBlockEntity(pos) instanceof MatrixBlockEntity matrix) {
-                if (level instanceof ServerLevel server) {
-                    com.mohistmc.academy.energy.impl.WirelessSystem.removeNetwork(server, matrix);
-                }
-                // Matrix components are installed parts in 1.0.7, not an
-                // initialization cost. Drop the live stacks and clear the slots
-                // before removing the BE so no alternate callback can duplicate them.
-                for (ItemStack stack : matrix.getItems()) {
-                    if (!stack.isEmpty()) {
-                        Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
-                                pos.getZ() + 0.5, stack);
-                    }
-                }
-                matrix.getItems().clear();
-                matrix.setChanged();
-            }
-            if (!level.isClientSide()) {
-                com.mohistmc.academy.network.MatrixNodesPacket.clearMatrix(pos);
-                removeStructureParts(level, pos, state);
-            }
-            super.onRemove(state, level, pos, newState, isMoving);
-        }
-    }
-    @Override
-    public RenderShape getRenderShape(BlockState p_49232_) {
-        return RenderShape.MODEL;
-    }
-
-    @Nullable
-    @Override
-    public BlockEntity newBlockEntity(BlockPos p_153215_, BlockState p_153216_) {
-        return new MatrixBlockEntity(p_153215_, p_153216_);
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new MatrixBlockEntity(pos, state);
     }
 
     @Override
-    public BlockState rotate(BlockState p_48722_, Rotation p_48723_) {
-        return p_48722_.setValue(FACING, p_48723_.rotate(p_48722_.getValue(FACING)));
+    protected void removed(BlockState state, ServerLevel level, BlockPos pos, @Nullable BlockEntity machine) {
+        MatrixNodesPacket.clearMatrix(pos);
+        removeStructureParts(level, pos, state);
     }
-
-    @Override
-    public BlockState mirror(BlockState p_48719_, Mirror p_48720_) {
-        return p_48719_.rotate(p_48720_.getRotation(p_48719_.getValue(FACING)));
-    }
-
-    @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> p_49915_) {
-        p_49915_.add(FACING);
-        super.createBlockStateDefinition(p_49915_);
-    }
-
-    @Nullable
-    @Override
-    public BlockState getStateForPlacement(BlockPlaceContext p_49820_) {
-        return this.defaultBlockState().setValue(FACING, p_49820_.getHorizontalDirection().getOpposite());
-    }
-
 }

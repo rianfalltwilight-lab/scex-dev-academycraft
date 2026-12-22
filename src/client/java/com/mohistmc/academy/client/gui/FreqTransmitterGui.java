@@ -2,7 +2,7 @@ package com.mohistmc.academy.client.gui;
 
 import com.mohistmc.academy.network.FreqTransmitterActionPacket;
 import com.mohistmc.academy.network.FreqTransmitterStatePacket;
-import com.mohistmc.academy.network.NetworkInputLimits;
+import com.mohistmc.academy.utils.NetworkInputLimits;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;

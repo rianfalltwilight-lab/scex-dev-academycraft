@@ -1,7 +1,7 @@
 package com.mohistmc.academy.skill.ability.aerohand;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;

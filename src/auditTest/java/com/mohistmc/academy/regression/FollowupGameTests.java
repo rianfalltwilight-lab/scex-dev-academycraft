@@ -5,7 +5,7 @@ import com.mohistmc.academy.skill.cast.EndReason;
 import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;

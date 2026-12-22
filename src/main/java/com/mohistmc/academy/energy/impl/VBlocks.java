@@ -5,8 +5,11 @@ import com.mohistmc.academy.energy.api.block.IWirelessMatrix;
 import com.mohistmc.academy.energy.api.block.IWirelessNode;
 import com.mohistmc.academy.energy.api.block.IWirelessReceiver;
 import com.mohistmc.academy.energy.api.block.IWirelessTile;
+import com.mohistmc.academy.utils.LoadedChunks;
+import it.unimi.dsi.fastutil.HashCommon;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
@@ -24,21 +27,25 @@ public final class VBlocks {
     public static abstract class VBlock<T extends IWirelessTile> {
 
         protected final int x, y, z;
-        protected final boolean ignoreChunk;
+        private final BlockPos pos;
+        private final int hash;
+        /** 上次找到的方块实体；它被移除后重新查。 */
+        private BlockEntity resolved;
 
-        public VBlock(BlockEntity be, boolean ignoreChunk) {
-            BlockPos pos = be.getBlockPos();
-            this.x = pos.getX();
-            this.y = pos.getY();
-            this.z = pos.getZ();
-            this.ignoreChunk = ignoreChunk;
+        protected VBlock(BlockEntity be) {
+            this(be.getBlockPos());
         }
 
-        public VBlock(CompoundTag tag, boolean ignoreChunk) {
-            this.x = tag.getInt("x");
-            this.y = tag.getInt("y");
-            this.z = tag.getInt("z");
-            this.ignoreChunk = ignoreChunk;
+        protected VBlock(CompoundTag tag) {
+            this(new BlockPos(tag.getInt("x"), tag.getInt("y"), tag.getInt("z")));
+        }
+
+        private VBlock(BlockPos pos) {
+            this.pos = pos.immutable();
+            x = pos.getX();
+            y = pos.getY();
+            z = pos.getZ();
+            hash = (int) HashCommon.mix(pos.asLong());
         }
 
         public double distSq(VBlock<?> another) {
@@ -46,25 +53,21 @@ public final class VBlocks {
             return dx * dx + dy * dy + dz * dz;
         }
 
-        long chunkKey() { return net.minecraft.world.level.ChunkPos.asLong(x >> 4, z >> 4); }
+        long chunkKey() { return ChunkPos.asLong(x >> 4, z >> 4); }
 
         public boolean isLoaded(Level level) {
-            return level != null && com.mohistmc.academy.world.block.LoadedMachineChunks.contains(level, new BlockPos(x, y, z));
+            return level != null && LoadedChunks.contains(level, pos);
         }
 
         @SuppressWarnings("unchecked")
         public T get(Level level) {
             // A registry lookup must never act as a chunk ticket. Even matrix
             // and owning-node endpoints may be unloaded during UI/removal calls.
-            if (!isLoaded(level))
-                return null;
-            if (level == null)
-                return null;
-
-            BlockPos pos = new BlockPos(x, y, z);
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be == null || !isAcceptable(be)) {
-                return null;
+            if (!isLoaded(level)) return null;
+            BlockEntity be = resolved;
+            if (be == null || be.isRemoved() || be.getLevel() != level) {
+                be = level.getBlockEntity(pos);
+                resolved = be = be != null && isAcceptable(be) ? be : null;
             }
             return (T) be;
         }
@@ -79,7 +82,7 @@ public final class VBlocks {
 
         @Override
         public int hashCode() {
-            return x ^ y ^ z;
+            return hash;
         }
 
         @Override
@@ -102,10 +105,10 @@ public final class VBlocks {
 
     public static final class VWMatrix extends VBlock<IWirelessMatrix> {
         public VWMatrix(IWirelessMatrix matrix) {
-            super((BlockEntity) matrix, true);
+            super((BlockEntity) matrix);
         }
         public VWMatrix(CompoundTag tag) {
-            super(tag, true);
+            super(tag);
         }
         @Override
         protected boolean isAcceptable(BlockEntity be) {
@@ -115,10 +118,10 @@ public final class VBlocks {
 
     public static final class VWNode extends VBlock<IWirelessNode> {
         public VWNode(IWirelessNode node) {
-            super((BlockEntity) node, false);
+            super((BlockEntity) node);
         }
         public VWNode(CompoundTag tag) {
-            super(tag, false);
+            super(tag);
         }
         @Override
         protected boolean isAcceptable(BlockEntity be) {
@@ -130,10 +133,10 @@ public final class VBlocks {
 
     public static final class VNNode extends VBlock<IWirelessNode> {
         public VNNode(IWirelessNode node) {
-            super((BlockEntity) node, true);
+            super((BlockEntity) node);
         }
         public VNNode(CompoundTag tag) {
-            super(tag, true);
+            super(tag);
         }
         @Override
         protected boolean isAcceptable(BlockEntity be) {
@@ -143,10 +146,10 @@ public final class VBlocks {
 
     public static final class VNGenerator extends VBlock<IWirelessGenerator> {
         public VNGenerator(IWirelessGenerator gen) {
-            super((BlockEntity) gen, true);
+            super((BlockEntity) gen);
         }
         public VNGenerator(CompoundTag tag) {
-            super(tag, true);
+            super(tag);
         }
         @Override
         protected boolean isAcceptable(BlockEntity be) {
@@ -156,10 +159,10 @@ public final class VBlocks {
 
     public static final class VNReceiver extends VBlock<IWirelessReceiver> {
         public VNReceiver(IWirelessReceiver rec) {
-            super((BlockEntity) rec, true);
+            super((BlockEntity) rec);
         }
         public VNReceiver(CompoundTag tag) {
-            super(tag, true);
+            super(tag);
         }
         @Override
         protected boolean isAcceptable(BlockEntity be) {

@@ -5,7 +5,7 @@ import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.electromaster.ChargingEffect;
 import com.mohistmc.academy.world.*;
 import com.mohistmc.academy.skill.cast.CastFixture;
-import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.server.level.ServerPlayer;
@@ -45,10 +45,10 @@ public final class ChargingOutputGameTests {
         player.setYRot(0);player.setXRot(0);player.yRotO=0;player.xRotO=0;player.xo=player.getX();player.yo=player.getY();player.zo=player.getZ();
         ItemStack item=new ItemStack(path==2?Items.STICK:AcademyItems.ENERGY_UNIT.get());
         EnergyStorage fe=new EnergyStorage(1000000);
-        DevNormalBlockEntity nativeBlock=null;
+        DevMachineBlockEntity nativeBlock=null;
         if(path==0||path==2) player.setItemInHand(InteractionHand.MAIN_HAND,item);
         else {player.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);h.getLevel().setBlock(pos,(path==1?AcademyBlocks.DEV_NORMAL.get():Blocks.GOLD_BLOCK).defaultBlockState(),3);}
-        if(path==1) nativeBlock=(DevNormalBlockEntity)h.getLevel().getBlockEntity(pos);
+        if(path==1) nativeBlock=(DevMachineBlockEntity)h.getLevel().getBlockEntity(pos);
         if(path==2) ITEMS.put(item,fe);
         if(path==3) {BLOCKS.put(pos,fe);h.getLevel().invalidateCapabilities(pos);}
         ChargingEffect effect=new ChargingEffect();

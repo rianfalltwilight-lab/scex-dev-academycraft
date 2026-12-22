@@ -1,16 +1,17 @@
 package com.mohistmc.academy.regression;
 
 import com.mohistmc.academy.capability.EnergyItemHelper;
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
 import com.mohistmc.academy.network.*;
 import com.mohistmc.academy.skill.*;
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
 import com.mohistmc.academy.skill.ability.meltdowner.MineRayBasicEffect;
 import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.skill.passive.VecDefense;
+import com.mohistmc.academy.utils.LoadedRaycast;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.DevMachineType;
 import com.mohistmc.academy.world.item.DeveloperPortable;
 import java.lang.reflect.Proxy;
 import java.util.Optional;
@@ -189,7 +190,7 @@ public final class CoreDeepAuditGameTests {
                     "Shift placement context loaded a cold hit cell or charged a rejected cast");
             BlockPos blast = BlockPos.containing(nearEdge, start.y, start.z);
             level.setBlock(blast, Blocks.GLASS.defaultBlockState(), 3);
-            var orb = new com.mohistmc.academy.entity.PlasmaOrbEntity(
+            var orb = new com.mohistmc.academy.world.entity.PlasmaOrbEntity(
                     com.mohistmc.academy.world.AcademyEntities.PLASMA_ORB.get(), level);
             orb.configureCharging(p, Vec3.atCenterOf(blast));
             h.assertTrue(level.addFreshEntity(orb) && orb.arm(Vec3.atCenterOf(blast), 0, 3), "Cold-edge plasma fixture rejected");

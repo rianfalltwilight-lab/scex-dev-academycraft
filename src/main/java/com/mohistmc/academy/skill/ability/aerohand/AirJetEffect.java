@@ -2,7 +2,7 @@ package com.mohistmc.academy.skill.ability.aerohand;
 
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;

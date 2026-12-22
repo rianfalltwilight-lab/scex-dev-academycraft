@@ -1,7 +1,7 @@
 package com.mohistmc.academy.regression;
 
 import com.mohistmc.academy.config.ACConfig;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.PlayerAbilityDataCodec;

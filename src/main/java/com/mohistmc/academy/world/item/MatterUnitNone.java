@@ -62,7 +62,7 @@ public class MatterUnitNone extends AcademyItem {
                 player.drop(result, false);
             }
             if(player instanceof net.minecraft.server.level.ServerPlayer sp)
-                com.mohistmc.academy.advancement.LegacyAdvancementBridge.award(sp,"default/phase_liquid");
+                com.mohistmc.academy.skill.LegacyAdvancementBridge.award(sp,"default/phase_liquid");
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

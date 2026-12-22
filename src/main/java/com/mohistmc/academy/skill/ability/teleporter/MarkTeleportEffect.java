@@ -1,6 +1,6 @@
 package com.mohistmc.academy.skill.ability.teleporter;
 
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
@@ -25,7 +25,7 @@ import static com.mohistmc.academy.utils.MathUtils.lerpf;
 public final class MarkTeleportEffect implements ChargingSkillEffect<Vec3>, MobCastable {
     public static double computeMaxDistance(float exp,float cp,int ticks){return Math.min((ticks+1)*2.0,Math.min(lerpf(25,60,exp),cp/lerpf(12,4,exp)));}
     @Override public String getId(){return "mark_teleport";}
-    @Override public boolean canStartCharging(ServerPlayer p,PlayerAbilityData d){return com.mohistmc.academy.config.DynamicSkillRules.enabled(getId());}
+    @Override public boolean canStartCharging(ServerPlayer p,PlayerAbilityData d){return com.mohistmc.academy.skill.DynamicSkillRules.enabled(getId());}
     /** 状态是当前标记的落点。 */
     @Override public boolean start(SkillCast<Vec3> cast){cast.state(cast.player().position());return true;}
     @Override public TickResult tick(SkillCast<Vec3> cast){
@@ -41,11 +41,11 @@ public final class MarkTeleportEffect implements ChargingSkillEffect<Vec3>, MobC
         Vec3 dest=cast.state(); // immutable last server-validated marker; do not release at a newer view ray
         BlockPos block=BlockPos.containing(dest);
         if(!LoadedRaycast.isLoaded(p.serverLevel(), block)||!TeleportDestinations.isSafe(p,p.serverLevel(),dest))return false;
-        double distance=p.position().distanceTo(dest);if(distance<3||!com.mohistmc.academy.config.DynamicSkillRules.payForced(d,getId(),(float)(distance*cpb),lerpf(40,20,exp)))return false;
+        double distance=p.position().distanceTo(dest);if(distance<3||!com.mohistmc.academy.skill.DynamicSkillRules.payForced(d,getId(),(float)(distance*cpb),lerpf(40,20,exp)))return false;
         ServerLevel level=p.serverLevel();
         TeleportSkillHelper.teleport(p,dest);
         level.playSound(null,p.getX(),p.getY(),p.getZ(),AcademySounds.TP_TP,SoundSource.PLAYERS,.5f,1f);
-        com.mohistmc.academy.config.DynamicSkillRules.addExp(p,d,getId(),(float)(.00018*distance));return true;
+        com.mohistmc.academy.skill.DynamicSkillRules.addExp(p,d,getId(),(float)(.00018*distance));return true;
     }
     @Override public boolean appliesBaseResourceCost(){return false;}
     @Override public boolean grantsActivationProficiency(){return false;}

@@ -1,5 +1,6 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.api.block.IWirelessGenerator;
 import com.mohistmc.academy.energy.api.block.IWirelessNode;
@@ -72,7 +73,7 @@ public record RequestNodesPacket(BlockPos machinePos) implements CustomPacketPay
                 ServerLevel level = player.serverLevel();
                 if (!(player.containerMenu instanceof AcademyMenu menu)
                         || !packet.machinePos().equals(menu.pos) || !menu.stillValid(player)) return;
-                if (!com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, packet.machinePos())
+                if (!com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, packet.machinePos())
                         || player.distanceToSqr(packet.machinePos().getX() + 0.5, packet.machinePos().getY() + 0.5,
                         packet.machinePos().getZ() + 0.5) > 64.0
                         || !level.mayInteract(player, packet.machinePos())) return;

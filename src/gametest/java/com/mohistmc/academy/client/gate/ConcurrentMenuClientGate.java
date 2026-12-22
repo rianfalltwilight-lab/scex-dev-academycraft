@@ -1,13 +1,13 @@
 package com.mohistmc.academy.client.gate;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.client.block.gui.BaseNodeGui;
+import com.mohistmc.academy.client.block.gui.NodeGui;
 import com.mohistmc.academy.gametest.ConcurrentGateState;
 import com.mohistmc.academy.gametest.ConcurrentMenuServerGate;
 import com.mohistmc.academy.network.ConnectToNodePacket;
 import com.mohistmc.academy.network.NodeConfigPacket;
 import com.mohistmc.academy.world.menu.AcademyMenu;
-import com.mohistmc.academy.world.menu.BaseNodeMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import java.nio.file.Files;
 import java.util.Optional;
 import net.minecraft.client.KeyMapping;
@@ -50,15 +50,15 @@ public final class ConcurrentMenuClientGate {
             if(!acted) {
                 switch(stage) {
                     case 1 -> {
-                        if(!(mc.player.containerMenu instanceof BaseNodeMenu menu) || !menu.actionSessionReady()
-                                || !(mc.screen instanceof BaseNodeGui<?> gui) || age<15) return;
+                        if(!(mc.player.containerMenu instanceof NodeMenu menu) || !menu.actionSessionReady()
+                                || !(mc.screen instanceof NodeGui gui) || age<15) return;
                         if(stale==null) stale=new NodeConfigPacket(menu.nextActionToken(),menu.pos,Optional.of("DelayedOld"),Optional.empty());
                         if(role.equals("a") && !gui.renameNodeForVisualGate("Concurrent-A")) return;
                         acted=true;
                     }
                     case 2 -> {
-                        if(!(mc.player.containerMenu instanceof BaseNodeMenu menu) || !menu.actionSessionReady()
-                                || !(mc.screen instanceof BaseNodeGui<?> gui) || age<10) return;
+                        if(!(mc.player.containerMenu instanceof NodeMenu menu) || !menu.actionSessionReady()
+                                || !(mc.screen instanceof NodeGui gui) || age<10) return;
                         if(role.equals("b")) {
                             if(!nameDraftPrepared) {
                                 if(!"Concurrent-A".equals(gui.displayedNodeNameForVisualGate())) return;
@@ -74,11 +74,11 @@ public final class ConcurrentMenuClientGate {
                         PacketDistributor.sendToServer(stale); acted=true;
                     }
                     case 4 -> {
-                        if(!(mc.player.containerMenu instanceof BaseNodeMenu menu) || !menu.actionSessionReady() || age<10) return;
+                        if(!(mc.player.containerMenu instanceof NodeMenu menu) || !menu.actionSessionReady() || age<10) return;
                         PacketDistributor.sendToServer(stale); acted=true;
                     }
                     case 5 -> {
-                        if(!(mc.player.containerMenu instanceof BaseNodeMenu menu) || !menu.actionSessionReady()) return;
+                        if(!(mc.player.containerMenu instanceof NodeMenu menu) || !menu.actionSessionReady()) return;
                         if(role.equals("a")) {
                             var low=menu.nextActionToken(); var high=menu.nextActionToken();
                             PacketDistributor.sendToServer(new NodeConfigPacket(high,menu.pos,Optional.of("OrderHigh"),Optional.empty()));
@@ -88,7 +88,7 @@ public final class ConcurrentMenuClientGate {
                         acted=true;
                     }
                     case 6 -> {
-                        if(!(mc.player.containerMenu instanceof BaseNodeMenu menu) || !menu.actionSessionReady() || age<10) return;
+                        if(!(mc.player.containerMenu instanceof NodeMenu menu) || !menu.actionSessionReady() || age<10) return;
                         if(role.equals("b")) PacketDistributor.sendToServer(new NodeConfigPacket(menu.nextActionToken(),menu.pos,Optional.of("Unauthorized"),Optional.empty()));
                         acted=true;
                     }
@@ -119,7 +119,7 @@ public final class ConcurrentMenuClientGate {
                 case 5,6 -> "OrderHigh";
                 default -> null;
             };
-            if(expectedDisplay!=null && (!(mc.screen instanceof BaseNodeGui<?> gui)
+            if(expectedDisplay!=null && (!(mc.screen instanceof NodeGui gui)
                     || !expectedDisplay.equals(gui.displayedNodeNameForVisualGate()))) return;
             String name="concurrent-"+role+"-stage-"+stage+".png";
             if(!captured) {

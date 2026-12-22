@@ -1,9 +1,9 @@
 package com.mohistmc.academy.skill.ability.electromaster;
 
 import com.mohistmc.academy.skill.ChargeSound;
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
@@ -101,7 +101,7 @@ public class MagMovementEffect implements ChargingSkillEffect<MagMovementEffect.
             double distance = cast.state().start().distanceTo(player.position());
             DynamicSkillRules.addExp(player, cast.data(), getId(), (float) Math.max(0.005, 0.0011 * distance));
         }
-        com.mohistmc.academy.advancement.LegacyAdvancementBridge.award(player, "electromaster/mag_movement");
+        com.mohistmc.academy.skill.LegacyAdvancementBridge.award(player, "electromaster/mag_movement");
     }
 
     private void moveTowards(ServerPlayer player, Vec3 targetPos) {

@@ -1,7 +1,7 @@
 package com.mohistmc.academy.skill.ability.electromaster;
 
-import com.mohistmc.academy.advancement.LegacyAdvancementBridge;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
+import com.mohistmc.academy.skill.LegacyAdvancementBridge;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;

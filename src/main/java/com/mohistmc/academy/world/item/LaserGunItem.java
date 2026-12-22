@@ -70,7 +70,7 @@ public final class LaserGunItem extends ExtraEnergyItem {
         Vec3 start = player.getEyePosition();
         Vec3 direction = player.getLookAngle().normalize();
         Vec3 end = start.add(direction.scale(8));
-        BlockHitResult result = com.mohistmc.academy.skill.ability.LoadedRaycast.clip(level, new ClipContext(start, end,
+        BlockHitResult result = com.mohistmc.academy.utils.LoadedRaycast.clip(level, new ClipContext(start, end,
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
         double beamLength = result.getType() == HitResult.Type.MISS ? 8 : start.distanceTo(result.getLocation());
         ExtraItemActions.beam((ServerLevel) level, start, direction, beamLength);

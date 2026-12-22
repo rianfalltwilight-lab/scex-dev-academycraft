@@ -355,9 +355,11 @@ public final class ACConfig {
 
     @SubscribeEvent
     public static void onLoad(final ModConfigEvent.Loading event) {
+        MachineConfig.markChanged();
     }
 
     @SubscribeEvent
     public static void onReload(final ModConfigEvent.Reloading event) {
+        MachineConfig.markChanged();
     }
 }

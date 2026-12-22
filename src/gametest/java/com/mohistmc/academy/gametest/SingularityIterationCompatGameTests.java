@@ -5,7 +5,7 @@ import com.mohistmc.academy.capability.EnergyItemHelper;
 import com.mohistmc.academy.capability.ExternalEnergyConversion;
 import com.mohistmc.academy.skill.ConductorArcs;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.EnergyBridgeOutputBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -81,7 +81,7 @@ public final class SingularityIterationCompatGameTests {
 
         BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(pos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        if (!(helper.getLevel().getBlockEntity(pos) instanceof BaseNodeBlockEntity node)) {
+        if (!(helper.getLevel().getBlockEntity(pos) instanceof NodeBlockEntity node)) {
             helper.fail("node fixture missing"); return;
         }
         node.setEnergy(0);

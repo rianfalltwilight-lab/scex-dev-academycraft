@@ -1,11 +1,12 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessNet;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
-import com.mohistmc.academy.world.menu.BaseNodeMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -54,13 +55,13 @@ public record RequestMatrixNetworksPacket(BlockPos nodePos) implements CustomPac
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
             ServerLevel level = player.serverLevel();
-            if (!(player.containerMenu instanceof BaseNodeMenu menu)
+            if (!(player.containerMenu instanceof NodeMenu menu)
                     || !packet.nodePos().equals(menu.pos) || !menu.stillValid(player)
-                    || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, packet.nodePos())
+                    || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, packet.nodePos())
                     || player.distanceToSqr(packet.nodePos().getX() + 0.5,
                     packet.nodePos().getY() + 0.5, packet.nodePos().getZ() + 0.5) > 64.0
                     || !level.mayInteract(player, packet.nodePos())
-                    || !(level.getBlockEntity(packet.nodePos()) instanceof BaseNodeBlockEntity node)) {
+                    || !(level.getBlockEntity(packet.nodePos()) instanceof NodeBlockEntity node)) {
                 return;
             }
 
@@ -104,7 +105,7 @@ public record RequestMatrixNetworksPacket(BlockPos nodePos) implements CustomPac
                 var matrixEndpoint = network.getMatrix();
                 if (!(matrixEndpoint instanceof MatrixBlockEntity matrix)) continue;
                 BlockPos matrixPos = matrix.getBlockPos();
-                if (!com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, matrixPos) || !level.mayInteract(player, matrixPos)) continue;
+                if (!com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, matrixPos) || !level.mayInteract(player, matrixPos)) continue;
                 boolean connected = network == linked;
                 if (!connected && (!matrix.isOperational()
                         || network.getLoad() >= network.getCapacity())) continue;
@@ -128,7 +129,7 @@ public record RequestMatrixNetworksPacket(BlockPos nodePos) implements CustomPac
         });
     }
 
-    private static void sendEmpty(ServerPlayer player, BaseNodeMenu menu, BlockPos nodePos) {
+    private static void sendEmpty(ServerPlayer player, NodeMenu menu, BlockPos nodePos) {
         CompoundTag response = new CompoundTag();
         response.put("networks", new ListTag());
         response.putInt("connectedIndex", -1);

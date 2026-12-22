@@ -1,7 +1,7 @@
 package com.mohistmc.academy.world;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.entity.PlasmaOrbEntity;
+import com.mohistmc.academy.world.entity.PlasmaOrbEntity;
 import com.mohistmc.academy.world.entity.CoinEntity;
 import com.mohistmc.academy.world.entity.MagManipBlockEntity;
 import com.mohistmc.academy.world.entity.EntitySilbarn;

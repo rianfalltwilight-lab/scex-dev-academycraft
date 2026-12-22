@@ -1,6 +1,6 @@
 package com.mohistmc.academy.world.effect;
 
-import com.mohistmc.academy.network.SafePayloadSender;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;

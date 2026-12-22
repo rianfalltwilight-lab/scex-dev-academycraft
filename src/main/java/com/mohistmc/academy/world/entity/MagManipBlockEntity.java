@@ -1,7 +1,7 @@
 package com.mohistmc.academy.world.entity;
 
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.*;

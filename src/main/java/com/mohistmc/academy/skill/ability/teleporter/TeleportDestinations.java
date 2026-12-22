@@ -1,6 +1,6 @@
 package com.mohistmc.academy.skill.ability.teleporter;
 
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;

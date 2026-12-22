@@ -2,8 +2,8 @@ package com.mohistmc.academy.skill;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.network.RegistryNames;
-import com.mohistmc.academy.network.SafePayloadSender;
 import com.mohistmc.academy.network.SyncAbilityPacket;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.utils.TrackedMap;
 import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;

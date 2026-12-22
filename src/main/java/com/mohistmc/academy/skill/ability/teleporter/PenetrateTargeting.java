@@ -1,6 +1,6 @@
 package com.mohistmc.academy.skill.ability.teleporter;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;

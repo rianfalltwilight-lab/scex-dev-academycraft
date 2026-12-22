@@ -1,5 +1,7 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.PayloadRateLimiter;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.TeleportLocation;
@@ -130,9 +132,9 @@ public record LocationTeleportActionPacket(int action, int index, String name) i
                     MAX_DESTINATION_CHUNKS))return false;
         }
         float distance=(float)Math.min(800,Math.sqrt(p.distanceToSqr(dest)));
-        float cp=com.mohistmc.academy.config.DynamicSkillRules.playerCp(d,skill.getId(),(200-50*exp)*(cross?2:1)*Math.max(8,(float)Math.sqrt(distance)));
-        float overload=com.mohistmc.academy.config.DynamicSkillRules.overload(skill.getId(),240);
-        if(!com.mohistmc.academy.config.DynamicSkillRules.enabled(skill.getId()))return false;
+        float cp=com.mohistmc.academy.skill.DynamicSkillRules.playerCp(d,skill.getId(),(200-50*exp)*(cross?2:1)*Math.max(8,(float)Math.sqrt(distance)));
+        float overload=com.mohistmc.academy.skill.DynamicSkillRules.overload(skill.getId(),240);
+        if(!com.mohistmc.academy.skill.DynamicSkillRules.enabled(skill.getId()))return false;
         // 1.0.7's UI preflight checked CP only; performWithForce then clamped
         // overload instead of rejecting a valid saved-location cast.
         if(!d.isDevMode()&&d.getCurrentCp()<cp)return false;
@@ -149,7 +151,7 @@ public record LocationTeleportActionPacket(int action, int index, String name) i
                             && d.getCurrentAbility() == skill.getCategory() && d.getPlayerLevel() >= skill.getLevel()
                             && !d.isOnCooldown(skill.getId()) && !AbilityInterferenceService.isInterfered(p)
                             && (d.isDevMode() || !d.isOverloadLocked())
-                            && com.mohistmc.academy.config.DynamicSkillRules.enabled(skill.getId())
+                            && com.mohistmc.academy.skill.DynamicSkillRules.enabled(skill.getId())
                             && index < d.teleportLocations().all().size() && l.equals(d.teleportLocations().all().get(index)),
                     () -> {
                         // Rebuild geometry, permissions, consent scope and prices after the asynchronous gap.
@@ -166,9 +168,9 @@ public record LocationTeleportActionPacket(int action, int index, String name) i
         if(!com.mohistmc.academy.skill.SkillCastGate.allow(p,skill))return false;
         boolean committed=commitMoves(moves,target);
         if(!committed)return false;
-        com.mohistmc.academy.advancement.LegacyAdvancementBridge.teleported(p);
+        com.mohistmc.academy.skill.LegacyAdvancementBridge.teleported(p);
         if(!d.consumeDynamicForced(cp,overload))return false;
-        com.mohistmc.academy.config.DynamicSkillRules.addExp(
+        com.mohistmc.academy.skill.DynamicSkillRules.addExp(
                 p,d,skill.getId(),legacyProficiencyIncrement(distance));
         d.setCooldown(skill.getId(),(int)(30-10*d.getProficiency(skill.getId())));
         return true;

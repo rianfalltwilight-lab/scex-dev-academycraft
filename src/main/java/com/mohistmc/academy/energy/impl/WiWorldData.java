@@ -1,5 +1,6 @@
 package com.mohistmc.academy.energy.impl;
 
+import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.energy.api.block.IWirelessGenerator;
 import com.mohistmc.academy.energy.api.block.IWirelessMatrix;
 import com.mohistmc.academy.energy.api.block.IWirelessNode;
@@ -11,14 +12,16 @@ import com.mohistmc.academy.energy.impl.VBlocks.VNReceiver;
 import com.mohistmc.academy.energy.impl.VBlocks.VWMatrix;
 import com.mohistmc.academy.energy.impl.VBlocks.VWNode;
 import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.HashCommon;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -30,7 +33,7 @@ import org.slf4j.Logger;
 
 /**
  * 维度级无线能源世界数据。
- * 存储所有 WirelessNet 和 NodeConn，每 tick 更新。
+ * 存储所有 WirelessNet 和 NodeConn，每 tick 更新醒着的那些；没有能量流动的会休眠（见 {@link SleepAware}）。
  */
 public class WiWorldData extends SavedData {
 
@@ -73,8 +76,18 @@ public class WiWorldData extends SavedData {
 
     private final Map<Long, Set<WirelessNet>> networksByChunk = new HashMap<>();
     private final Map<Long, Set<NodeConn>> nodesByChunk = new HashMap<>();
+    /** 矩阵或节点所在区块已加载的网络和连接。 */
     private final Set<WirelessNet> activeNetworks = new HashSet<>();
     private final Set<NodeConn> activeNodes = new HashSet<>();
+    /** 其中醒着的，只有它们每 tick 更新。 */
+    private final Set<WirelessNet> awakeNetworks = new HashSet<>();
+    private final Set<NodeConn> awakeNodes = new HashSet<>();
+
+    /** 每隔这么多 tick 把休眠的也检查一次，防止有没想到的变化没有通知。 */
+    private static final int RECHECK_TICKS = 100;
+    private long ticks;
+    private int machineConfigRevision;
+    private final Random random = new Random();
 
     public WiWorldData() {}
 
@@ -83,19 +96,53 @@ public class WiWorldData extends SavedData {
         level = owner;
         activeNetworks.clear();
         activeNodes.clear();
+        awakeNetworks.clear();
+        awakeNodes.clear();
         for (WirelessNet net : netList) {
             net.level = owner;
             if (net.ownerLoaded()) activeNetworks.add(net);
         }
         for (NodeConn conn : nodeList) if (conn.ownerLoaded()) activeNodes.add(conn);
+        wakeAll();
     }
 
     /** Chunk lifecycle changes only visit the owners indexed in that chunk. */
     void chunkStateChanged(long key, boolean loaded) {
-        var nets = networksByChunk.get(key);
-        if (nets != null) { if (loaded) activeNetworks.addAll(nets); else activeNetworks.removeAll(nets); }
-        var nodes = nodesByChunk.get(key);
-        if (nodes != null) { if (loaded) activeNodes.addAll(nodes); else activeNodes.removeAll(nodes); }
+        changeActive(networksByChunk.get(key), activeNetworks, awakeNetworks, loaded);
+        changeActive(nodesByChunk.get(key), activeNodes, awakeNodes, loaded);
+    }
+
+    private static <T> void changeActive(Set<T> owners, Set<T> active, Set<T> awake, boolean loaded) {
+        if (owners == null) return;
+        if (loaded) {
+            active.addAll(owners);
+            awake.addAll(owners);
+        } else {
+            active.removeAll(owners);
+            awake.removeAll(owners);
+        }
+    }
+
+    // ==================== 休眠 ====================
+
+    void sleep(WirelessNet net) { awakeNetworks.remove(net); }
+    void sleep(NodeConn conn) { awakeNodes.remove(conn); }
+    void wake(WirelessNet net) { if (activeNetworks.contains(net)) awakeNetworks.add(net); }
+    void wake(NodeConn conn) { if (activeNodes.contains(conn)) awakeNodes.add(conn); }
+
+    void wakeAll() {
+        awakeNetworks.addAll(activeNetworks);
+        awakeNodes.addAll(activeNodes);
+    }
+
+    /** 这一 tick 检查端点的顺序。只由 tick 数和 {@code salt} 决定，所以有没有休眠过都一样。返回的是副本。 */
+    <T> List<T> shuffled(List<T> endpoints, int salt) {
+        List<T> order = new ArrayList<>(endpoints);
+        if (order.size() > 1) {
+            random.setSeed(HashCommon.mix(ticks * 31 + salt));
+            Collections.shuffle(order, random);
+        }
+        return order;
     }
 
     void queueRemoval(WirelessNet net) { toRemove.add(net); }
@@ -195,6 +242,7 @@ public class WiWorldData extends SavedData {
     private void doRemoveNetwork(WirelessNet net) {
         netList.remove(net);
         activeNetworks.remove(net);
+        awakeNetworks.remove(net);
         var owners = networksByChunk.get(net.ownerChunk());
         if (owners != null && owners.remove(net) && owners.isEmpty()) networksByChunk.remove(net.ownerChunk());
         net.onCleanup(this);
@@ -205,7 +253,10 @@ public class WiWorldData extends SavedData {
         net.level = level;
         netList.add(net);
         networksByChunk.computeIfAbsent(net.ownerChunk(), key -> new HashSet<>()).add(net);
-        if (net.ownerLoaded()) activeNetworks.add(net);
+        if (net.ownerLoaded()) {
+            activeNetworks.add(net);
+            awakeNetworks.add(net);
+        }
         net.onCreate(this);
     }
 
@@ -273,13 +324,17 @@ public class WiWorldData extends SavedData {
     private void doAddNode(NodeConn conn) {
         nodeList.add(conn);
         nodesByChunk.computeIfAbsent(conn.ownerChunk(), key -> new HashSet<>()).add(conn);
-        if (conn.ownerLoaded()) activeNodes.add(conn);
+        if (conn.ownerLoaded()) {
+            activeNodes.add(conn);
+            awakeNodes.add(conn);
+        }
         conn.onAdded(this);
     }
 
     private void doRemoveNode(NodeConn conn) {
         nodeList.remove(conn);
         activeNodes.remove(conn);
+        awakeNodes.remove(conn);
         var owners = nodesByChunk.get(conn.ownerChunk());
         if (owners != null && owners.remove(conn) && owners.isEmpty()) nodesByChunk.remove(conn.ownerChunk());
         conn.onCleanup(this);
@@ -307,6 +362,9 @@ public class WiWorldData extends SavedData {
     // ==================== Tick ====================
 
     public void tick() {
+        int revision = MachineConfig.revision();
+        if (++ticks % RECHECK_TICKS == 0 || revision != machineConfigRevision) wakeAll();
+        machineConfigRevision = revision;
         tickNetwork();
         tickNode();
     }
@@ -318,9 +376,9 @@ public class WiWorldData extends SavedData {
             }
             toRemove.clear();
         }
-        if (activeNetworks.isEmpty()) return;
+        if (awakeNetworks.isEmpty()) return;
 
-        for (WirelessNet net : new ArrayList<>(activeNetworks)) {
+        for (WirelessNet net : new ArrayList<>(awakeNetworks)) {
             if (net.isDisposed()) {
                 toRemove.add(net);
             } else {
@@ -337,10 +395,10 @@ public class WiWorldData extends SavedData {
             }
             nToRemove.clear();
         }
-        if (activeNodes.isEmpty()) return;
+        if (awakeNodes.isEmpty()) return;
 
         // A provider callback may create a connection while this tick runs.
-        for (NodeConn conn : new ArrayList<>(activeNodes)) {
+        for (NodeConn conn : new ArrayList<>(awakeNodes)) {
             if (conn.isDisposed()) {
                 nToRemove.add(conn);
             } else {

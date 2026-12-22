@@ -41,7 +41,7 @@ final class ExtraItemActions {
     static double blockReach(ServerPlayer player, double range) {
         Vec3 start = player.getEyePosition();
         Vec3 end = start.add(player.getLookAngle().normalize().scale(range));
-        var hit = com.mohistmc.academy.skill.ability.LoadedRaycast.clip(player.level(),
+        var hit = com.mohistmc.academy.utils.LoadedRaycast.clip(player.level(),
                 new net.minecraft.world.level.ClipContext(start, end,
                         net.minecraft.world.level.ClipContext.Block.COLLIDER,
                         net.minecraft.world.level.ClipContext.Fluid.NONE, player));

@@ -1,8 +1,10 @@
 package com.mohistmc.academy.world.block.entity;
 
 import java.util.UUID;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 /** Shared authorization policy for player-owned AcademyCraft machines. */
@@ -45,19 +47,28 @@ public final class MachineOwnership {
 
     /** Machines whose owner controls inventory, topology, configuration, or protected placement. */
     public static boolean isProtectedMachine(BlockEntity machine) {
-        return machine instanceof BaseNodeBlockEntity
-                || machine instanceof MatrixBlockEntity
-                || machine instanceof AbilityInterfererBlockEntity
-                || machine instanceof WindGenMainBlockEntity;
+        return machine instanceof OwnedMachine;
     }
 
     /** Returns the authoritative owner, or {@code null} for a legacy unowned protected machine. */
     public static UUID ownerOf(BlockEntity machine) {
-        if (machine instanceof BaseNodeBlockEntity node) return node.getOwnerUUID();
-        if (machine instanceof MatrixBlockEntity matrix) return matrix.getOwnerUUID();
-        if (machine instanceof AbilityInterfererBlockEntity interferer) return interferer.getOwner();
-        if (machine instanceof WindGenMainBlockEntity wind) return wind.getOwnerUUID();
-        return null;
+        return machine instanceof OwnedMachine owned ? owned.getOwnerUUID() : null;
+    }
+
+    /** 界面上显示的主人：优先用名字，查不到名字时用 UUID，没有主人时是空字符串。 */
+    public static String ownerLabel(BlockEntity machine) {
+        UUID owner = ownerOf(machine);
+        if (owner == null) return "";
+        if (machine.getLevel() instanceof ServerLevel level) {
+            var online = level.getServer().getPlayerList().getPlayer(owner);
+            if (online != null) return online.getGameProfile().getName();
+            var profiles = level.getServer().getProfileCache();
+            if (profiles != null) {
+                var cached = profiles.get(owner);
+                if (cached.isPresent()) return cached.get().getName();
+            }
+        }
+        return owner.toString();
     }
 
     /**
@@ -68,21 +79,13 @@ public final class MachineOwnership {
      * player's machine as a side effect of an upgrade scan.</p>
      */
     public static MigrationResult migrateLegacyOwner(BlockEntity machine, ServerPlayer targetOwner) {
-        if (!isProtectedMachine(machine)) return MigrationResult.NOT_PROTECTED_MACHINE;
-        if (ownerOf(machine) != null || targetOwner == null) return MigrationResult.ALREADY_OWNED;
+        if (!(machine instanceof OwnedMachine owned)) return MigrationResult.NOT_PROTECTED_MACHINE;
+        if (owned.getOwnerUUID() != null || targetOwner == null) return MigrationResult.ALREADY_OWNED;
 
-        if (machine instanceof BaseNodeBlockEntity node) {
-            node.setOwnerUUID(targetOwner.getUUID());
-        } else if (machine instanceof MatrixBlockEntity matrix) {
-            matrix.setOwnerUUID(targetOwner.getUUID());
-        } else if (machine instanceof AbilityInterfererBlockEntity interferer) {
-            interferer.assignOwnerForMigration(targetOwner);
-        } else if (machine instanceof WindGenMainBlockEntity wind) {
-            wind.setOwnerUUID(targetOwner.getUUID());
-        }
+        owned.assignOwner(targetOwner);
         if (machine.getLevel() != null && !machine.getLevel().isClientSide()) {
             machine.getLevel().sendBlockUpdated(machine.getBlockPos(), machine.getBlockState(),
-                    machine.getBlockState(), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+                    machine.getBlockState(), Block.UPDATE_CLIENTS);
         }
         return MigrationResult.CLAIMED;
     }

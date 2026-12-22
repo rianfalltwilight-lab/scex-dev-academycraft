@@ -1,10 +1,10 @@
 package com.mohistmc.academy.skill.ability.electromaster;
 
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
@@ -33,7 +33,7 @@ import net.minecraft.world.level.ClipContext;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
@@ -75,7 +75,7 @@ public class ArcGenEffect implements SkillEffect, MobCastable {
         ArcOutcome outcome = arc(player, player.serverLevel(), exp, player.getEyePosition(), player.getLookAngle(),
                 true, true);
         if (outcome.fished()) {
-            com.mohistmc.academy.advancement.LegacyAdvancementBridge.award(player,"electromaster/arc_gen");
+            com.mohistmc.academy.skill.LegacyAdvancementBridge.award(player,"electromaster/arc_gen");
         }
 
         float expIncr = 0f;

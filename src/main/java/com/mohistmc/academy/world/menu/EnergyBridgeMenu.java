@@ -1,40 +1,28 @@
 package com.mohistmc.academy.world.menu;
 
+import com.mohistmc.academy.capability.ExternalEnergyConversion;
 import com.mohistmc.academy.world.AcademyMenus;
 import com.mohistmc.academy.world.block.entity.EnergyBridgeBlockEntity;
 import com.mohistmc.academy.world.block.entity.EnergyBridgeInputBlockEntity;
+import java.util.function.IntSupplier;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ContainerData;
-import net.minecraft.world.inventory.SimpleContainerData;
 
 /** Zero-slot menu carrying the authoritative bridge buffer into its wireless UI. */
 public final class EnergyBridgeMenu extends AcademyMenu {
-    private final ContainerData data;
+    private final IntSupplier storedFe;
+    private final IntSupplier maxFe;
+    private final IntSupplier input;
 
     public EnergyBridgeMenu(int windowId, Inventory inventory, FriendlyByteBuf buffer) {
         super(AcademyMenus.ENERGY_BRIDGE_MENU.get(), windowId, inventory, buffer, false);
-        if (!inventory.player.level().isClientSide()
-                && inventory.player.level().getBlockEntity(pos) instanceof EnergyBridgeBlockEntity bridge) {
-            data = new ContainerData() {
-                @Override public int get(int index) {
-                    return switch (index) {
-                        case 0 -> bridge.getStoredFe();
-                        case 1 -> EnergyBridgeBlockEntity.maxFe();
-                        case 2 -> bridge instanceof EnergyBridgeInputBlockEntity ? 1 : 0;
-                        default -> 0;
-                    };
-                }
-                @Override public void set(int index, int value) {}
-                @Override public int getCount() { return 3; }
-            };
-        } else {
-            data = new SimpleContainerData(3);
-        }
-        addDataSlots(data);
+        var bridge = machine(EnergyBridgeBlockEntity.class);
+        storedFe = synced(bridge, EnergyBridgeBlockEntity::getStoredFe);
+        maxFe = synced(bridge, be -> EnergyBridgeBlockEntity.maxFe());
+        input = synced(bridge, be -> be instanceof EnergyBridgeInputBlockEntity ? 1 : 0);
     }
 
-    public double getStoredIf() { return Math.max(0, data.get(0)) / (double) com.mohistmc.academy.capability.ExternalEnergyConversion.fePerIf(); }
-    public double getMaxIf() { return Math.max(1, data.get(1)) / (double) com.mohistmc.academy.capability.ExternalEnergyConversion.fePerIf(); }
-    public boolean isInput() { return data.get(2) != 0; }
+    public double getStoredIf() { return Math.max(0, storedFe.getAsInt()) / (double) ExternalEnergyConversion.fePerIf(); }
+    public double getMaxIf() { return Math.max(1, maxFe.getAsInt()) / (double) ExternalEnergyConversion.fePerIf(); }
+    public boolean isInput() { return input.getAsInt() != 0; }
 }

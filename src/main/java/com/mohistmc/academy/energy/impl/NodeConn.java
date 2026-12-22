@@ -9,8 +9,6 @@ import com.mohistmc.academy.energy.impl.VBlocks.VNNode;
 import com.mohistmc.academy.energy.impl.VBlocks.VNReceiver;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -19,9 +17,9 @@ import org.slf4j.Logger;
 
 /**
  * 节点连接 —— 一个节点 + M 个发电机 + K 个接收器。
- * 每 tick 先从发电机收集能量到节点，再从节点分配能量到接收器。
+ * 每 tick 先从发电机收集能量到节点，再从节点分配能量到接收器；什么都不动时休眠，直到某个端点变化。
  */
-public class NodeConn {
+public class NodeConn implements Sleeper {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -29,6 +27,8 @@ public class NodeConn {
     private final VNNode node;
 
     private boolean disposed = false;
+    /** 这一 tick 里有机器连上或断开过，结果还不稳定，不能休眠。 */
+    private boolean relinked;
     private final List<VNReceiver> receivers = new ArrayList<>();
     private final List<VNGenerator> generators = new ArrayList<>();
 
@@ -134,18 +134,16 @@ public class NodeConn {
         // can replace the authoritative edge immediately without duplicates.
         if (!receivers.contains(receiver)) receivers.add(receiver);
         data.nodeLookup.put(receiver, this);
-        data.setDirty();
+        changed();
         return true;
     }
-
-    void removeReceiver(VNReceiver receiver) { unlinkReceiver(receiver); }
 
     /** Unlink exactly one machine; all other machines keep their connection. */
     public boolean unlinkReceiver(VNReceiver receiver) {
         if (receiver == null) return false;
         data.nodeLookup.remove(receiver, this);
         boolean removed = receivers.removeIf(receiver::equals);
-        if (removed) data.setDirty();
+        if (removed) changed();
         return removed;
     }
 
@@ -157,19 +155,25 @@ public class NodeConn {
         if (old != null) old.unlinkGenerator(generator);
         if (!generators.contains(generator)) generators.add(generator);
         data.nodeLookup.put(generator, this);
-        data.setDirty();
+        changed();
         return true;
     }
-
-    void removeGenerator(VNGenerator generator) { unlinkGenerator(generator); }
 
     public boolean unlinkGenerator(VNGenerator generator) {
         if (generator == null) return false;
         data.nodeLookup.remove(generator, this);
         boolean removed = generators.removeIf(generator::equals);
-        if (removed) data.setDirty();
+        if (removed) changed();
         return removed;
     }
+
+    /** 连着的机器变了：要存档，也要重新检查。 */
+    private void changed() {
+        relinked = true;
+        data.setDirty();
+        wake();
+    }
+
     private boolean checkRange(VBlock<?> block) {
         IWirelessNode inode = node.get(getLevel());
         if (inode == null) return false;
@@ -199,66 +203,99 @@ public class NodeConn {
 
     // ==================== Tick ====================
 
+    @Override
+    public void wake() { data.wake(this); }
+
     void tick() {
         if (disposed) return;
         Level level = getLevel();
-        if (!node.isLoaded(level)) return;
-        IWirelessNode iNode = node.get(level);
-        if (iNode == null || (generators.isEmpty() && receivers.isEmpty())) {
+        IWirelessNode hub = node.get(level);
+        if (hub == null) {
+            if (node.isLoaded(level)) dispose();
+            return;
+        }
+        if (generators.isEmpty() && receivers.isEmpty()) {
             dispose();
             return;
         }
-        double transferLeft = EnergyBoundary.transfer(iNode.getBandwidth());
+        relinked = false;
+        boolean idle = collect(hub, level);
+        idle &= distribute(hub, level);
+        if (idle && !relinked && !disposed && watchEndpoints(hub, level)) data.sleep(this);
+    }
 
-        // Callbacks may unlink/rebind users or create another connection. Each
-        // endpoint present at the start of this phase is considered at most once.
-        if (!generators.isEmpty()) {
-            List<VNGenerator> generatorSnapshot = new ArrayList<>(generators);
-            if (generatorSnapshot.size() > 1) Collections.shuffle(generatorSnapshot);
-            for (VNGenerator generator : generatorSnapshot) {
-                if (transferLeft <= 0 || disposed) break;
-                if (data.nodeLookup.get(generator) != this || !generator.isLoaded(level)) continue;
-                IWirelessGenerator source = generator.get(level);
-                if (source == null) {
-                    removeGenerator(generator);
-                    continue;
-                }
-                double max = EnergyBoundary.energy(iNode.getMaxEnergy());
-                double current = EnergyBoundary.bounded(iNode.getEnergy(), max);
-                double required = Math.min(transferLeft,
-                        Math.min(EnergyBoundary.transfer(source.getBandwidth()), max - current));
-                if (required <= 0) continue;
-                double raw = source.getProvidedEnergy(required);
-                double amount = EnergyBoundary.bounded(raw, required);
-                if (raw != amount) LOGGER.warn("Energy input overflow for generator {}", source);
-                if (amount > 0) iNode.setEnergy(current + amount);
-                transferLeft -= amount;
-            }
-        }
+    private boolean watchEndpoints(IWirelessNode hub, Level level) {
+        if (!SleepAware.watch(hub, this)) return false;
+        for (VNGenerator generator : generators) if (!SleepAware.watch(generator.get(level), this)) return false;
+        for (VNReceiver receiver : receivers) if (!SleepAware.watch(receiver.get(level), this)) return false;
+        return true;
+    }
 
-        if (!receivers.isEmpty() && !disposed) {
-            transferLeft = EnergyBoundary.transfer(iNode.getBandwidth());
-            List<VNReceiver> receiverSnapshot = new ArrayList<>(receivers);
-            if (receiverSnapshot.size() > 1) Collections.shuffle(receiverSnapshot);
-            for (VNReceiver receiver : receiverSnapshot) {
-                if (transferLeft <= 0 || disposed) break;
-                if (data.nodeLookup.get(receiver) != this || !receiver.isLoaded(level)) continue;
-                IWirelessReceiver target = receiver.get(level);
-                if (target == null) {
-                    removeReceiver(receiver);
-                    continue;
-                }
-                double max = EnergyBoundary.energy(iNode.getMaxEnergy());
-                double current = EnergyBoundary.bounded(iNode.getEnergy(), max);
-                double give = Math.min(current,
-                        Math.min(transferLeft, EnergyBoundary.transfer(target.getBandwidth())));
-                give = Math.min(EnergyBoundary.transfer(target.getRequiredEnergy()), give);
-                if (give <= 0) continue;
-                double remainder = EnergyBoundary.bounded(target.injectEnergy(give), give);
-                double accepted = give - remainder;
-                if (accepted > 0) iNode.setEnergy(current - accepted);
-                transferLeft -= accepted;
+    // Callbacks may unlink/rebind users or create another connection. Each
+    // endpoint present at the start of a phase is considered at most once.
+
+    /**
+     * 从发电机收集能量。返回 true 表示每个发电机都已加载，而且什么都没动；
+     * 端点不变的话下一 tick 的结果也一样，和检查的先后顺序无关。
+     */
+    private boolean collect(IWirelessNode hub, Level level) {
+        if (generators.isEmpty()) return true;
+        double transferLeft = EnergyBoundary.transfer(hub.getBandwidth());
+        if (transferLeft <= 0) return false;
+        double max = EnergyBoundary.energy(hub.getMaxEnergy());
+        boolean idle = true;
+        List<VNGenerator> order = data.shuffled(generators, node.hashCode());
+        for (int i = 0; i < order.size() && transferLeft > 0 && !disposed; i++) {
+            VNGenerator generator = order.get(i);
+            IWirelessGenerator source = data.nodeLookup.get(generator) == this ? generator.get(level) : null;
+            if (source == null) {
+                idle = false;
+                if (data.nodeLookup.get(generator) == this && generator.isLoaded(level)) unlinkGenerator(generator);
+                continue;
             }
+            double current = EnergyBoundary.bounded(hub.getEnergy(), max);
+            double required = Math.min(transferLeft,
+                    Math.min(EnergyBoundary.transfer(source.getBandwidth()), max - current));
+            if (required <= 0) continue;
+            double raw = source.getProvidedEnergy(required);
+            double amount = EnergyBoundary.bounded(raw, required);
+            if (raw != amount) LOGGER.warn("Energy input overflow for generator {}", source);
+            if (amount <= 0) continue;
+            idle = false;
+            hub.setEnergy(current + amount);
+            transferLeft -= amount;
         }
+        return idle;
+    }
+
+    /** 把能量分给用电机器；返回值和 {@link #collect} 相同。 */
+    private boolean distribute(IWirelessNode hub, Level level) {
+        if (receivers.isEmpty()) return true;
+        double transferLeft = EnergyBoundary.transfer(hub.getBandwidth());
+        if (transferLeft <= 0) return false;
+        double max = EnergyBoundary.energy(hub.getMaxEnergy());
+        boolean idle = true;
+        List<VNReceiver> order = data.shuffled(receivers, node.hashCode());
+        for (int i = 0; i < order.size() && transferLeft > 0 && !disposed; i++) {
+            VNReceiver receiver = order.get(i);
+            IWirelessReceiver target = data.nodeLookup.get(receiver) == this ? receiver.get(level) : null;
+            if (target == null) {
+                idle = false;
+                if (data.nodeLookup.get(receiver) == this && receiver.isLoaded(level)) unlinkReceiver(receiver);
+                continue;
+            }
+            double current = EnergyBoundary.bounded(hub.getEnergy(), max);
+            double give = Math.min(current,
+                    Math.min(transferLeft, EnergyBoundary.transfer(target.getBandwidth())));
+            if (give > 0) give = Math.min(EnergyBoundary.transfer(target.getRequiredEnergy()), give);
+            if (give <= 0) continue;
+            double remainder = EnergyBoundary.bounded(target.injectEnergy(give), give);
+            double accepted = give - remainder;
+            if (accepted <= 0) continue;
+            idle = false;
+            hub.setEnergy(current - accepted);
+            transferLeft -= accepted;
+        }
+        return idle;
     }
 }

@@ -5,7 +5,7 @@ import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.block.CatEngine;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.CatEngineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -31,7 +31,7 @@ public final class CatEngineGameTests {
         }
 
         cat.tick(helper.getLevel(), pos, helper.getLevel().getBlockState(pos));
-        if (cat.getMaxStorage() != 2_000 || cat.getBandwidth() != 200
+        if (cat.getMaxEnergyStored() != 2_000 || cat.getBandwidth() != 200
                 || cat.getStoredEnergy() != 500 || cat.getThisTickGeneration() != 500) {
             helper.fail("Cat Engine no longer matches the 1.0.7 2000/200/500 energy contract");
             return;
@@ -52,7 +52,7 @@ public final class CatEngineGameTests {
         level.setBlock(catPos, AcademyBlocks.CAT_ENGINE.get().defaultBlockState(), 3);
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         if (!(level.getBlockEntity(catPos) instanceof CatEngineBlockEntity cat)
-                || !(level.getBlockEntity(nodePos) instanceof BaseNodeBlockEntity node)) {
+                || !(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)) {
             helper.fail("Cat Engine/node fixtures failed to place");
             return;
         }

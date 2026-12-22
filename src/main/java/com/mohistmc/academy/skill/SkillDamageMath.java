@@ -1,7 +1,6 @@
 package com.mohistmc.academy.skill;
 
 import com.mohistmc.academy.config.ACConfig;
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.world.AcademyAttributes;
 import javax.annotation.Nullable;
 import net.minecraft.world.entity.Entity;

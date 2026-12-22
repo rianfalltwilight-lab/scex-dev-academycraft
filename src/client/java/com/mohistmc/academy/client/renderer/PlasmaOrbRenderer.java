@@ -1,7 +1,7 @@
 package com.mohistmc.academy.client.renderer;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.entity.PlasmaOrbEntity;
+import com.mohistmc.academy.world.entity.PlasmaOrbEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;

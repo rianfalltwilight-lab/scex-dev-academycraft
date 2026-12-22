@@ -43,7 +43,7 @@ public final class AbilityInterfererGameTests {
         target.setGameMode(GameType.SURVIVAL);
         owner.setPos(pos.getX() + 1.5, pos.getY() + 0.5, pos.getZ() + 0.5);
         target.setPos(pos.getX() + 2.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-        machine.assignOwnerOnPlacement(owner);
+        machine.assignOwner(owner);
         machine.setEnergy(1_000);
         machine.setEnabled(true);
         machine.serverTick();

@@ -5,7 +5,7 @@ import com.mohistmc.academy.client.gui.AcademyBaseUI;
 import com.mohistmc.academy.client.gui.InfoArea;
 import com.mohistmc.academy.network.InitMatrixPacket;
 import com.mohistmc.academy.network.MatrixConfigPacket;
-import com.mohistmc.academy.network.NetworkInputLimits;
+import com.mohistmc.academy.utils.NetworkInputLimits;
 import com.mohistmc.academy.world.menu.MatrixMenu;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;

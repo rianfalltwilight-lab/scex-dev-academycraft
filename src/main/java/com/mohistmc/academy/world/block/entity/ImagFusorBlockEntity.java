@@ -1,31 +1,30 @@
 package com.mohistmc.academy.world.block.entity;
 
+import com.mohistmc.academy.capability.EnergyItemHelper;
 import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.crafting.AcademyRecipeTypes;
 import com.mohistmc.academy.crafting.ImagFusorRecipe;
 import com.mohistmc.academy.crafting.ImagFusorRecipeInput;
-import com.mohistmc.academy.energy.api.block.IWirelessReceiver;
 import com.mohistmc.academy.world.AcademyBlockEntities;
 import com.mohistmc.academy.world.AcademyFluids;
-import com.mohistmc.academy.capability.EnergyItemHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.items.IItemHandler;
-import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.NotNull;
 
 /**
- * 想象熔炉方块实体 —— 可实现 IWirelessReceiver 从 IF 能源网络获取能量。
+ * 想象熔炉方块实体 —— 从 IF 能源网络获取能量。
  * @author Mgazul
  */
-public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements IWirelessReceiver {
+public class ImagFusorBlockEntity extends ProcessorBlockEntity {
 
     public static final int INPUT_SLOT = 0;
     public static final int OUTPUT_SLOT = 1;
@@ -40,21 +39,32 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
     public static final double CONSUME_PER_TICK = 12;
     public static final double MAX_ENERGY = 2000;
 
-    private static double maxEnergy() { return MachineConfig.FUSOR_BUFFER.get(); }
-
     private int processingTime = 0;
     private ImagFusorRecipe processingRecipe;
     private final RecipeManager.CachedCheck<ImagFusorRecipeInput, ImagFusorRecipe> recipeCheck =
             RecipeManager.createCheck(AcademyRecipeTypes.IMAG_FUSOR.get());
-    private double energy = 0;
     private final FluidTank tank = new FluidTank(MAX_FLUID,
             fs -> fs.getFluid() == AcademyFluids.PHASE_LIQUID.get()) {
         @Override protected void onContentsChanged() { markMachineChanged(); }
     };
 
+    /** 上面放原料和相位液，侧面放电池，下面取成品、空容器和电池。 */
+    private final SidedItems items = new SidedItems(
+            itemView(new int[]{INPUT_SLOT, FLUID_INPUT_SLOT}, false), itemView(new int[]{ENERGY_INPUT_SLOT}, false),
+            itemView(new int[]{OUTPUT_SLOT, EMPTY_UNIT_SLOT, ENERGY_INPUT_SLOT}, true),
+            itemView(new int[]{INPUT_SLOT, OUTPUT_SLOT, FLUID_INPUT_SLOT, ENERGY_INPUT_SLOT, EMPTY_UNIT_SLOT}, true));
+
     public ImagFusorBlockEntity(BlockPos pos, BlockState state) {
         super(AcademyBlockEntities.IMAG_FUSOR.get(), pos, state);
-        setItems(NonNullList.withSize(getContainerSize(), ItemStack.EMPTY));
+    }
+
+    private IItemHandler itemView(int[] slots, boolean extract) {
+        return new MachineAutomationItems(this, slots, this::isValidAutomationInput,
+                (slot, stack) -> extract, () -> true);
+    }
+
+    public IItemHandler getHandlerForSide(Direction side) {
+        return items.get(side);
     }
 
     @Override
@@ -77,34 +87,14 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
         ItemStack input = getItems().get(INPUT_SLOT);
         if (input.isEmpty()) return 0;
         return recipeCheck.getRecipeFor(new ImagFusorRecipeInput(input), level)
-                .map(net.minecraft.world.item.crafting.RecipeHolder::value)
+                .map(RecipeHolder::value)
                 .map(ImagFusorRecipe::phaseLiquid)
                 .orElse(0);
     }
 
-    // ==================== IWirelessReceiver ====================
-
     @Override
-    public double getRequiredEnergy() {
-        return Math.max(0, maxEnergy() - energy);
-    }
-
-    @Override
-    public double injectEnergy(double amt) {
-        if (!Double.isFinite(amt) || amt <= 0) return amt;
-        double accepted = Math.max(0, Math.min(amt, maxEnergy() - energy));
-        energy += accepted;
-        if (accepted > 0) markMachineChanged();
-        return amt - accepted;
-    }
-
-    @Override
-    public double pullEnergy(double amt) {
-        if (!Double.isFinite(amt) || amt <= 0) return 0;
-        double pulled = Math.min(amt, energy);
-        energy -= pulled;
-        if (pulled > 0) markMachineChanged();
-        return pulled;
+    public double getMaxEnergy() {
+        return MachineConfig.FUSOR_BUFFER.get();
     }
 
     @Override
@@ -112,25 +102,14 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
         return MachineConfig.FUSOR_BANDWIDTH.get();
     }
 
-    // ==================== Tick ====================
-
     public void tick() {
         if (level == null || level.isClientSide) return;
 
         if (PhaseFluidContainers.emptyOne(getItems(), FLUID_INPUT_SLOT, EMPTY_UNIT_SLOT, tank))
             markMachineChanged();
 
-        double maxEnergy = maxEnergy();
-        if (energy > maxEnergy) {
-            energy = maxEnergy;
-            markMachineChanged();
-        }
-        ItemStack battery = getItems().get(ENERGY_INPUT_SLOT);
-        if (EnergyItemHelper.isEnergyItem(battery) && energy < maxEnergy) {
-            int gained = EnergyItemHelper.extractEnergy(battery,
-                    Math.min((int) Math.floor(maxEnergy - energy), (int) getBandwidth()), false);
-            if (gained > 0) injectEnergy(gained);
-        }
+        clampEnergy();
+        chargeFromBattery(ENERGY_INPUT_SLOT);
 
         ItemStack input = getItems().get(INPUT_SLOT);
         ItemStack output = getItems().get(OUTPUT_SLOT);
@@ -142,7 +121,7 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
         }
 
         ImagFusorRecipe recipe = recipeCheck.getRecipeFor(new ImagFusorRecipeInput(input), level)
-                .map(net.minecraft.world.item.crafting.RecipeHolder::value).orElse(null);
+                .map(RecipeHolder::value).orElse(null);
         // CachedCheck resolves its last ID in the current RecipeManager and checks
         // matches again. A changed input or datapack replacement starts a new job.
         if (recipe == null && processingRecipe != null && processingRecipe.input().test(input)) {
@@ -184,7 +163,7 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
         processingTime++;
         if (processingTime >= recipe.processTime()) {
             processingTime = 0;
-            tank.drain(recipe.phaseLiquid(), net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+            tank.drain(recipe.phaseLiquid(), IFluidHandler.FluidAction.EXECUTE);
             input.shrink(recipe.inputCount());
             if (output.isEmpty()) {
                 getItems().set(OUTPUT_SLOT, result.copy());
@@ -194,8 +173,6 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
             markMachineChanged();
         }
     }
-
-    // ==================== NBT ====================
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider provider) {
@@ -213,7 +190,6 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
         // Keep the legacy saved progress; the first tick binds it to a current
         // matching recipe. Recipe objects are runtime-only and never persisted.
         processingRecipe = null;
-        energy = MachineStateSanitizer.clampFinite((float) tag.getDouble("energy"), (float) maxEnergy());
     }
 
     @Override
@@ -222,32 +198,9 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
         tag.putInt("fluidAmount", tank.getFluidAmount());
         tag.put("tank", tank.writeToNBT(provider, new CompoundTag()));
         tag.putInt("processingTime", processingTime);
-        tag.putDouble("energy", energy);
     }
 
     public FluidTank getFluidTank() { return tank; }
-    public double getEnergy() { return energy; }
-    public double getMaxEnergy() { return maxEnergy(); }
-
-    // ==================== Legacy sided automation ====================
-
-    private final IItemHandler handlerTop = new SidedItems(
-            new int[]{INPUT_SLOT, FLUID_INPUT_SLOT}, false);
-    private final IItemHandler handlerBottom = new SidedItems(
-            new int[]{OUTPUT_SLOT, EMPTY_UNIT_SLOT, ENERGY_INPUT_SLOT}, true);
-    private final IItemHandler handlerSide = new SidedItems(
-            new int[]{ENERGY_INPUT_SLOT}, false);
-    private final IItemHandler handlerInternal = new SidedItems(
-            new int[]{INPUT_SLOT, OUTPUT_SLOT, FLUID_INPUT_SLOT, ENERGY_INPUT_SLOT, EMPTY_UNIT_SLOT}, true);
-
-    public IItemHandler getHandlerForSide(Direction side) {
-        if (side == null) return handlerInternal;
-        return switch (side) {
-            case UP -> handlerTop;
-            case DOWN -> handlerBottom;
-            default -> handlerSide;
-        };
-    }
 
     private boolean isValidAutomationInput(int machineSlot, ItemStack stack) {
         if (stack.isEmpty()) return false;
@@ -259,71 +212,6 @@ public class ImagFusorBlockEntity extends AcademyContainerBlockEntity implements
             case ENERGY_INPUT_SLOT -> EnergyItemHelper.isEnergyItem(stack);
             default -> false;
         };
-    }
-
-    private final class SidedItems implements IItemHandler {
-        private final int[] slots;
-        private final boolean canExtract;
-
-        private SidedItems(int[] slots, boolean canExtract) {
-            this.slots = slots;
-            this.canExtract = canExtract;
-        }
-
-        @Override public int getSlots() { return slots.length; }
-
-        @Override @NotNull public ItemStack getStackInSlot(int slot) {
-            return validIndex(slot) ? getItems().get(slots[slot]) : ItemStack.EMPTY;
-        }
-
-        @Override @NotNull public ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-            if (!validIndex(slot) || stack.isEmpty() || !isItemValid(slot, stack)) return stack;
-            int machineSlot = slots[slot];
-            ItemStack existing = getItems().get(machineSlot);
-            int limit = Math.min(stack.getMaxStackSize(), getSlotLimit(slot));
-            if (existing.isEmpty()) {
-                int moved = Math.min(limit, stack.getCount());
-                if (!simulate) {
-                    ItemStack inserted = stack.copy();
-                    inserted.setCount(moved);
-                    getItems().set(machineSlot, inserted);
-                    markMachineChanged();
-                }
-                ItemStack remainder = stack.copy();
-                remainder.shrink(moved);
-                return remainder;
-            }
-            if (!ItemStack.isSameItemSameComponents(existing, stack)) return stack;
-            int moved = Math.min(stack.getCount(), Math.max(0, limit - existing.getCount()));
-            if (moved <= 0) return stack;
-            if (!simulate) { existing.grow(moved); markMachineChanged(); }
-            ItemStack remainder = stack.copy();
-            remainder.shrink(moved);
-            return remainder;
-        }
-
-        @Override @NotNull public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            if (!validIndex(slot) || !canExtract || amount <= 0) return ItemStack.EMPTY;
-            ItemStack existing = getItems().get(slots[slot]);
-            if (existing.isEmpty()) return ItemStack.EMPTY;
-            int moved = Math.min(amount, existing.getCount());
-            ItemStack extracted = existing.copy();
-            extracted.setCount(moved);
-            if (!simulate) {
-                existing.shrink(moved);
-                if (existing.isEmpty()) getItems().set(slots[slot], ItemStack.EMPTY);
-                markMachineChanged();
-            }
-            return extracted;
-        }
-
-        @Override public int getSlotLimit(int slot) { return 64; }
-
-        @Override public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-            return validIndex(slot) && isValidAutomationInput(slots[slot], stack);
-        }
-
-        private boolean validIndex(int slot) { return !isRemoved() && slot >= 0 && slot < slots.length; }
     }
 
     public static boolean canAcceptOutput(ItemStack existing, ItemStack result) {

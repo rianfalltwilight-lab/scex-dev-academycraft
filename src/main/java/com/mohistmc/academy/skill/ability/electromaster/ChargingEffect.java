@@ -1,9 +1,9 @@
 package com.mohistmc.academy.skill.ability.electromaster;
 
 import com.mohistmc.academy.skill.ChargeSound;
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 import com.mohistmc.academy.capability.EnergyItemHelper;
 import com.mohistmc.academy.capability.ExternalEnergyConversion;

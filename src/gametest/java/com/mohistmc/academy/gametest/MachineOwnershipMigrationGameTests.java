@@ -3,7 +3,7 @@ package com.mohistmc.academy.gametest;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.block.entity.WindGenMainBlockEntity;
 import java.util.UUID;
@@ -34,12 +34,12 @@ public final class MachineOwnershipMigrationGameTests {
         level.setBlock(windPos, AcademyBlocks.WINDGEN_MAIN.get().defaultBlockState(), 3);
         level.setBlock(existingPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
 
-        BaseNodeBlockEntity node = (BaseNodeBlockEntity) level.getBlockEntity(nodePos);
+        NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodePos);
         MatrixBlockEntity matrix = (MatrixBlockEntity) level.getBlockEntity(matrixPos);
         AbilityInterfererBlockEntity interferer =
                 (AbilityInterfererBlockEntity) level.getBlockEntity(interfererPos);
         WindGenMainBlockEntity wind = (WindGenMainBlockEntity) level.getBlockEntity(windPos);
-        BaseNodeBlockEntity existing = (BaseNodeBlockEntity) level.getBlockEntity(existingPos);
+        NodeBlockEntity existing = (NodeBlockEntity) level.getBlockEntity(existingPos);
         if (node == null || matrix == null || interferer == null || wind == null || existing == null) {
             helper.fail("ownership migration fixture did not create every protected block entity");
             return;
@@ -68,7 +68,7 @@ public final class MachineOwnershipMigrationGameTests {
         UUID migratedOwner = player.getUUID();
         if (!migratedOwner.equals(node.getOwnerUUID())
                 || !migratedOwner.equals(matrix.getOwnerUUID())
-                || !migratedOwner.equals(interferer.getOwner())
+                || !migratedOwner.equals(interferer.getOwnerUUID())
                 || !migratedOwner.equals(wind.getOwnerUUID())
                 || !existingOwner.equals(existing.getOwnerUUID())) {
             helper.fail("migration did not assign all ownerless machines or overwrote a live owner");

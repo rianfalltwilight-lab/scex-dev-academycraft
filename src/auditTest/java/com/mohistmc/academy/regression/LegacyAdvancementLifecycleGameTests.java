@@ -1,7 +1,7 @@
 package com.mohistmc.academy.regression;
 
-import com.mohistmc.academy.advancement.LegacyAdvancementBridge;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
+import com.mohistmc.academy.skill.LegacyAdvancementBridge;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;

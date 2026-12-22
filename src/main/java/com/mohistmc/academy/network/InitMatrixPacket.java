@@ -1,5 +1,7 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.NetworkInputLimits;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
@@ -52,7 +54,7 @@ public record InitMatrixPacket(MenuActionToken actionToken, BlockPos pos, String
                     ServerLevel level = player.serverLevel();
                     if (!(player.containerMenu instanceof MatrixMenu menu)
                             || !packet.pos().equals(menu.pos) || !menu.stillValid(player) || !menu.acceptAction(packet.actionToken(), player)) return;
-                    if (!com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, packet.pos())
+                    if (!com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, packet.pos())
                             || player.distanceToSqr(packet.pos().getX() + 0.5, packet.pos().getY() + 0.5,
                             packet.pos().getZ() + 0.5) > 64.0
                             || !level.mayInteract(player, packet.pos())) return;

@@ -1,5 +1,6 @@
 package com.mohistmc.academy.gametest;
 
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.capability.BandwidthFeView;
 import com.mohistmc.academy.capability.ExternalEnergyConversion;
@@ -7,8 +8,8 @@ import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.config.BalanceProfile;
 import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
 import com.mohistmc.academy.world.block.entity.SolarGenBlockEntity;
 import com.mohistmc.academy.world.item.DeveloperPortable;
 import com.mohistmc.academy.world.item.EnergyUnit;
@@ -54,7 +55,7 @@ public final class ModernEnergyGameTests {
         IEnergyStorage dev = place(helper, new BlockPos(1, 1, 1), AcademyBlocks.DEV_NORMAL.get());
         check(dev instanceof BandwidthFeView, "developer FE face missing");
         check(dev.canReceive() && !dev.canExtract(), "developer must only receive");
-        var devBe = (DevNormalBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(new BlockPos(1, 1, 1)));
+        var devBe = (DevMachineBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(new BlockPos(1, 1, 1)));
         int bandwidthFe = (int) devBe.getBandwidth() * ratio;
         check(dev.receiveEnergy(1_000_000, false) == bandwidthFe, "developer took more than its bandwidth");
         check(dev.receiveEnergy(1_000_000, false) == 0, "per-tick budget not shared between calls");
@@ -72,7 +73,7 @@ public final class ModernEnergyGameTests {
             check(place(helper, new BlockPos(5, 1, 3), block) != null, block + " has no FE face");
         }
         IEnergyStorage node = place(helper, new BlockPos(1, 1, 4), AcademyBlocks.NODE_BASIC.get());
-        var nodeBe = (BaseNodeBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(new BlockPos(1, 1, 4)));
+        var nodeBe = (NodeBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(new BlockPos(1, 1, 4)));
         nodeBe.setEnergy(0);
         int nodeBandwidthFe = (int) nodeBe.getBandwidth() * ratio;
         check(node.receiveEnergy(1_000_000, false) == nodeBandwidthFe && (int) nodeBe.getEnergy() == nodeBe.getBandwidth(),
@@ -86,7 +87,7 @@ public final class ModernEnergyGameTests {
         withProfile(BalanceProfile.LEGACY, () -> {
             check(MachineConfig.NODE_BASIC.maxEnergy.get() == MachineConfig.NODE_BASIC.maxEnergy.configured(), "legacy node");
             check(EnergyUnit.maxEnergy() == EnergyUnit.MAX_ENERGY, "legacy energy unit");
-            check(DevNormalBlockEntity.maxEnergy() == DevNormalBlockEntity.MAX_ENERGY, "legacy developer");
+            check(DevMachineBlockEntity.maxEnergy(DevMachineType.NORMAL) == DevMachineBlockEntity.NORMAL_MAX_ENERGY, "legacy developer");
         });
         withProfile(BalanceProfile.MODERN, () -> {
             check(MachineConfig.NODE_BASIC.maxEnergy.get() == 10 * MachineConfig.NODE_BASIC.maxEnergy.configured(),
@@ -99,7 +100,7 @@ public final class ModernEnergyGameTests {
             check(MachineConfig.FE_PER_IF.get() == 4, "fePerIf must not scale");
             check(EnergyUnit.maxEnergy() == 10 * EnergyUnit.MAX_ENERGY && DeveloperPortable.maxEnergy() == 100_000,
                     "item energy");
-            check(DevNormalBlockEntity.maxEnergy() == 10 * DevNormalBlockEntity.MAX_ENERGY, "developer buffer");
+            check(DevMachineBlockEntity.maxEnergy(DevMachineType.NORMAL) == 10 * DevMachineBlockEntity.NORMAL_MAX_ENERGY, "developer buffer");
         });
         helper.succeed();
     }

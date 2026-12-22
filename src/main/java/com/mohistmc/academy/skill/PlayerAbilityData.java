@@ -1,7 +1,6 @@
 package com.mohistmc.academy.skill;
 
 import com.mohistmc.academy.config.ACConfig;
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.data.ProgressionData;
 import com.mohistmc.academy.terminal.TerminalData;
 import com.mohistmc.academy.tutorial.TutorialProgress;

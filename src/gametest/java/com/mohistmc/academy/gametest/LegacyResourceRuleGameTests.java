@@ -1,9 +1,9 @@
 package com.mohistmc.academy.gametest;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEventHandler;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;

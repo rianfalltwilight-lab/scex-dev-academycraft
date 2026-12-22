@@ -1,7 +1,7 @@
 package com.mohistmc.academy.skill;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.network.PayloadRateLimiter;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;

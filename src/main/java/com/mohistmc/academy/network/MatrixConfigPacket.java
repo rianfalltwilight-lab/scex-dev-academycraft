@@ -2,6 +2,9 @@ package com.mohistmc.academy.network;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
+import com.mohistmc.academy.utils.NetworkInputLimits;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.menu.MatrixMenu;
 import io.netty.buffer.ByteBuf;
@@ -44,7 +47,7 @@ public record MatrixConfigPacket(MenuActionToken actionToken, BlockPos matrixPos
                     || packet.ssid().isEmpty() && packet.password().isEmpty()
                     || !PayloadRateLimiter.allow(player.getUUID(), "matrix_config",
                     level.getGameTime(), 20, 4)
-                    || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, packet.matrixPos())
+                    || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, packet.matrixPos())
                     || !level.mayInteract(player, packet.matrixPos())
                     || !(level.getBlockEntity(packet.matrixPos()) instanceof MatrixBlockEntity matrix)
                     || !matrix.canManage(player) || !matrix.isInitialized()) {
@@ -70,7 +73,7 @@ public record MatrixConfigPacket(MenuActionToken actionToken, BlockPos matrixPos
     static void reply(ServerPlayer player, MenuActionToken token, BlockPos pos, boolean accepted) {
         if (token == null || !(player.containerMenu instanceof MatrixMenu menu)
                 || !pos.equals(menu.pos) || !menu.stillValid(player)
-                || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(player.level(), pos)
+                || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(player.level(), pos)
                 || !(player.level().getBlockEntity(pos) instanceof MatrixBlockEntity matrix)) return;
         SafePayloadSender.send(player, new MatrixConfigResultPacket(token, pos, accepted,
                 matrix.getSSID().substring(0, Math.min(matrix.getSSID().length(), NetworkInputLimits.SSID))));

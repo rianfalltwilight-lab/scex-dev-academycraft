@@ -1,6 +1,6 @@
 package com.mohistmc.academy.skill.ability.teleporter;
 
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import net.minecraft.core.BlockPos;
@@ -14,7 +14,7 @@ final class TeleportSkillHelper {
     private TeleportSkillHelper() {}
 
     static boolean consume(PlayerAbilityData data, String skillId, float cp, float overload) {
-        return com.mohistmc.academy.config.DynamicSkillRules.tryPay(data,skillId,cp,overload);
+        return com.mohistmc.academy.skill.DynamicSkillRules.tryPay(data,skillId,cp,overload);
     }
 
     static boolean safe(ServerPlayer player, Vec3 feet) {
@@ -39,7 +39,7 @@ final class TeleportSkillHelper {
     static void teleport(ServerPlayer player, Vec3 feet) {
         if (player.isPassenger()) player.stopRiding();
         player.teleportTo(feet.x, feet.y, feet.z);
-        com.mohistmc.academy.advancement.LegacyAdvancementBridge.teleported(player);
+        com.mohistmc.academy.skill.LegacyAdvancementBridge.teleported(player);
         player.fallDistance = 0;
     }
 }

@@ -1,20 +1,31 @@
 package com.mohistmc.academy.world.menu;
 
+import com.mohistmc.academy.capability.EnergyItemHelper;
+import com.mohistmc.academy.network.MenuActionToken;
+import com.mohistmc.academy.utils.LoadedChunks;
 import com.mohistmc.academy.world.block.entity.AcademyContainerBlockEntity;
+import java.util.UUID;
+import java.util.function.IntSupplier;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.StackedContents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.StackedContentsCompatible;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import org.jetbrains.annotations.Nullable;
 
 public abstract class AcademyMenu extends AbstractContainerMenu {
 
@@ -33,34 +44,35 @@ public abstract class AcademyMenu extends AbstractContainerMenu {
     /** 翻页时是否禁用槽位交互(机器页=0 激活,无线页=1 禁用) */
     private boolean slotsActive = true;
     private final BlockEntity boundEntity;
-    private com.mohistmc.academy.network.MenuActionToken.Session actionSession;
+    private MenuActionToken.Session actionSession;
 
     /** UUIDs travel as eight signed-short container data words plus a ready marker. */
     private void initializeActionSession() {
         actionSession = inv.player.level().isClientSide()
-                ? new com.mohistmc.academy.network.MenuActionToken.Session()
-                : new com.mohistmc.academy.network.MenuActionToken.Session(java.util.UUID.randomUUID());
-        addDataSlots(new net.minecraft.world.inventory.ContainerData() {
+                ? new MenuActionToken.Session()
+                : new MenuActionToken.Session(UUID.randomUUID());
+        addDataSlots(new ContainerData() {
             @Override public int get(int index) { return actionSession.word(index); }
             @Override public void set(int index, int value) { actionSession.receiveWord(index, value); }
             @Override public int getCount() {
-                return com.mohistmc.academy.network.MenuActionToken.Session.WORD_COUNT;
+                return MenuActionToken.Session.WORD_COUNT;
             }
         });
     }
 
     public boolean actionSessionReady() { return actionSession.ready(); }
-    public com.mohistmc.academy.network.MenuActionToken nextActionToken() {
+    public MenuActionToken nextActionToken() {
         return actionSession.next(containerId);
     }
 
     /** Each viewer has its own stream. Closing/reopening, death, dimension
      * changes and replacing the block invalidate that viewer's authority. */
-    public boolean acceptAction(com.mohistmc.academy.network.MenuActionToken token,
-                                net.minecraft.server.level.ServerPlayer player) {
+    public boolean acceptAction(MenuActionToken token,
+                                ServerPlayer player) {
         return player == inv.player && player.containerMenu == this && player.isAlive()
                 && stillValid(player) && actionSession.accept(token, containerId);
     }
+
     public AcademyMenu(MenuType<?> menuType, int windowId, Inventory inv, FriendlyByteBuf data, boolean hasInventory) {
         super(menuType, windowId);
         this.inv = inv;
@@ -80,6 +92,45 @@ public abstract class AcademyMenu extends AbstractContainerMenu {
         }
         container.reloadItems();
         initializeActionSession();
+    }
+
+    /** 服务端取这个菜单绑定的机器；客户端或类型不对时是 {@code null}。 */
+    @Nullable
+    protected final <T extends AcademyContainerBlockEntity> T machine(Class<T> type) {
+        return !inv.player.level().isClientSide() && type.isInstance(boundEntity) ? type.cast(boundEntity) : null;
+    }
+
+    /**
+     * 同步给客户端的一个整数：服务端从机器读取，客户端返回最近收到的值。
+     * NeoForge 按完整的 32 位发送，不用拆成高低两半。
+     */
+    protected final <T> IntSupplier synced(@Nullable T machine, ToIntFunction<? super T> value) {
+        DataSlot slot = machine == null ? DataSlot.standalone() : new DataSlot() {
+            @Override public int get() { return value.applyAsInt(machine); }
+            @Override public void set(int ignored) {}
+        };
+        addDataSlot(slot);
+        return slot::get;
+    }
+
+    /** 能量这类小数在界面上只显示整数部分；无效值当作 0。 */
+    protected static int whole(double value) {
+        return Double.isFinite(value) && value > 0 ? (int) Math.min(Integer.MAX_VALUE, value) : 0;
+    }
+
+    protected final Slot addInputSlot(int index, int x, int y, Predicate<ItemStack> accepts) {
+        return addAcademySlot(new Slot(container, index, x, y) {
+            @Override public boolean mayPlace(ItemStack item) { return accepts.test(item); }
+        });
+    }
+
+    protected final Slot addBatterySlot(int index, int x, int y) {
+        return addInputSlot(index, x, y, EnergyItemHelper::isEnergyItem);
+    }
+
+    /** 只能取出的槽位。 */
+    protected final Slot addOutputSlot(int index, int x, int y) {
+        return addInputSlot(index, x, y, item -> false);
     }
 
     /** 返回方块位置(与 Return 框架的 getPos 一致) */
@@ -119,7 +170,7 @@ public abstract class AcademyMenu extends AbstractContainerMenu {
             }
 
             @Override
-            public boolean mayPickup(net.minecraft.world.entity.player.Player player) {
+            public boolean mayPickup(Player player) {
                 return slot.mayPickup(player);
             }
 
@@ -141,7 +192,6 @@ public abstract class AcademyMenu extends AbstractContainerMenu {
         container.addSlot(paged);
         return paged;
     }
-
 
     @Override
     public boolean stillValid(Player p_38874_) {
@@ -253,7 +303,7 @@ public abstract class AcademyMenu extends AbstractContainerMenu {
         }
 
         public AcademyContainerBlockEntity getBlockEntity(AcademyMenu menu) {
-            if (menu != null && menu.pos != null && com.mohistmc.academy.world.block.LoadedMachineChunks.contains(menu.inv.player.level(), menu.pos)) {
+            if (menu != null && menu.pos != null && LoadedChunks.contains(menu.inv.player.level(), menu.pos)) {
                 BlockEntity entity = menu.inv.player.level().getBlockEntity(menu.pos);
                 if (entity == menu.boundEntity() && entity instanceof AcademyContainerBlockEntity blockEntity && !blockEntity.isRemoved()) {
                     return blockEntity;
@@ -292,7 +342,7 @@ public abstract class AcademyMenu extends AbstractContainerMenu {
         @Override
         public boolean stillValid(Player p_18946_) {
             if (p_18946_.level().isClientSide()) return true;
-            boolean loaded = menu.pos != null && com.mohistmc.academy.world.block.LoadedMachineChunks.contains(p_18946_.level(), menu.pos);
+            boolean loaded = menu.pos != null && LoadedChunks.contains(p_18946_.level(), menu.pos);
             BlockEntity current = !loaded ? null
                     : p_18946_.level().getBlockEntity(menu.pos);
             boolean valid = loaded && menu.boundEntity() != null && getBlockEntity(this.menu) != null
@@ -338,6 +388,4 @@ public abstract class AcademyMenu extends AbstractContainerMenu {
             }
         }
     }
-
-
 }

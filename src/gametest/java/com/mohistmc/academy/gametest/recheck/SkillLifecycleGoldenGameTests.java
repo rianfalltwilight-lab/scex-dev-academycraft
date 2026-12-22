@@ -139,6 +139,8 @@ public final class SkillLifecycleGoldenGameTests {
         level.random.setSeed(1);
         var session = RecheckPlayers.connect(helper);
         ServerPlayer player = session.player();
+        // 刚传送过来，上一 tick 的位置还在世界出生点；超电磁炮从那里开火会打中别的测试留下的玩家。
+        player.setOldPosAndRot();
         var data = player.getData(AcademyAttachments.PLAYER_ABILITY);
         BlockPos front = player.blockPosition().offset(0, 1, 6);
         BlockPos machine = player.blockPosition().offset(3, 0, 0);

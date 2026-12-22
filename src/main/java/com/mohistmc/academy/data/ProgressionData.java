@@ -1,12 +1,12 @@
 package com.mohistmc.academy.data;
 
-import com.mohistmc.academy.config.BalanceProfile;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mohistmc.academy.config.BalanceProfile;
+import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.skill.AbilityCategory;
-import com.mohistmc.academy.world.block.DevMachineType;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -68,6 +68,7 @@ public final class ProgressionData extends SyncedJsonData {
             out.put(profile, builder.build());
         }
         perProfile = Map.copyOf(out);
+        MachineConfig.markChanged();
     }
 
     private static void apply(Builder builder, Map<ResourceLocation, JsonElement> files) {
@@ -93,7 +94,7 @@ public final class ProgressionData extends SyncedJsonData {
     // ---- machines (balance profile multipliers over the [machines] config; 1 in 1.0.7) -------------
 
     /** Multiplier for one category of machine numbers; see {@code MachineConfig.Scale}. */
-    public static float machineScale(com.mohistmc.academy.config.MachineConfig.Scale scale) {
+    public static float machineScale(MachineConfig.Scale scale) {
         Values v = values();
         return switch (scale) {
             case NONE -> 1;

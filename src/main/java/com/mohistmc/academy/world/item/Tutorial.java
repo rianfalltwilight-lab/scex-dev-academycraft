@@ -31,7 +31,7 @@ public class Tutorial extends Item {
                 data.terminal().installApp(AppRegistry.TUTORIAL.getAppId());
             }
             data.syncTo(player);
-            com.mohistmc.academy.network.SafePayloadSender.send((ServerPlayer) player, new OpenTutorialGuiPacket());
+            com.mohistmc.academy.utils.SafePayloadSender.send((ServerPlayer) player, new OpenTutorialGuiPacket());
         }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
     }

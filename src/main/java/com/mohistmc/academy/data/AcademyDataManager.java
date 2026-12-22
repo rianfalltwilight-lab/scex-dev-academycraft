@@ -1,7 +1,7 @@
 package com.mohistmc.academy.data;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.network.SafePayloadSender;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;

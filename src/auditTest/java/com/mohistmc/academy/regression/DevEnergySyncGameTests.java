@@ -1,9 +1,10 @@
 package com.mohistmc.academy.regression;
 
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.network.*;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.DevMachineType;
-import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
@@ -79,7 +80,7 @@ public final class DevEnergySyncGameTests {
         try {
             BlockPos pos = h.absolutePos(new BlockPos(4, 2, 2));
             h.getLevel().setBlockAndUpdate(pos, AcademyBlocks.DEV_NORMAL.get().defaultBlockState());
-            var machine = (DevNormalBlockEntity)h.getLevel().getBlockEntity(pos);
+            var machine = (DevMachineBlockEntity)h.getLevel().getBlockEntity(pos);
             h.assertTrue(machine != null, "Developer BE fixture missing");
             machine.setEnergy(1_000);
             UUID first = DevLearningSessionManager.issue(owner.player, DevMachineType.NORMAL, Optional.of(pos));

@@ -1,4 +1,5 @@
 package com.mohistmc.academy.gametest;
+import com.mohistmc.academy.world.block.NodeType;
 import com.mohistmc.academy.energy.impl.*;
 import com.mohistmc.academy.network.*;
 import com.mohistmc.academy.world.*;
@@ -31,7 +32,7 @@ public final class MatrixNetworkFlowGameTests {
         level.setBlock(aPos.east(),AcademyBlocks.RF_INPUT.get().defaultBlockState(),3);
         level.setBlock(bPos.south(),AcademyBlocks.RF_OUTPUT.get().defaultBlockState(),3);
         var matrix=(MatrixBlockEntity)level.getBlockEntity(mp);
-        var a=(BaseNodeBlockEntity)level.getBlockEntity(aPos);var b=(BaseNodeBlockEntity)level.getBlockEntity(bPos);
+        var a=(NodeBlockEntity)level.getBlockEntity(aPos);var b=(NodeBlockEntity)level.getBlockEntity(bPos);
         var input=(EnergyBridgeInputBlockEntity)level.getBlockEntity(aPos.east());
         var output=(EnergyBridgeOutputBlockEntity)level.getBlockEntity(bPos.south());
         ServerPlayer player=h.makeMockServerPlayerInLevel();
@@ -46,12 +47,12 @@ public final class MatrixNetworkFlowGameTests {
         require(matrix.isOperational(),"INIT did not establish operational network");
         var data=WiWorldData.get(level);var net=data.getNetwork(matrix);
         require(net!=null&&net.getPassword().equals("matrix-secret"),"private network absent");
-        for(var node:new BaseNodeBlockEntity[]{a,b}) {
+        for(var node:new NodeBlockEntity[]{a,b}) {
             var pos=node.getBlockPos();
             require(data.rangeSearch(pos.getX(),pos.getY(),pos.getZ(),node.getRange(),20).contains(net),"private matrix undiscoverable");
             player.setPos(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5);
             buf=new FriendlyByteBuf(Unpooled.buffer()).writeBlockPos(pos);
-            NodeBasicMenu nm;try{nm=new NodeBasicMenu(41,player.getInventory(),buf);}finally{buf.release();}
+            NodeMenu nm;try{nm=new NodeMenu(NodeType.BASIC, 41,player.getInventory(),buf);}finally{buf.release();}
             player.containerMenu=nm;
             ConnectNodeToMatrixPacket.handle(new ConnectNodeToMatrixPacket(nm.nextActionToken(),pos,mp,Optional.of("wrong")),context(player));
             require(data.getNetwork(node)==null,"wrong password accepted");

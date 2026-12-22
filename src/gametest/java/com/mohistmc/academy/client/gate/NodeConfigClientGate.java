@@ -1,13 +1,13 @@
 package com.mohistmc.academy.client.gate;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.client.block.gui.BaseNodeGui;
+import com.mohistmc.academy.client.block.gui.NodeGui;
 import com.mohistmc.academy.client.gui.AcademyBaseUI;
 import com.mohistmc.academy.client.gui.InfoArea;
 import com.mohistmc.academy.gametest.NodeConfigGateState;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.menu.AcademyMenu;
-import com.mohistmc.academy.world.menu.BaseNodeMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -119,7 +119,7 @@ public final class NodeConfigClientGate {
 
     /** Hold an artificial old mirror through actual render frames, including screenshot completion. */
     private static boolean maintainStaleMirror(Minecraft mc) throws Exception {
-        if (mc.level == null || !(mc.level.getBlockEntity(NODE) instanceof BaseNodeBlockEntity node)) return false;
+        if (mc.level == null || !(mc.level.getBlockEntity(NODE) instanceof NodeBlockEntity node)) return false;
         setField(node, "nodeName", "Unnamed");
         Field revision = optionalField(node.getClass(), "configRevision");
         if (revision != null) {
@@ -139,26 +139,26 @@ public final class NodeConfigClientGate {
                 && !NodeConfigGateState.read("a-ack.txt").trim().equals("12");
     }
     @SubscribeEvent public static void beforeRender(ScreenEvent.Render.Pre event) {
-        if (!staleRenderActive() || !(event.getScreen() instanceof BaseNodeGui<?>)) return;
+        if (!staleRenderActive() || !(event.getScreen() instanceof NodeGui)) return;
         try { maintainStaleMirror(Minecraft.getInstance()); }
         catch (Exception fixtureFailure) { failure = "stale mirror render fixture: " + fixtureFailure; completed = true; }
     }
     @SubscribeEvent public static void afterRender(ScreenEvent.Render.Post event) {
-        if (staleRenderActive() && event.getScreen() instanceof BaseNodeGui<?>) ++stage12Renders;
+        if (staleRenderActive() && event.getScreen() instanceof NodeGui) ++stage12Renders;
     }
-    private static boolean ackSettled(BaseNodeGui<?> gui, boolean name) throws Exception {
+    private static boolean ackSettled(NodeGui gui, boolean name) throws Exception {
         Field pending = optionalField(gui.getClass(), name ? "pendingNameToken" : "pendingPasswordToken");
         // The baseline predates receipts. Record unavailable in evidence without inventing an auth failure.
         return pending == null || pending.get(gui) == null
                 && !Boolean.TRUE.equals(field(gui, name ? "nodeNameEdited" : "passwordEdited"));
     }
-    private static String ackDescription(BaseNodeGui<?> gui, boolean name) throws Exception {
+    private static String ackDescription(NodeGui gui, boolean name) throws Exception {
         Field pending = optionalField(gui.getClass(), name ? "pendingNameToken" : "pendingPasswordToken");
         return pending == null ? "UNAVAILABLE" : "pending=" + (pending.get(gui) != null)
                 + ",dirty=" + field(gui, name ? "nodeNameEdited" : "passwordEdited");
     }
     private static boolean ownerStep(Minecraft mc, int stage) throws Exception {
-        if (!(mc.screen instanceof BaseNodeGui<?> gui) || !(mc.player.containerMenu instanceof BaseNodeMenu menu)
+        if (!(mc.screen instanceof NodeGui gui) || !(mc.player.containerMenu instanceof NodeMenu menu)
                 || !NODE.equals(menu.pos) || gui.getMenu() != menu || !menu.actionSessionReady()) return false;
         if (!acted) {
             switch (stage) {
@@ -243,7 +243,7 @@ public final class NodeConfigClientGate {
         }
     }
 
-    private static void edit(BaseNodeGui<?> gui, BaseNodeMenu menu, boolean name, String value) throws Exception {
+    private static void edit(NodeGui gui, NodeMenu menu, boolean name, String value) throws Exception {
         int panelX = number(field(gui, "infoPanelX"));
         if (panelX == Integer.MIN_VALUE) throw new IllegalStateException("node property panel has not rendered");
         int top = number(field(gui, "topPos"));
@@ -317,7 +317,7 @@ public final class NodeConfigClientGate {
     private static boolean isConnected(AcademyBaseUI<?> gui, NodeView node) throws Exception {
         return node != null && number(field(gui, "activeNode")) == node.index;
     }
-    private static boolean hasPassword(BaseNodeMenu menu) throws Exception {
+    private static boolean hasPassword(NodeMenu menu) throws Exception {
         Object configured = invoke(menu, "hasPasswordConfigured");
         if (!(configured instanceof Boolean value)) throw new IllegalStateException("hasPasswordConfigured is not boolean");
         return value;
@@ -329,8 +329,8 @@ public final class NodeConfigClientGate {
     private static String describe(Minecraft mc, String role) throws Exception {
         if (mc.screen == null || mc.player == null) return "screen=" + mc.screen;
         String base = "screen=" + mc.screen.getClass().getSimpleName() + " menu=" + mc.player.containerMenu.containerId;
-        if (role.equals("a") && mc.screen instanceof BaseNodeGui<?> gui && mc.player.containerMenu instanceof BaseNodeMenu menu) {
-            String mirror = mc.level.getBlockEntity(NODE) instanceof BaseNodeBlockEntity node ? node.getNodeName() : "absent";
+        if (role.equals("a") && mc.screen instanceof NodeGui gui && mc.player.containerMenu instanceof NodeMenu menu) {
+            String mirror = mc.level.getBlockEntity(NODE) instanceof NodeBlockEntity node ? node.getNodeName() : "absent";
             return base + " opening=" + menu.getInitialNodeName() + " menuName=" + menu.getCurrentNodeName()
                     + " displayed=" + field(gui, "nodeNameInput") + " mirror=" + mirror
                     + " hasPassword=" + optionalInvoke(menu, "hasPasswordConfigured")

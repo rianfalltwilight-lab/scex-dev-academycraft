@@ -4,7 +4,7 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.api.mob.AcademyMobAbilities;
 import com.mohistmc.academy.api.mob.AcademyMobAbilities.CastOptions;
 import com.mohistmc.academy.api.mob.AcademyMobAbilities.Result;
-import com.mohistmc.academy.entity.PlasmaOrbEntity;
+import com.mohistmc.academy.world.entity.PlasmaOrbEntity;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;

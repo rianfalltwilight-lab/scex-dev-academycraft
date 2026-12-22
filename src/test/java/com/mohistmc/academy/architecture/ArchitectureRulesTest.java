@@ -1,5 +1,8 @@
 package com.mohistmc.academy.architecture;
 
+import com.mohistmc.academy.skill.DynamicSkillRules;
+import com.mohistmc.academy.world.entity.PlasmaOrbEntity;
+import com.mohistmc.academy.skill.LegacyAdvancementBridge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -85,6 +88,41 @@ final class ArchitectureRulesTest {
                 && !name.startsWith(MOD + "client/")).toList(), "client classes live in the client package");
     }
 
+    /** 从下到上；每个包只能用排在它前面的包。空字符串是入口类 AcademyCraft，由它把各部分接起来。 */
+    private static final List<String> LAYERS = List.of("utils", "config", "data", "energy", "crafting", "capability", "terminal",
+            "api", "world", "skill", "tutorial", "network", "worldgen", "command", "compat", "mixin", "listener", "");
+
+    /** 还没拆开的反向依赖，数字是有几对类。只许变小：拆掉一些后把数字改小，新代码不要往上加。 */
+    private static final Map<String, Integer> UPWARD = Map.of(
+            "config -> data", 3, "data -> skill", 5, "energy -> api", 1, "api -> skill", 14,
+            "world -> skill", 55, "world -> network", 23, "skill -> tutorial", 3, "skill -> network", 17);
+
+    @Test
+    void packagesOnlyDependOnTheLayersBelowThem() {
+        Map<String, Set<String>> upward = new TreeMap<>();
+        for (ClassNode owner : SHARED.values()) {
+            int from = layer(owner.name);
+            owner.accept(new ClassRemapper(new ClassNode(), new Remapper() {
+                @Override public String map(String type) {
+                    if (type.startsWith(MOD) && layer(type) > from)
+                        upward.computeIfAbsent(LAYERS.get(from) + " -> " + LAYERS.get(layer(type)), key -> new TreeSet<>())
+                                .add((owner.name + " -> " + type).replace(MOD, "").replaceAll("\\$\\w+", ""));
+                    return type;
+                }
+            }));
+        }
+        Map<String, Integer> counts = new TreeMap<>();
+        upward.forEach((layers, classes) -> counts.put(layers, classes.size()));
+        assertEquals(new TreeMap<>(UPWARD), counts, () -> "dependencies on a higher layer: " + upward);
+    }
+
+    private static int layer(String type) {
+        String path = type.substring(MOD.length());
+        int layer = LAYERS.indexOf(path.substring(0, Math.max(0, path.indexOf('/'))));
+        assertTrue(layer >= 0, () -> "add the package of " + type + " to LAYERS");
+        return layer;
+    }
+
     @Test
     void damageAlwaysGoesThroughAcademyDamageHelper() {
         // 只有它检查 PvP 开关、领地保护和伤害事件。super.hurt 是实体自己的受伤处理，不算。
@@ -110,7 +148,7 @@ final class ArchitectureRulesTest {
     @Test
     void skillsThatPayThemselvesDoNotAlsoPayTheBaseCost() {
         Set<String> paidTwice = new HashSet<>();
-        for (String payer : callers(call -> call.owner.equals(MOD + "config/DynamicSkillRules") && call.name.equals("tryPay"))) {
+        for (String payer : callers(call -> call.owner.equals(MOD + "skill/DynamicSkillRules") && call.name.equals("tryPay"))) {
             Set<String> types = supertypes(payer);
             if (types.contains(MOD + "skill/SkillEffect") && types.stream().noneMatch(type ->
                     !type.equals(MOD + "skill/SkillEffect") && ALL.containsKey(type)
@@ -176,13 +214,13 @@ final class ArchitectureRulesTest {
 
     /** 整张表就是名字：技能定义、旧存档和旧成就的改名表，还有别的注册表里碰巧同名的东西。 */
     private static final Set<String> NAME_TABLES = Set.of("skill/AcademySkills", "skill/PlayerAbilityDataMigration",
-            "advancement/LegacyAdvancementBridge", "command/LegacyAchievementIds", "skill/AbilityCategory",
+            "skill/LegacyAdvancementBridge", "command/LegacyAchievementIds", "skill/AbilityCategory",
             "world/AcademyEntities", "world/AcademyItems", "client/ClientModListener");
 
     /** 某个技能自己的弹射物、界面、网络包和材料，放在技能目录外，但只为它服务。 */
     private static final Map<String, Set<String>> SKILL_PARTS = Map.ofEntries(
             Map.entry("skill/AbilityResources", Set.of("brain_course", "brain_course_advanced", "mind_course")),
-            Map.entry("entity/PlasmaOrbEntity", Set.of("plasma_cannon")),
+            Map.entry("world/entity/PlasmaOrbEntity", Set.of("plasma_cannon")),
             Map.entry("world/entity/CruiseBombEntity", Set.of("cruise_bomb")),
             Map.entry("world/entity/AeroProjectileEntity", Set.of("volcanic_ball", "air_blade", "bomber_lance")),
             Map.entry("world/entity/PsychoProjectileEntity", Set.of("psycho_needling", "psycho_throwing")),
