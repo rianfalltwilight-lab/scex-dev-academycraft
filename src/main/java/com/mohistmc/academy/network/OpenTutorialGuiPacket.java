@@ -5,7 +5,6 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * 服务端→客户端：打开教程界面。
@@ -23,13 +22,5 @@ public record OpenTutorialGuiPacket() implements CustomPacketPayload {
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handle(OpenTutorialGuiPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (context.player().level().isClientSide()) {
-                com.mohistmc.academy.client.ClientPacketBridge.openTutorial();
-            }
-        });
     }
 }

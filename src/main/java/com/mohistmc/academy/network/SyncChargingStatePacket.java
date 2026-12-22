@@ -6,7 +6,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record SyncChargingStatePacket(int ticks, int maxTicks, int slotIndex, String skillId, long epoch, long generation,
                                       boolean accepted) implements CustomPacketPayload {
@@ -25,11 +24,5 @@ public record SyncChargingStatePacket(int ticks, int maxTicks, int slotIndex, St
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handle(SyncChargingStatePacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            com.mohistmc.academy.client.ClientPacketBridge.charging(packet);
-        });
     }
 }

@@ -1,6 +1,6 @@
 package com.mohistmc.academy.regression;
 
-import static com.mohistmc.academy.listener.ClientModListener.*;
+import static com.mohistmc.academy.client.ClientModListener.*;
 
 import com.mohistmc.academy.client.ChargingHudOverlay;
 import com.mohistmc.academy.client.TerminalInstallProgress;

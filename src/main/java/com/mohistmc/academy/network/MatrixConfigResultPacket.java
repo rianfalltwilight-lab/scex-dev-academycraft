@@ -7,7 +7,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Public, action-scoped receipt; passwords never travel back to the client. */
 public record MatrixConfigResultPacket(MenuActionToken actionToken, BlockPos pos, boolean accepted,
@@ -21,8 +20,4 @@ public record MatrixConfigResultPacket(MenuActionToken actionToken, BlockPos pos
             ByteBufCodecs.stringUtf8(NetworkInputLimits.SSID), MatrixConfigResultPacket::ssid,
             MatrixConfigResultPacket::new);
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
-    public static void handle(MatrixConfigResultPacket packet, IPayloadContext context) {
-        var connection = context.connection();
-        context.enqueueWork(() -> com.mohistmc.academy.client.ClientPacketBridge.matrixConfigResult(packet, connection));
-    }
 }

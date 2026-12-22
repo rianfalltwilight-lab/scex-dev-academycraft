@@ -1,7 +1,6 @@
 package com.mohistmc.academy.network;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.client.ClientPacketBridge;
 import com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
@@ -13,7 +12,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Private menu state; whitelist identities are sent only to the player viewing this menu. */
 public record AbilityInterfererStatePacket(BlockPos pos, int containerId, int energy, int range,
@@ -74,9 +72,5 @@ public record AbilityInterfererStatePacket(BlockPos pos, int containerId, int en
         return new AbilityInterfererStatePacket(machine.getBlockPos(), containerId,
                 machine.getEnergyStored(), machine.getRange(), machine.isEnabled(),
                 machine.canManage(viewer), entries);
-    }
-
-    public static void handle(AbilityInterfererStatePacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> ClientPacketBridge.abilityInterferer(packet));
     }
 }

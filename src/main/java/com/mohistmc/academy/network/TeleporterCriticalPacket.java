@@ -6,7 +6,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Server-authenticated 1.0.7 Teleporter critical-hit presentation. */
 public record TeleporterCriticalPacket(int targetEntityId, byte tier) implements CustomPacketPayload {
@@ -20,13 +19,5 @@ public record TeleporterCriticalPacket(int targetEntityId, byte tier) implements
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handle(TeleporterCriticalPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (packet.targetEntityId >= 0 && packet.tier >= 0 && packet.tier < 3) {
-                com.mohistmc.academy.client.ClientPacketBridge.teleporterCritical(packet);
-            }
-        });
     }
 }

@@ -2,7 +2,7 @@ package com.mohistmc.academy.regression;
 
 import com.mohistmc.academy.client.SkillInputClientState;
 import com.mohistmc.academy.client.block.entity.render.CatEngineRender;
-import com.mohistmc.academy.listener.ClientListener;
+import com.mohistmc.academy.client.ClientListener;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.block.entity.CatEngineBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -101,24 +101,28 @@ final class ClientSecondaryAuditChecks {
                 net.minecraft.client.gui.GuiGraphics.class, int.class, int.class);
         labels.setAccessible(true);
         var graphics = new EnergyTextGraphics(mc, buffers);
-        int[] incoming = {37, 12400, 8};
-        int[] displayed = {37, 10000, 8};
-        String[] expectedLabels = {"37/10000 IF", "10000/10000 IF", "8/10000 IF"};
+        int capacity = com.mohistmc.academy.config.MachineConfig.INTERFERER_BUFFER.get();
+        int[] incoming = {37, capacity + 2400, 8};
+        int[] displayed = {37, capacity, 8};
         for (int i = 0; i < incoming.length; i++) {
             int energy = incoming[i];
-            menu.setData(com.mohistmc.academy.network.MenuActionToken.Session.WORD_COUNT, energy);
-            // 12400 is an over-cap negative control: the menu must clamp it to
-            // the legacy 10000 IF capacity, then accept the next lower update.
+            // The balance travels as two 16-bit words, slots 0 and 4 of the menu's own data.
+            int first = com.mohistmc.academy.network.MenuActionToken.Session.WORD_COUNT;
+            menu.setData(first, energy & 0xFFFF);
+            menu.setData(first + 4, energy >>> 16);
+            // The second value is an over-cap negative control: the menu must clamp it
+            // to the configured capacity, then accept the next lower update.
             require(menu.getEnergy() == displayed[i],
                     "AIM ContainerData balance " + energy + " decoded as " + menu.getEnergy());
             graphics.energy = null;
             labels.invoke(gui, graphics, 0, 0);
-            require(expectedLabels[i].equals(graphics.energy),
-                    "AIM GUI balance " + energy + " expected '" + expectedLabels[i]
+            String expected = displayed[i] + "/" + capacity + " IF";
+            require(expected.equals(graphics.energy),
+                    "AIM GUI balance " + energy + " expected '" + expected
                             + "' but rendered '" + graphics.energy + "'");
         }
         graphics.flush();
-        evidence.add("PASS AIM actual renderLabels: ContainerData 37 -> 12400 -> 8 renders 37/10000 IF -> 10000/10000 IF -> 8/10000 IF, including capacity clamp and next discharge without config responses");
+        evidence.add("PASS AIM actual renderLabels: 37, over capacity, 8 render as 37, capacity, 8, including capacity clamp and next discharge without config responses");
     }
 
     private static final class EnergyTextGraphics extends net.minecraft.client.gui.GuiGraphics {

@@ -6,7 +6,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Explicit normal-toss result, avoiding false messages when Railgun consumes the coin. */
 public record CoinTossResultPacket(byte side) implements CustomPacketPayload {
@@ -18,13 +17,5 @@ public record CoinTossResultPacket(byte side) implements CustomPacketPayload {
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handle(CoinTossResultPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (packet.side == 0 || packet.side == 1) {
-                com.mohistmc.academy.client.ClientPacketBridge.coinTossResult(packet.side);
-            }
-        });
     }
 }

@@ -1,15 +1,15 @@
 package com.mohistmc.academy.regression;
 
-import com.mohistmc.academy.entity.MdBallEntity;
-import com.mohistmc.academy.entity.MeltdownBeamEntity;
 import com.mohistmc.academy.entity.PlasmaOrbEntity;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
+import com.mohistmc.academy.network.BeamEffectPacket;
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.meltdowner.ElectronBombEffect;
 import com.mohistmc.academy.skill.ability.meltdowner.ScatterBombEffect;
 import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyEntities;
+import com.mohistmc.academy.world.effect.AttachedEffects;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -18,7 +18,6 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -42,33 +41,28 @@ public final class CoreSkillLifecycleGameTests {
     public static void realDimensionChangeCannotFireOldScatterAndElectronBalls(GameTestHelper h) {
         try (var session = RecheckPlayers.connect(h)) {
             var player = session.player(); player.setPos(player.position().add(0, 40, 0));
-            var data = ability(player); var original = player.serverLevel();
-            var nearby = player.getBoundingBox().inflate(40);
+            var data = ability(player);
+            session.listen(BeamEffectPacket.TYPE);
             var electron = new ElectronBombEffect();
-            int beams = original.getEntitiesOfClass(MeltdownBeamEntity.class, nearby).size();
             h.assertTrue(electron.executeAndReport(player, data), "Same-world electron fixture rejected");
             for (int i = 0; i < 3; i++) ElectronBombEffect.tick(new ServerTickEvent.Post(() -> true, player.server));
-            h.assertTrue(original.getEntitiesOfClass(MeltdownBeamEntity.class, nearby).size() > beams,
+            h.assertTrue(!session.received(BeamEffectPacket.class).isEmpty(),
                     "Positive control: a same-world mastered electron bomb must really fire");
             for (int i = 0; i < 2; i++) ElectronBombEffect.tick(new ServerTickEvent.Post(() -> true, player.server));
 
             var scatter = new ScatterBombEffect(); CastFixture.start(scatter, player);
             CastFixture.tick(player, 20);
             h.assertTrue(electron.executeAndReport(player, data), "Cross-world electron fixture rejected");
-            var balls = original.getEntitiesOfClass(MdBallEntity.class, nearby,
-                    ball -> player.getUUID().equals(ball.ownerId()));
-            h.assertTrue(balls.size() == 2, "Expected one actual scatter orb and one delayed electron ball");
+            h.assertTrue(AttachedEffects.of(player).size() == 2, "Expected one actual scatter orb and one delayed electron ball");
             var destination = player.server.getLevel(Level.NETHER);
             h.assertTrue(destination != null, "Nether dimension missing");
-            var targetArea = new AABB(-20, 80, -20, 20, 120, 20);
-            int destinationBeams = destination.getEntitiesOfClass(MeltdownBeamEntity.class, targetArea).size();
             float proficiency = data.getProficiency("scatter_bomb");
             player.teleportTo(destination, .5, 100, .5, Set.of(), 0, 0);
             h.assertTrue(player.level() == destination && SkillCasting.current(player.getUUID()) == null,
                     "Real dimension transition failed to cancel charging");
             ElectronBombEffect.tick(new ServerTickEvent.Post(() -> true, player.server));
-            h.assertTrue(balls.stream().allMatch(MdBallEntity::isRemoved), "Original-world balls survived cancellation");
-            h.assertTrue(destination.getEntitiesOfClass(MeltdownBeamEntity.class, targetArea).size() == destinationBeams
+            h.assertTrue(AttachedEffects.of(player).isEmpty(), "Original-world balls survived cancellation");
+            h.assertTrue(session.received(BeamEffectPacket.class).isEmpty()
                     && data.getProficiency("scatter_bomb") == proficiency,
                     "Lifecycle cancellation fired old balls or awarded release proficiency in the new world");
             h.succeed();

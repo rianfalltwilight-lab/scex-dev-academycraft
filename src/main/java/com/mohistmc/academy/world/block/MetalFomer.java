@@ -77,7 +77,7 @@ public class MetalFomer extends Block implements EntityBlock {
         return (lvl, pos, st, be) -> {
             if (be instanceof MetalFomerBlockEntity mfbe) {
                 if (lvl.isClientSide) {
-                    com.mohistmc.academy.client.sound.MachineLoopSoundManager.tickMetalFormer(mfbe);
+                    MachineClientTick.run(mfbe);
                 } else {
                     mfbe.serverTick();
                 }

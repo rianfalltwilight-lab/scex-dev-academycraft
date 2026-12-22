@@ -8,7 +8,6 @@ import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * Immediate authoritative result and resource snapshot for the open developer tree.
@@ -28,7 +27,4 @@ public record DevLearningResultPacket(UUID nonce, boolean success, int energy, i
             b->new DevLearningResultPacket(new UUID(b.readLong(),b.readLong()),b.readBoolean(),b.readInt(),b.readInt(),
                     TEXT.decode(b),b.readBoolean()));
     @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
-    public static void handle(DevLearningResultPacket p, IPayloadContext c){c.enqueueWork(()->{
-        if(c.player().level().isClientSide()) com.mohistmc.academy.client.gui.SkillTreeGui.acceptServerResult(p);
-    });}
 }

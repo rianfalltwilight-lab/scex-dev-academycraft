@@ -8,7 +8,6 @@ import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** S2C state for the frequency-transmitter UI/targeting overlay. */
 public record FreqTransmitterStatePacket(UUID nonce, int state, int sourceKind,
@@ -37,12 +36,4 @@ public record FreqTransmitterStatePacket(UUID nonce, int state, int sourceKind,
                     ComponentSerialization.STREAM_CODEC.decode(buf)));
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
-
-    public static void handle(FreqTransmitterStatePacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (context.player().level().isClientSide()) {
-                com.mohistmc.academy.client.ClientPacketBridge.freqTransmitter(packet);
-            }
-        });
-    }
 }

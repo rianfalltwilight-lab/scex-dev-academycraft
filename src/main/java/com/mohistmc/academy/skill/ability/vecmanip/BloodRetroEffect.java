@@ -13,6 +13,7 @@ import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.world.AcademySounds;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -29,7 +30,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.BlockHitResult;
-import com.mohistmc.academy.entity.BloodSprayDecalEntity;
+import com.mohistmc.academy.network.BloodEffectPacket;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
@@ -136,13 +137,13 @@ public class BloodRetroEffect implements ChargingSkillEffect<Void>, MobCastable 
             AcademyDamageHelper.hurt(caster,target,com.mohistmc.academy.skill.SkillDamageSource.attack(caster), DynamicSkillRules.damage(getId(),damage));
             int splashes = 6 + level.random.nextInt(4);
             Vec3 lookOffset = lookAngle.scale(.2);
+            var drops = new ArrayList<BloodEffectPacket.Splash>();
+            var stains = new ArrayList<BloodEffectPacket.Stain>();
             for (int i = 0; i < splashes; i++) {
                 double ox = (level.random.nextDouble() * 2 - 1) * target.getBbWidth();
                 double oy = level.random.nextDouble() * target.getBbHeight();
                 double oz = (level.random.nextDouble() * 2 - 1) * target.getBbWidth();
-                EffectHelper.bloodSplash(level, target.getX() + ox + lookOffset.x,
-                        target.getY() + oy + lookOffset.y, target.getZ() + oz + lookOffset.z,
-                        1.4f + level.random.nextFloat() * .4f);
+                drops.add(new BloodEffectPacket.Splash(lookOffset.add(ox, oy, oz), 1.4f + level.random.nextFloat() * .4f));
             }
             Vec3 head = target.position().add(0, target.getBbHeight() * .6, 0);
             for (int pitch : new int[]{0,30,45,60,80,-30,-45,-60,-80}) {
@@ -151,10 +152,12 @@ public class BloodRetroEffect implements ChargingSkillEffect<Void>, MobCastable 
                 BlockHitResult decalHit = LoadedRaycast.clip(level, new ClipContext(head.subtract(look.scale(.5)),
                         head.add(look.scale(5)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, target));
                 if (decalHit.getType() == HitResult.Type.BLOCK) {
-                    BloodSprayDecalEntity.spawn(level, decalHit.getLocation(), decalHit.getDirection());
-                    BloodSprayDecalEntity.spawn(level, decalHit.getLocation(), decalHit.getDirection());
+                    Vec3 offset = decalHit.getLocation().subtract(target.position());
+                    for (int i = 0; i < 2; i++) stains.add(new BloodEffectPacket.Stain(offset, decalHit.getDirection(),
+                            level.random.nextInt(BloodEffectPacket.STAIN_VARIANTS)));
                 }
             }
+            EffectHelper.blood(level, target.position(), drops, stains);
 
             AcademySounds.playSound(level, caster.getX(), caster.getY(), caster.getZ(),
                     AcademySounds.VM_BLOOD_RETRO, caster instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE,

@@ -2,7 +2,9 @@ package com.mohistmc.academy.gametest;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.entity.PlasmaOrbEntity;
-import com.mohistmc.academy.entity.ShieldEffectEntity;
+import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
+import com.mohistmc.academy.network.BarrageEffectPacket;
+import com.mohistmc.academy.network.BeamEffectPacket;
 import com.mohistmc.academy.network.FlashingStatePacket;
 import com.mohistmc.academy.network.MineDetectResultPacket;
 import com.mohistmc.academy.network.LocationConsentResponsePacket;
@@ -19,14 +21,13 @@ import com.mohistmc.academy.skill.ability.teleporter.FlashingTargeting;
 import com.mohistmc.academy.skill.ability.teleporter.MarkTeleportEffect;
 import com.mohistmc.academy.skill.ability.electromaster.RailgunEffect;
 import com.mohistmc.academy.skill.ability.meltdowner.RayBarrageEffect;
-import com.mohistmc.academy.entity.MeltdownBarrageEntity;
-import com.mohistmc.academy.entity.MeltdownBeamEntity;
 import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
+import com.mohistmc.academy.world.effect.BeamStyle;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
 import com.mohistmc.academy.world.block.entity.ImagFusorBlockEntity;
@@ -82,6 +83,7 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.InteractionHand;
@@ -1873,8 +1875,7 @@ public final class AcademyServerGameTests {
 
     @GameTest(template = EMPTY)
     public static void abilityEntitiesAreRegistered(GameTestHelper helper) {
-        List<String> ids = List.of("coin_entity", "ore_highlight", "railgun_beam",
-                "meltdown_beam", "meltdown_barrage", "shield_effect", "plasma_orb", "silbarn", "mag_hook_projectile");
+        List<String> ids = List.of("coin_entity", "plasma_orb", "silbarn", "mag_hook_projectile");
         for (String path : ids) {
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, path);
             if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
@@ -1928,8 +1929,8 @@ public final class AcademyServerGameTests {
 
     @GameTest(template = EMPTY)
     public static void rayBarrageBreaksSilbarnAndUsesLegacyRectangularFan(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setGameMode(GameType.SURVIVAL);
+        var session = RecheckPlayers.connect(helper);
+        ServerPlayer player = session.player();
         BlockPos start = helper.absolutePos(new BlockPos(2, 2, 2));
         player.setPos(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
         player.setYRot(0);
@@ -1957,6 +1958,7 @@ public final class AcademyServerGameTests {
 
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
         data.setDevMode(true);
+        session.listen(BarrageEffectPacket.TYPE, BeamEffectPacket.TYPE);
         RayBarrageEffect effect = new RayBarrageEffect();
         if (!effect.canActivate(player, data)) { helper.fail("Ray Barrage key-down activation was rejected"); return; }
         effect.execute(player, data);
@@ -1964,15 +1966,14 @@ public final class AcademyServerGameTests {
         if (inside.getHealth() >= insideHealth || outside.getHealth() != outsideHealth) {
             helper.fail("Ray Barrage no longer uses the legacy ±27.5 yaw / ±55 pitch damage window"); return;
         }
-        List<MeltdownBarrageEntity> barrages = helper.getLevel().getEntitiesOfClass(MeltdownBarrageEntity.class,
-                silbarn.getBoundingBox().inflate(2.0D));
-        if (barrages.size() != 1 || barrages.getFirst().rayCount() < 25 || barrages.getFirst().rayCount() > 30) {
-            helper.fail("Ray Barrage did not create one bounded 25..30-ray render batch"); return;
+        var shown = session.drainPackets().stream().filter(ClientboundCustomPayloadPacket.class::isInstance)
+                .map(packet -> ((ClientboundCustomPayloadPacket) packet).payload()).toList();
+        session.close();
+        if (shown.stream().filter(p -> p instanceof BarrageEffectPacket fan && fan.rays() >= 25 && fan.rays() < 30).count() != 1) {
+            helper.fail("Ray Barrage did not show one bounded 25..30-ray fan: " + shown); return;
         }
-        List<MeltdownBeamEntity> preRays = helper.getLevel().getEntitiesOfClass(MeltdownBeamEntity.class,
-                new AABB(player.getEyePosition(), silbarn.position()).inflate(1.0D));
-        if (preRays.size() != 1 || preRays.getFirst().getLifetime() != 50) {
-            helper.fail("Ray Barrage special pre-ray does not retain its legacy 50-tick lifetime"); return;
+        if (shown.stream().filter(p -> p instanceof BeamEffectPacket ray && ray.style() == BeamStyle.BARRAGE_PRE && ray.life() == 50).count() != 1) {
+            helper.fail("Ray Barrage special pre-ray does not retain its legacy 50-tick lifetime: " + shown); return;
         }
         helper.succeed();
     }
@@ -2045,21 +2046,6 @@ public final class AcademyServerGameTests {
             return;
         }
         helper.succeed();
-    }
-
-    @GameTest(template = EMPTY)
-    public static void shieldEffectPersistsUntilItsContextDiscardsIt(GameTestHelper helper) {
-        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
-        ShieldEffectEntity shield = new ShieldEffectEntity(AcademyEntities.SHIELD_EFFECT.get(), helper.getLevel())
-                .bind(owner.getUUID());
-        for (int tick = 0; tick < 200; tick++) {
-            shield.tickCount++;
-            shield.tick();
-        }
-        if (shield.isRemoved()) { helper.fail("An active legacy shield visual expired before its context"); return; }
-        shield.discard();
-        if (!shield.isRemoved()) helper.fail("Shield context teardown did not discard its visual");
-        else helper.succeed();
     }
 
     @GameTest(template = EMPTY)

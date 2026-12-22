@@ -6,7 +6,6 @@ import java.util.UUID;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record LocationConsentRequestPacket(UUID caster, String casterName, long nonce, int locationIndex,
                                            String dimension, long expiresAt) implements CustomPacketPayload {
@@ -28,5 +27,4 @@ public record LocationConsentRequestPacket(UUID caster, String casterName, long 
                     net.minecraft.network.codec.ByteBufCodecs.stringUtf8(64).decode(b),
                     b.readLong()));
     public Type<? extends CustomPacketPayload> type(){return TYPE;}
-    public static void handle(LocationConsentRequestPacket p,IPayloadContext c){c.enqueueWork(()->com.mohistmc.academy.client.ClientPacketBridge.locationConsent(p));}
 }

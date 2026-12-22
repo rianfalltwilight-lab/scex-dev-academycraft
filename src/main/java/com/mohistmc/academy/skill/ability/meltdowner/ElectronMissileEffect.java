@@ -6,7 +6,6 @@ import com.mohistmc.academy.skill.SkillInput;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.config.DynamicSkillRules;
-import com.mohistmc.academy.entity.MdBallEntity;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -70,8 +69,8 @@ public final class ElectronMissileEffect implements ChargingSkillEffect<MdBalls>
                 .stream().min(Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
         if (target == null || !DynamicSkillRules.tryPay(data, getId(), cp, overload)) return;
 
-        MdBallEntity ball = orbs.takeRandom(player);
-        var from = MdBalls.muzzle(ball, player);
+        MdBalls.Ball ball = orbs.takeRandom(player);
+        var from = ball.position();
         int frames = target.invulnerableTime;
         target.invulnerableTime = -1;
         PassiveDamageHelper.meltdownerAttack(player, data, target, getId(), lerpf(10, 18, exp));
@@ -152,8 +151,8 @@ public final class ElectronMissileEffect implements ChargingSkillEffect<MdBalls>
                     .stream().min(Comparator.comparingDouble(caster::distanceToSqr)).orElse(null);
         }
         if (target == null) return;
-        MdBallEntity ball = orbs.takeRandom(caster);
-        var from = MdBalls.muzzle(ball, caster);
+        MdBalls.Ball ball = orbs.takeRandom(caster);
+        var from = ball.position();
         if (AcademyDamageHelper.allowsTarget(caster, target)) {
             int frames = target.invulnerableTime;
             target.invulnerableTime = -1;

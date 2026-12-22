@@ -4,7 +4,8 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.api.mob.AcademyMobAbilities;
 import com.mohistmc.academy.api.mob.AcademyMobAbilities.CastOptions;
 import com.mohistmc.academy.api.mob.AcademyMobAbilities.Result;
-import com.mohistmc.academy.entity.MdBallEntity;
+import com.mohistmc.academy.world.effect.AttachedEffect;
+import com.mohistmc.academy.world.effect.AttachedEffects;
 import com.mohistmc.academy.world.entity.CoinEntity;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
@@ -141,10 +142,8 @@ public final class MobCastChargeElectromasterGameTests {
         });
     }
 
-    private static List<MdBallEntity> balls(GameTestHelper helper, Mob caster) {
-        return helper.getLevel().getEntitiesOfClass(MdBallEntity.class, caster.getBoundingBox().inflate(6),
-                ball -> caster.getUUID().equals(ball.ownerId()));
-    }
+    /** 施法者身上正在显示的电子球。 */
+    private static List<AttachedEffect> balls(Mob caster) { return AttachedEffects.of(caster); }
 
     @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 140)
     public static void mobScatterBombKeepsBallsThenFiresAtTarget(GameTestHelper helper) {
@@ -154,12 +153,12 @@ public final class MobCastChargeElectromasterGameTests {
         CastOptions options = options(pig);
         if (!startCharge(helper, caster, "scatter_bomb", options)) return;
         helper.runAfterDelay(45, () -> {
-            if (balls(helper, caster).size() < 2) helper.fail("mob-owned Scatter Bomb balls were discarded or not spawned");
+            if (balls(caster).size() < 2) helper.fail("mob-owned Scatter Bomb balls were discarded or not spawned");
             if (pig.getHealth() != before) helper.fail("mob Scatter Bomb fired before its release");
         });
         helper.succeedWhen(() -> {
             helper.assertTrue(hurt(pig, before), "mob Scatter Bomb did not damage its target");
-            helper.assertTrue(balls(helper, caster).isEmpty(), "mob Scatter Bomb left balls behind");
+            helper.assertTrue(balls(caster).isEmpty(), "mob Scatter Bomb left balls behind");
             helper.assertFalse(AcademyMobAbilities.isCharging(caster), "mob Scatter Bomb still charging");
         });
     }
@@ -179,11 +178,11 @@ public final class MobCastChargeElectromasterGameTests {
         CastOptions options = CastOptions.defaults().withProficiency(0F);
         if (!startCharge(helper, caster, "electron_missile", options)) return;
         helper.runAfterDelay(30, () -> {
-            if (balls(helper, caster).isEmpty()) helper.fail("mob-owned Electron Missile orbs were discarded or not spawned");
+            if (balls(caster).isEmpty()) helper.fail("mob-owned Electron Missile orbs were discarded or not spawned");
         });
         helper.succeedWhen(() -> {
             helper.assertFalse(AcademyMobAbilities.isCharging(caster), "mob Electron Missile still running");
-            helper.assertTrue(balls(helper, caster).isEmpty(), "mob Electron Missile left orbs behind");
+            helper.assertTrue(balls(caster).isEmpty(), "mob Electron Missile left orbs behind");
             assertCooldown(helper, caster, "electron_missile", options);
         });
     }
@@ -212,7 +211,7 @@ public final class MobCastChargeElectromasterGameTests {
         CastOptions options = options(pig);
         if (!startCharge(helper, caster, skill, options)) return;
         helper.runAfterDelay(32, () -> {
-            if (ballsExpected && balls(helper, caster).isEmpty()) {
+            if (ballsExpected && balls(caster).isEmpty()) {
                 helper.fail(skill + " spawned no ball before the abort");
                 return;
             }
@@ -223,8 +222,7 @@ public final class MobCastChargeElectromasterGameTests {
                     helper.fail(skill + " applied a cooldown on abort");
                     return;
                 }
-                if (!helper.getLevel().getEntitiesOfClass(MdBallEntity.class, caster.getBoundingBox().inflate(6),
-                        ball -> caster.getUUID().equals(ball.ownerId())).isEmpty()) {
+                if (!balls(caster).isEmpty()) {
                     helper.fail(skill + " left balls after its caster was discarded");
                     return;
                 }
@@ -251,5 +249,27 @@ public final class MobCastChargeElectromasterGameTests {
     @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 60)
     public static void mobElectronMissileAbortsWhenCasterDiscarded(GameTestHelper helper) {
         abortTest(helper, "electron_missile", true);
+    }
+
+    /** 蓄力被叫停时施法者还活着，球也要一起收走。 */
+    private static void abortWhileAliveTest(GameTestHelper helper, String skill) {
+        Mob caster = caster(helper);
+        if (!startCharge(helper, caster, skill, options(target(helper)))) return;
+        helper.runAfterDelay(32, () -> {
+            helper.assertFalse(balls(caster).isEmpty(), skill + " spawned no ball before the abort");
+            helper.assertTrue(AcademyMobAbilities.abortCharge(caster), skill + " refused to abort");
+            helper.assertTrue(balls(caster).isEmpty(), skill + " left balls on its living caster");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 60)
+    public static void mobScatterBombAbortRemovesBalls(GameTestHelper helper) {
+        abortWhileAliveTest(helper, "scatter_bomb");
+    }
+
+    @GameTest(template = EMPTY, batch = "mob_cast_charge", timeoutTicks = 60)
+    public static void mobElectronMissileAbortRemovesBalls(GameTestHelper helper) {
+        abortWhileAliveTest(helper, "electron_missile");
     }
 }

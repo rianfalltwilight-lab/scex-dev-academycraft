@@ -1,6 +1,9 @@
 package com.mohistmc.academy.gametest.recheck;
 
 import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.network.BarrageEffectPacket;
+import com.mohistmc.academy.network.BeamEffectPacket;
+import com.mohistmc.academy.network.BloodEffectPacket;
 import com.mohistmc.academy.network.ChargingAckPacket;
 import com.mohistmc.academy.network.ChargingCancelPacket;
 import com.mohistmc.academy.network.FlashingStatePacket;
@@ -12,6 +15,7 @@ import com.mohistmc.academy.network.SkillKeyUpPacket;
 import com.mohistmc.academy.network.SyncChargingStatePacket;
 import com.mohistmc.academy.network.ToggleAbilityPacket;
 import com.mohistmc.academy.network.UseSkillPacket;
+import com.mohistmc.academy.network.WaveRingsPacket;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
@@ -27,6 +31,7 @@ import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.skill.passive.VecDefense;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity;
+import com.mohistmc.academy.world.effect.AttachedEffects;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +48,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -61,11 +67,10 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 /**
  * 所有会持续一段时间的技能，在每一种结束方式之后留下什么：冷却、资源、熟练度、飞行和走路速度、属性修饰、药水、
- * 背包、技能实体，以及发给客户端的结束通知。结果和 {@code golden/skill_lifecycle.txt} 逐行比较。
+ * 背包、技能实体、跟随特效，以及发给客户端的特效和结束通知。结果和 {@code golden/skill_lifecycle.txt} 逐行比较。
  *
  * <p>有意改变行为时，设环境变量 {@code ACADEMY_GOLDEN_OUT=文件} 跑一遍 GameTest，用输出替换那个文件，
  * 并在提交里说明每一处差别。
@@ -140,11 +145,10 @@ public final class SkillLifecycleGoldenGameTests {
         Entity victim = null;
         String started;
         try {
-            var channels = ChannelAttributes.getOrCreateAdHocChannels(session.connection());
-            channels.add(SyncChargingStatePacket.TYPE.id());
-            channels.add(FlashingStatePacket.TYPE.id());
-            channels.add(MineDetectResultPacket.TYPE.id());
-            channels.add(ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "teleporter_critical"));
+            session.listen(SyncChargingStatePacket.TYPE, FlashingStatePacket.TYPE, MineDetectResultPacket.TYPE,
+                    new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "teleporter_critical")),
+                    BeamEffectPacket.TYPE, BarrageEffectPacket.TYPE, BloodEffectPacket.TYPE,
+                    WaveRingsPacket.TYPE);
             prepare(player, data, skill);
             if (needsMetal(skill.getId())) level.setBlock(front, Blocks.IRON_BLOCK.defaultBlockState(), 3);
             if (needsVictim(skill.getId())) victim = victim(level, player);
@@ -320,9 +324,7 @@ public final class SkillLifecycleGoldenGameTests {
 
         Map<String, Integer> entities = new TreeMap<>();
         for (Entity entity : leftovers(level, area)) {
-            String type = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath();
-            // 溅血的数量是随机的，只看有没有。
-            entities.merge(type, 1, type.equals("blood_splash") ? Math::max : Integer::sum);
+            entities.merge(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath(), 1, Integer::sum);
         }
 
         var sent = new ArrayList<String>();
@@ -335,6 +337,10 @@ public final class SkillLifecycleGoldenGameTests {
                 case SyncChargingStatePacket p -> sent.add("charging(" + p.ticks() + "/" + p.maxTicks() + "," + p.slotIndex()
                         + "," + p.skillId() + "," + p.accepted() + ")");
                 case FlashingStatePacket p -> sent.add("flashing(" + p.active() + ")");
+                case BeamEffectPacket p -> sent.add("beam(" + p.style() + "," + p.life() + ")");
+                case BarrageEffectPacket p -> sent.add("barrage");
+                case BloodEffectPacket p -> sent.add("blood");
+                case WaveRingsPacket p -> sent.add("rings(" + p.rings() + ")");
                 case MineDetectResultPacket p -> sent.add("mineDetect(" + p.entries().size() + "," + p.range() + ")");
                 default -> {}
             }
@@ -348,6 +354,7 @@ public final class SkillLifecycleGoldenGameTests {
                 + " gravity=" + round(player.getAttributeValue(Attributes.GRAVITY))
                 + " health=" + round(player.getHealth())
                 + " modifiers=" + modifiers + " effects=" + effects + " items=" + items + " entities=" + entities
+                + " visuals=" + AttachedEffects.of(player).stream().map(effect -> effect.getClass().getSimpleName()).toList()
                 + " sent=" + sent + (progress == 0 ? "" : "+" + progress);
     }
 

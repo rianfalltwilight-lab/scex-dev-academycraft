@@ -13,12 +13,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -88,16 +86,10 @@ public final class ContentCatalogGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void effectEntitiesAreNeverSaved(GameTestHelper helper) {
-        // 它们依附于施法过程；写进存档的话，重启后会留下没有主人的光束。
-        for (Supplier<? extends EntityType<?>> type : List.<Supplier<? extends EntityType<?>>>of(
-                AcademyEntities.RAILGUN_BEAM, AcademyEntities.MELTDOWN_BEAM, AcademyEntities.MELTDOWN_BARRAGE,
-                AcademyEntities.SHIELD_EFFECT, AcademyEntities.PLASMA_ORB, AcademyEntities.MD_BALL,
-                AcademyEntities.BLOOD_SPRAY_DECAL, AcademyEntities.BLOOD_SPLASH, AcademyEntities.LEGACY_FIELD_EFFECT,
-                AcademyEntities.STORM_WING_VISUAL)) {
-            Entity entity = type.get().create(helper.getLevel());
-            helper.assertFalse(entity.shouldBeSaved() && type.get().canSerialize(), entity + " would be written to the save");
-        }
+    public static void plasmaOrbIsNeverSaved(GameTestHelper helper) {
+        // 等离子炮的光球依附于施法过程；写进存档的话，重启后会留下没有主人的光球。
+        Entity orb = AcademyEntities.PLASMA_ORB.get().create(helper.getLevel());
+        helper.assertFalse(orb.shouldBeSaved() && orb.getType().canSerialize(), orb + " would be written to the save");
         helper.succeed();
     }
 

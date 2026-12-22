@@ -7,7 +7,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Public configuration receipt tied to exactly one viewer's submitted action. No plaintext password. */
 public record NodeConfigResultPacket(MenuActionToken actionToken, BlockPos pos, boolean accepted,
@@ -22,9 +21,4 @@ public record NodeConfigResultPacket(MenuActionToken actionToken, BlockPos pos, 
             ByteBufCodecs.BOOL, NodeConfigResultPacket::passwordConfigured,
             ByteBufCodecs.VAR_LONG, NodeConfigResultPacket::revision, NodeConfigResultPacket::new);
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
-    public static void handle(NodeConfigResultPacket packet, IPayloadContext context) {
-        var sourceConnection = context.connection();
-        context.enqueueWork(() -> com.mohistmc.academy.client.ClientPacketBridge
-                .nodeConfigResult(packet, sourceConnection));
-    }
 }

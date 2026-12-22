@@ -114,7 +114,7 @@ public class ImagFusor extends BaseEntityBlock {
         return createTickerHelper(type, AcademyBlockEntities.IMAG_FUSOR.get(), (lvl, pos, st, be) -> {
             if (be instanceof ImagFusorBlockEntity fusor) {
                 if (lvl.isClientSide) {
-                    com.mohistmc.academy.client.sound.MachineLoopSoundManager.tickImagFusor(fusor);
+                    MachineClientTick.run(fusor);
                     return;
                 }
                 fusor.tick();

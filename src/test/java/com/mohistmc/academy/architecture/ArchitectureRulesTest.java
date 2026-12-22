@@ -23,6 +23,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
@@ -38,22 +40,49 @@ import org.objectweb.asm.tree.TypeInsnNode;
  * 所以改名、换行、调整写法都不会误报。
  */
 final class ArchitectureRulesTest {
-    private static final Path CLASSES = Path.of("build/classes/java/main");
+    private static final Path COMMON = Path.of("build/classes/java/main"), CLIENT = Path.of("build/classes/java/client");
     private static final Path ASSETS = Path.of("build/resources/main/assets/academy");
     private static final String MOD = "com/mohistmc/academy/";
     private static final String DATA = MOD + "skill/PlayerAbilityData";
-    private static final Map<String, ClassNode> ALL = new HashMap<>();
+    /** 发布包里的全部类，和其中两端共用的那部分。 */
+    private static final Map<String, ClassNode> ALL = new HashMap<>(), SHARED = new HashMap<>();
 
     @BeforeAll
     static void readClasses() throws IOException {
-        try (Stream<Path> files = Files.walk(CLASSES)) {
+        readInto(SHARED, COMMON);
+        ALL.putAll(SHARED);
+        readInto(ALL, CLIENT);
+        assertTrue(SHARED.size() > 300, "expected the compiled mod in " + COMMON);
+        assertTrue(ALL.size() > SHARED.size() + 100, "expected the client classes in " + CLIENT);
+    }
+
+    private static void readInto(Map<String, ClassNode> classes, Path root) throws IOException {
+        try (Stream<Path> files = Files.walk(root)) {
             for (Path file : files.filter(path -> path.toString().endsWith(".class")).toList()) {
                 ClassNode node = new ClassNode();
                 new ClassReader(Files.readAllBytes(file)).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-                ALL.put(node.name, node);
+                classes.put(node.name, node);
             }
         }
-        assertTrue(ALL.size() > 300, "expected the compiled mod in " + CLASSES);
+    }
+
+    @Test
+    void sharedCodeNeverTouchesClientClasses() {
+        // 主代码编译时看不到模组自己的客户端类，但能看到 Minecraft 的；专用服务端上没有它们，一加载就崩。
+        Set<String> leaks = new TreeSet<>();
+        for (ClassNode owner : SHARED.values()) {
+            owner.accept(new ClassRemapper(new ClassNode(), new Remapper() {
+                @Override public String map(String type) {
+                    if (Stream.of("net/minecraft/client/", "com/mojang/blaze3d/", "net/neoforged/neoforge/client/",
+                            "net/neoforged/api/distmarker/OnlyIn", MOD + "client/").anyMatch(type::startsWith))
+                        leaks.add(owner.name + " -> " + type);
+                    return type;
+                }
+            }));
+        }
+        assertEquals(Set.of(), leaks);
+        assertEquals(List.of(), ALL.keySet().stream().filter(name -> !SHARED.containsKey(name)
+                && !name.startsWith(MOD + "client/")).toList(), "client classes live in the client package");
     }
 
     @Test
@@ -148,7 +177,7 @@ final class ArchitectureRulesTest {
     /** 整张表就是名字：技能定义、旧存档和旧成就的改名表，还有别的注册表里碰巧同名的东西。 */
     private static final Set<String> NAME_TABLES = Set.of("skill/AcademySkills", "skill/PlayerAbilityDataMigration",
             "advancement/LegacyAdvancementBridge", "command/LegacyAchievementIds", "skill/AbilityCategory",
-            "world/AcademyEntities", "world/AcademyItems", "listener/ClientModListener");
+            "world/AcademyEntities", "world/AcademyItems", "client/ClientModListener");
 
     /** 某个技能自己的弹射物、界面、网络包和材料，放在技能目录外，但只为它服务。 */
     private static final Map<String, Set<String>> SKILL_PARTS = Map.ofEntries(

@@ -7,7 +7,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Server to client snapshot for a node's nearby Matrix networks. */
 public record MatrixNetworkListSyncPacket(CompoundTag data) implements CustomPacketPayload {
@@ -20,13 +19,5 @@ public record MatrixNetworkListSyncPacket(CompoundTag data) implements CustomPac
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handle(MatrixNetworkListSyncPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (context.player().level().isClientSide()) {
-                com.mohistmc.academy.client.ClientPacketBridge.matrixNetworkList(packet);
-            }
-        });
     }
 }

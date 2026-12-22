@@ -4,11 +4,20 @@ import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.crafting.AcademyRecipeSerializers;
 import com.mohistmc.academy.crafting.AcademyRecipeTypes;
 import com.mohistmc.academy.listener.ServerListener;
+import com.mohistmc.academy.network.ArcEffectPacket;
+import com.mohistmc.academy.network.AttachedEffectEndPacket;
+import com.mohistmc.academy.network.AttachedEffectPacket;
+import com.mohistmc.academy.network.BarrageEffectPacket;
+import com.mohistmc.academy.network.BeamEffectPacket;
+import com.mohistmc.academy.network.BloodEffectPacket;
+import com.mohistmc.academy.network.FieldEffectPacket;
+import com.mohistmc.academy.network.WaveRingsPacket;
 import com.mohistmc.academy.network.ConnectToNodePacket;
 import com.mohistmc.academy.network.ConnectNodeToMatrixPacket;
 import com.mohistmc.academy.network.AbilityInterfererConfigPacket;
 import com.mohistmc.academy.network.AbilityInterfererStatePacket;
 import com.mohistmc.academy.network.ChargingAckPacket;
+import com.mohistmc.academy.network.ClientPayloads;
 import com.mohistmc.academy.network.SyncSkillInputSessionPacket;
 import com.mohistmc.academy.network.RequestSkillInputSessionPacket;
 import com.mohistmc.academy.network.CoinTossResultPacket;
@@ -86,7 +95,7 @@ public class AcademyCraft {
     public static final String MODID = "academy";
     /** Strict and mandatory on both peers: NeoForge rejects any unequal protocol before play payloads. */
     /** Payload layout generation; bump whenever any play payload or synced data schema changes. */
-    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v29-data-v4";
+    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v30-data-v4";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public AcademyCraft(IEventBus modEventBus, ModContainer modContainer) {
@@ -253,13 +262,9 @@ public class AcademyCraft {
                 AbilityInterfererConfigPacket.STREAM_CODEC, AbilityInterfererConfigPacket::handle);
         registrar.playToClient(com.mohistmc.academy.data.DataSyncPacket.TYPE,
                 com.mohistmc.academy.data.DataSyncPacket.STREAM_CODEC, com.mohistmc.academy.data.DataSyncPacket::handle);
-        registrar.playToClient(AbilityInterfererStatePacket.TYPE,
-                AbilityInterfererStatePacket.STREAM_CODEC, AbilityInterfererStatePacket::handle);
-        registrar.playToClient(DevLearningResultPacket.TYPE,
-                DevLearningResultPacket.STREAM_CODEC, DevLearningResultPacket::handle);
-        registrar.playToClient(com.mohistmc.academy.network.DevEnergyPacket.TYPE,
-                com.mohistmc.academy.network.DevEnergyPacket.STREAM_CODEC,
-                com.mohistmc.academy.network.DevEnergyPacket::handle);
+        ClientPayloads.register(registrar, AbilityInterfererStatePacket.TYPE, AbilityInterfererStatePacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, DevLearningResultPacket.TYPE, DevLearningResultPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, com.mohistmc.academy.network.DevEnergyPacket.TYPE, com.mohistmc.academy.network.DevEnergyPacket.STREAM_CODEC);
         registrar.playToServer(
                 CloseDevLearningSessionPacket.TYPE,
                 CloseDevLearningSessionPacket.STREAM_CODEC,
@@ -271,15 +276,15 @@ public class AcademyCraft {
                 UseSkillPacket::handle
         );
         registrar.playToServer(LocationTeleportActionPacket.TYPE, LocationTeleportActionPacket.STREAM_CODEC, LocationTeleportActionPacket::handle);
-        registrar.playToClient(LocationTeleportSyncPacket.TYPE, LocationTeleportSyncPacket.STREAM_CODEC, LocationTeleportSyncPacket::handle);
-        registrar.playToClient(LocationConsentRequestPacket.TYPE, LocationConsentRequestPacket.STREAM_CODEC, LocationConsentRequestPacket::handle);
+        ClientPayloads.register(registrar, LocationTeleportSyncPacket.TYPE, LocationTeleportSyncPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, LocationConsentRequestPacket.TYPE, LocationConsentRequestPacket.STREAM_CODEC);
         registrar.playToServer(LocationConsentResponsePacket.TYPE, LocationConsentResponsePacket.STREAM_CODEC, LocationConsentResponsePacket::handle);
-        registrar.playToClient(MineDetectResultPacket.TYPE, MineDetectResultPacket.STREAM_CODEC, MineDetectResultPacket::handle);
+        ClientPayloads.register(registrar, MineDetectResultPacket.TYPE, MineDetectResultPacket.STREAM_CODEC);
         registrar.playToServer(FlashingActionPacket.TYPE, FlashingActionPacket.STREAM_CODEC, FlashingActionPacket::handle);
         registrar.playToServer(com.mohistmc.academy.network.StormWingInputPacket.TYPE,
                 com.mohistmc.academy.network.StormWingInputPacket.STREAM_CODEC,
                 com.mohistmc.academy.network.StormWingInputPacket::handle);
-        registrar.playToClient(FlashingStatePacket.TYPE, FlashingStatePacket.STREAM_CODEC, FlashingStatePacket::handle);
+        ClientPayloads.register(registrar, FlashingStatePacket.TYPE, FlashingStatePacket.STREAM_CODEC);
         registrar.playToServer(
                 SetSkillSlotPacket.TYPE,
                 SetSkillSlotPacket.STREAM_CODEC,
@@ -290,28 +295,14 @@ public class AcademyCraft {
                 ToggleAbilityPacket.STREAM_CODEC,
                 ToggleAbilityPacket::handle
         );
-        registrar.playToClient(SyncAbilityPacket.TYPE, SyncAbilityPacket.STREAM_CODEC, SyncAbilityPacket::handle);
-        registrar.playToClient(
-                OpenDevGuiPacket.TYPE,
-                OpenDevGuiPacket.STREAM_CODEC,
-                OpenDevGuiPacket::handle
-        );
-        registrar.playToClient(OpenDevNetworkPagePacket.TYPE,
-                OpenDevNetworkPagePacket.STREAM_CODEC, OpenDevNetworkPagePacket::handle);
+        ClientPayloads.register(registrar, SyncAbilityPacket.TYPE, SyncAbilityPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, OpenDevGuiPacket.TYPE, OpenDevGuiPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, OpenDevNetworkPagePacket.TYPE, OpenDevNetworkPagePacket.STREAM_CODEC);
         registrar.playToServer(OpenDevNetworkPacket.TYPE,
                 OpenDevNetworkPacket.STREAM_CODEC, OpenDevNetworkPacket::handle);
-        registrar.playToClient(
-                OpenTutorialGuiPacket.TYPE,
-                OpenTutorialGuiPacket.STREAM_CODEC,
-                OpenTutorialGuiPacket::handle
-        );
-        registrar.playToClient(TutorialActivatedPacket.TYPE,
-                TutorialActivatedPacket.STREAM_CODEC, TutorialActivatedPacket::handle);
-        registrar.playToClient(
-                StartTerminalInstallPacket.TYPE,
-                StartTerminalInstallPacket.STREAM_CODEC,
-                StartTerminalInstallPacket::handle
-        );
+        ClientPayloads.register(registrar, OpenTutorialGuiPacket.TYPE, OpenTutorialGuiPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, TutorialActivatedPacket.TYPE, TutorialActivatedPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, StartTerminalInstallPacket.TYPE, StartTerminalInstallPacket.STREAM_CODEC);
         registrar.playToServer(
                 SkillKeyDownPacket.TYPE,
                 SkillKeyDownPacket.STREAM_CODEC,
@@ -324,18 +315,14 @@ public class AcademyCraft {
         );
         registrar.playToServer(ChargingCancelPacket.TYPE, ChargingCancelPacket.STREAM_CODEC, ChargingCancelPacket::handle);
         registrar.playToServer(RequestSkillInputSessionPacket.TYPE, RequestSkillInputSessionPacket.STREAM_CODEC, RequestSkillInputSessionPacket::handle);
-        registrar.playToClient(SyncSkillInputSessionPacket.TYPE, SyncSkillInputSessionPacket.STREAM_CODEC, SyncSkillInputSessionPacket::handle);
+        ClientPayloads.register(registrar, SyncSkillInputSessionPacket.TYPE, SyncSkillInputSessionPacket.STREAM_CODEC);
         registrar.playToServer(SwitchPresetPacket.TYPE, SwitchPresetPacket.STREAM_CODEC, SwitchPresetPacket::handle);
         registrar.playToServer(
                 ChargingAckPacket.TYPE,
                 ChargingAckPacket.STREAM_CODEC,
                 ChargingAckPacket::handle
         );
-        registrar.playToClient(
-                SyncChargingStatePacket.TYPE,
-                SyncChargingStatePacket.STREAM_CODEC,
-                SyncChargingStatePacket::handle
-        );
+        ClientPayloads.register(registrar, SyncChargingStatePacket.TYPE, SyncChargingStatePacket.STREAM_CODEC);
         registrar.playToServer(
                 InitMatrixPacket.TYPE,
                 InitMatrixPacket.STREAM_CODEC,
@@ -345,28 +332,19 @@ public class AcademyCraft {
         registrar.playToServer(MatrixConfigPacket.TYPE, MatrixConfigPacket.STREAM_CODEC, MatrixConfigPacket::handle);
         registrar.playToServer(FreqTransmitterActionPacket.TYPE,
                 FreqTransmitterActionPacket.STREAM_CODEC, FreqTransmitterActionPacket::handle);
-        registrar.playToClient(FreqTransmitterStatePacket.TYPE,
-                FreqTransmitterStatePacket.STREAM_CODEC, FreqTransmitterStatePacket::handle);
+        ClientPayloads.register(registrar, FreqTransmitterStatePacket.TYPE, FreqTransmitterStatePacket.STREAM_CODEC);
         registrar.playToServer(
                 RequestNodesPacket.TYPE,
                 RequestNodesPacket.STREAM_CODEC,
                 RequestNodesPacket::handle
         );
-        registrar.playToClient(
-                NodeListSyncPacket.TYPE,
-                NodeListSyncPacket.STREAM_CODEC,
-                NodeListSyncPacket::handle
-        );
+        ClientPayloads.register(registrar, NodeListSyncPacket.TYPE, NodeListSyncPacket.STREAM_CODEC);
         registrar.playToServer(
                 RequestMatrixNetworksPacket.TYPE,
                 RequestMatrixNetworksPacket.STREAM_CODEC,
                 RequestMatrixNetworksPacket::handle
         );
-        registrar.playToClient(
-                MatrixNetworkListSyncPacket.TYPE,
-                MatrixNetworkListSyncPacket.STREAM_CODEC,
-                MatrixNetworkListSyncPacket::handle
-        );
+        ClientPayloads.register(registrar, MatrixNetworkListSyncPacket.TYPE, MatrixNetworkListSyncPacket.STREAM_CODEC);
         registrar.playToServer(
                 ConnectNodeToMatrixPacket.TYPE,
                 ConnectNodeToMatrixPacket.STREAM_CODEC,
@@ -397,12 +375,8 @@ public class AcademyCraft {
                 NodeConfigPacket.STREAM_CODEC,
                 NodeConfigPacket::handle
         );
-        registrar.playToClient(com.mohistmc.academy.network.MatrixConfigResultPacket.TYPE,
-                com.mohistmc.academy.network.MatrixConfigResultPacket.STREAM_CODEC,
-                com.mohistmc.academy.network.MatrixConfigResultPacket::handle);
-        registrar.playToClient(com.mohistmc.academy.network.NodeConfigResultPacket.TYPE,
-                com.mohistmc.academy.network.NodeConfigResultPacket.STREAM_CODEC,
-                com.mohistmc.academy.network.NodeConfigResultPacket::handle);
+        ClientPayloads.register(registrar, com.mohistmc.academy.network.MatrixConfigResultPacket.TYPE, com.mohistmc.academy.network.MatrixConfigResultPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, com.mohistmc.academy.network.NodeConfigResultPacket.TYPE, com.mohistmc.academy.network.NodeConfigResultPacket.STREAM_CODEC);
         registrar.playToServer(
                 MetalFormerActionMessage.TYPE,
                 MetalFormerActionMessage.STREAM_CODEC,
@@ -410,17 +384,16 @@ public class AcademyCraft {
         );
         registrar.playToServer(SettingsConfigPacket.TYPE,
                 SettingsConfigPacket.STREAM_CODEC, SettingsConfigPacket::handle);
-        registrar.playToClient(com.mohistmc.academy.network.ArcEffectPacket.TYPE,
-                com.mohistmc.academy.network.ArcEffectPacket.STREAM_CODEC,
-                com.mohistmc.academy.network.ArcEffectPacket::handle);
-        registrar.playToClient(com.mohistmc.academy.network.FieldEffectPacket.TYPE,
-                com.mohistmc.academy.network.FieldEffectPacket.STREAM_CODEC,
-                com.mohistmc.academy.network.FieldEffectPacket::handle);
-        registrar.playToClient(CoinTossResultPacket.TYPE,
-                CoinTossResultPacket.STREAM_CODEC, CoinTossResultPacket::handle);
-        registrar.playToClient(TeleporterCriticalPacket.TYPE,
-                TeleporterCriticalPacket.STREAM_CODEC, TeleporterCriticalPacket::handle);
-        registrar.playToClient(TeleporterTrailPacket.TYPE,
-                TeleporterTrailPacket.STREAM_CODEC, TeleporterTrailPacket::handle);
+        ClientPayloads.register(registrar, ArcEffectPacket.TYPE, ArcEffectPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, FieldEffectPacket.TYPE, FieldEffectPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, BeamEffectPacket.TYPE, BeamEffectPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, BarrageEffectPacket.TYPE, BarrageEffectPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, WaveRingsPacket.TYPE, WaveRingsPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, BloodEffectPacket.TYPE, BloodEffectPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, AttachedEffectPacket.TYPE, AttachedEffectPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, AttachedEffectEndPacket.TYPE, AttachedEffectEndPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, CoinTossResultPacket.TYPE, CoinTossResultPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, TeleporterCriticalPacket.TYPE, TeleporterCriticalPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, TeleporterTrailPacket.TYPE, TeleporterTrailPacket.STREAM_CODEC);
     }
 }

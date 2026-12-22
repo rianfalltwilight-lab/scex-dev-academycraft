@@ -135,7 +135,7 @@ class RecipeResourceTest {
     @Test void jeiIsOptionalAndClientIsolated() throws Exception {
         String gradle = Files.readString(Path.of("build.gradle"));
         String toml = Files.readString(Path.of("src/main/templates/META-INF/neoforge.mods.toml"));
-        assertTrue(gradle.contains("compileOnly \"mezz.jei:jei-${minecraft_version}-common-api"));
+        assertTrue(gradle.contains("clientCompileOnly \"mezz.jei:jei-${minecraft_version}-common-api"));
         assertFalse(gradle.contains("implementation \"mezz.jei"));
         assertTrue(toml.contains("modId=\"jei\""));
         assertTrue(toml.contains("type=\"optional\""));

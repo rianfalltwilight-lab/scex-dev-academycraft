@@ -2,16 +2,12 @@ package com.mohistmc.academy.world.effect;
 
 import com.mohistmc.academy.network.ArcEffectPacket;
 import com.mohistmc.academy.network.FieldEffectPacket;
-import com.mohistmc.academy.network.SafePayloadSender;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /** Server side of the arcs: nearby clients are told what to draw; no entity is created. */
 public final class ArcEffects {
-    private static final double VIEW_RANGE_SQ = 64 * 64;
-
     private ArcEffects() {}
 
     /** A beam fixed in the world. */
@@ -51,9 +47,7 @@ public final class ArcEffects {
     }
 
     public static void field(ServerLevel level, FieldEffectPacket packet) {
-        for (ServerPlayer viewer : level.players())
-            if (viewer.position().distanceToSqr(packet.position()) <= VIEW_RANGE_SQ)
-                SafePayloadSender.send(viewer, packet);
+        EffectViewers.near(level, packet, packet.position(), packet.position());
     }
 
     /** Right of, below and ahead of the eye. */
@@ -64,9 +58,6 @@ public final class ArcEffects {
     }
 
     private static void send(ServerLevel level, ArcEffectPacket packet) {
-        for (ServerPlayer viewer : level.players())
-            if (viewer.position().distanceToSqr(packet.from()) <= VIEW_RANGE_SQ
-                    || viewer.position().distanceToSqr(packet.to()) <= VIEW_RANGE_SQ)
-                SafePayloadSender.send(viewer, packet);
+        EffectViewers.near(level, packet, packet.from(), packet.to());
     }
 }

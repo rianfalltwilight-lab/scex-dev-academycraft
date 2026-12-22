@@ -7,7 +7,6 @@ import static com.mohistmc.academy.utils.MathUtils.lerpf;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.config.DynamicSkillRules;
-import com.mohistmc.academy.entity.MdBallEntity;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -84,9 +83,8 @@ public final class ScatterBombEffect implements ChargingSkillEffect<MdBalls>, Mo
     }
 
     /**
-     * bind() already applies EntityMdBall's final-1.12.2 random orbit. Overwriting it with the
-     * caster's feet made an immediate key-up ray collide with the floor before it could reach an
-     * auto-target.
+     * Balls appear on their final-1.12.2 random orbit. Starting them at the caster's feet made an
+     * immediate key-up ray collide with the floor before it could reach an auto-target.
      */
     private static void grow(MdBalls balls, LivingEntity caster, int ticks) {
         if (ticks >= 20 && ticks % 10 == 0) balls.spawn(caster, false);
@@ -119,14 +117,14 @@ public final class ScatterBombEffect implements ChargingSkillEffect<MdBalls>, Mo
                         player.getBoundingBox().inflate(5), Mob::isAlive)
                 : List.of();
 
-        for (MdBallEntity ball : balls.all()) {
+        for (MdBalls.Ball ball : balls.all()) {
             Vec3 destination = legacyRandomDestination(player);
             if (autoCount > 0 && !autoTargets.isEmpty()) {
                 Mob target = autoTargets.get(player.getRandom().nextInt(autoTargets.size()));
                 destination = target.position().add(0, target.getEyeHeight(), 0);
                 autoCount--;
             }
-            Vec3 from = MdBalls.muzzle(ball, player);
+            Vec3 from = ball.position();
             Entity target = nearestVisibleTarget(player, from, destination);
             if (target != null) {
                 int frames = target.invulnerableTime;
@@ -171,8 +169,7 @@ public final class ScatterBombEffect implements ChargingSkillEffect<MdBalls>, Mo
         double bestDistance = Double.MAX_VALUE;
         for (Entity candidate : level.getEntities(player,
                 new AABB(from, destination).inflate(1),
-                entity -> entity != player && !(entity instanceof MdBallEntity)
-                        && entity.isAlive() && entity.isPickable())) {
+                entity -> entity != player && entity.isAlive() && entity.isPickable())) {
             var hit = candidate.getBoundingBox().inflate(.3).clip(from, destination);
             if (hit.isEmpty()) continue;
             double distance = from.distanceToSqr(hit.get());
@@ -219,8 +216,8 @@ public final class ScatterBombEffect implements ChargingSkillEffect<MdBalls>, Mo
         ServerLevel level = context.level();
         LivingEntity aimed = context.target();
         float damage = DynamicSkillRules.damage(getId(), lerpf(5, 9, context.proficiency()));
-        for (MdBallEntity ball : balls.all()) {
-            Vec3 from = MdBalls.muzzle(ball, caster);
+        for (MdBalls.Ball ball : balls.all()) {
+            Vec3 from = ball.position();
             Vec3 destination = aimed != null ? aimed.position().add(0, aimed.getEyeHeight(), 0)
                     : legacyRandomDestination(caster, context.look());
             Entity target = nearestVisibleTarget(caster, from, destination);

@@ -4,7 +4,7 @@ import com.mohistmc.academy.client.ChargingHudOverlay;
 import com.mohistmc.academy.client.ClientSessionState;
 import com.mohistmc.academy.client.media.ExternalMediaManager;
 import com.mohistmc.academy.client.sound.AbilityLoopSoundManager;
-import com.mohistmc.academy.utils.RenderUtils;
+import com.mohistmc.academy.client.render.RenderUtils;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademyFluids;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -69,7 +69,6 @@ public final class ClientDeepAuditGate {
                 EVIDENCE.add("PASS phase liquid still/flow atlas sprite=" + sprite.contents().name());
                 require(fluid.getStillTexture().equals(fluid.getFlowingTexture()), "flow sprite differs");
                 textureRelease(mc);
-                railgunFrameIndependence();
                 ClientSecondaryAuditChecks.sessions(mc, EVIDENCE);
                 ClientTeleportPreviewChecks.run(mc, EVIDENCE);
                 ChargingHudOverlay.setChargingState(1, 40, "mag_movement");
@@ -143,22 +142,6 @@ public final class ClientDeepAuditGate {
 
     private static Object field(Class<?> type, String name) throws Exception {
         Field field = type.getDeclaredField(name); field.setAccessible(true); return field.get(null);
-    }
-    private static void railgunFrameIndependence() throws Exception {
-        Class<?> type = com.mohistmc.academy.client.renderer.RailgunBeamRenderer.ArcData.class;
-        var constructor = type.getDeclaredConstructor(Vec3.class, double.class, int.class);
-        constructor.setAccessible(true);
-        Object arcs = constructor.newInstance(new Vec3(1, 0, 0), 6d, 17);
-        var tick = type.getDeclaredMethod("tick", int.class); tick.setAccessible(true);
-        Field segmentsField = type.getDeclaredField("segments"); segmentsField.setAccessible(true);
-        Object segment = ((List<?>) segmentsField.get(arcs)).getFirst();
-        Field life = segment.getClass().getDeclaredField("life"); life.setAccessible(true);
-        tick.invoke(arcs, 1); int first = life.getInt(segment);
-        for (int frame = 0; frame < 144; frame++) tick.invoke(arcs, 1);
-        require(life.getInt(segment) == first, "railgun arc lifetime changed with render FPS");
-        tick.invoke(arcs, 11);
-        require(life.getInt(segment) == first - 10, "railgun arc lifetime did not follow entity ticks");
-        EVIDENCE.add("PASS railgun arcs: 144 renders in one tick preserve alpha; 10 game ticks consume 10 lifetime ticks");
     }
     private static void require(boolean condition, String message) { if (!condition) throw new IllegalStateException(message); }
     private static void finish(Minecraft mc, Throwable failure) {

@@ -177,6 +177,21 @@ public final class MobCastVecmanipTeleporterGameTests {
     }
 
     @GameTest(template = EMPTY, batch = "mob_cast_vecmanip")
+    public static void mobPlasmaCannonAbortRemovesItsOrb(GameTestHelper helper) {
+        Mob caster = caster(helper, 32.5, 30.5);
+        Mob pig = pig(helper, 32.5, 34.5);
+        cast(helper, caster, "plasma_cannon", pig, 5, Result.CHARGING, Result.ALREADY_CHARGING, c ->
+                helper.runAfterDelay(3, () -> {
+                    List<PlasmaOrbEntity> orbs = helper.getLevel().getEntitiesOfClass(PlasmaOrbEntity.class,
+                            c.getBoundingBox().inflate(4, 20, 4), orb -> c.getUUID().equals(orb.ownerId()));
+                    helper.assertValueEqual(orbs.size(), 1, "orbs before the abort");
+                    helper.assertTrue(AcademyMobAbilities.abortCharge(c), "plasma_cannon refused to abort");
+                    helper.assertTrue(orbs.getFirst().isRemoved(), "plasma_cannon left its orb above a living caster");
+                    helper.succeed();
+                }));
+    }
+
+    @GameTest(template = EMPTY, batch = "mob_cast_vecmanip")
     public static void mobBloodRetroHoldsThenHitsTarget(GameTestHelper helper) {
         floor(helper, 1, 4, 1, 6);
         Mob caster = caster(helper, 2.5, 2.5);

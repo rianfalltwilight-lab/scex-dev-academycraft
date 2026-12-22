@@ -8,12 +8,11 @@ import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 
 import com.mohistmc.academy.skill.cast.SkillCast;
+import com.mohistmc.academy.world.effect.BeamStyle;
 import com.mohistmc.academy.world.effect.EffectHelper;
-import com.mohistmc.academy.entity.RailgunBeamEntity;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
-import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.entity.CoinEntity;
 import java.util.ArrayList;
@@ -212,10 +211,8 @@ public class RailgunEffect implements ChargingSkillEffect<RailgunEffect.ShotSour
                     3, 0.3f, 0x88FFCC44, 10, 0.2f);
         }
 
-        RailgunBeamEntity beam = new RailgunBeamEntity(AcademyEntities.RAILGUN_BEAM.get(), level);
-        beam.setPos(visualStart.x, visualStart.y, visualStart.z);
-        beam.setBeam(visualStart, lookVec, Math.min(BEAM_RANGE, stopDistance));
-        level.addFreshEntity(beam);
+        EffectHelper.beam(level, BeamStyle.RAILGUN, visualStart,
+                visualStart.add(lookVec.normalize().scale(Math.min(BEAM_RANGE, stopDistance))), BeamStyle.LIFE);
 
         // Legacy radius-two beam is a bundle of independently depleted energy lines.
         Vec3 up = Math.abs(lookVec.y) > .95 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
@@ -330,10 +327,8 @@ public class RailgunEffect implements ChargingSkillEffect<RailgunEffect.ShotSour
         if (best != null) PassiveSkillEventHandler.reflectedDamage(reflector, best, 14.0f);
         // Railgun.hReflectClient in 1.0.7 always emitted a second, 15-block
         // beam beginning at the reflector and following their look direction.
-        RailgunBeamEntity reflectedBeam = new RailgunBeamEntity(AcademyEntities.RAILGUN_BEAM.get(), level);
-        reflectedBeam.setPos(start.x, start.y, start.z);
-        reflectedBeam.setBeam(start, direction, REFLECT_RANGE);
-        level.addFreshEntity(reflectedBeam);
+        EffectHelper.beam(level, BeamStyle.RAILGUN, start,
+                start.add(direction.normalize().scale(REFLECT_RANGE)), BeamStyle.LIFE);
     }
 
     @Override

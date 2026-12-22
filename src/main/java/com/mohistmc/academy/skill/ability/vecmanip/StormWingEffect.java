@@ -5,14 +5,14 @@ import com.mohistmc.academy.skill.ability.LoadedRaycast;
 
 import com.mohistmc.academy.config.DynamicSkillRules;
 
-import com.mohistmc.academy.entity.StormWingVisualEntity;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.cast.EndReason;
 import com.mohistmc.academy.skill.cast.ServerScoped;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.cast.SkillCasting;
-import com.mohistmc.academy.world.AcademyEntities;
+import com.mohistmc.academy.world.effect.AttachedEffect;
+import com.mohistmc.academy.world.effect.AttachedEffects;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -37,16 +37,14 @@ public class StormWingEffect implements ChargingSkillEffect<StormWingEffect.Flig
     static final class Flight {
         /** 飞行权限是这次施法给的，结束时要收回。 */
         private final boolean grantedMayfly;
-        private final StormWingVisualEntity visual;
+        private final AttachedEffects.Handle visual;
         /** Last WASD axes reported by the client; see StormWingInputPacket. */
         private byte forward, left;
 
-        private Flight(boolean grantedMayfly, StormWingVisualEntity visual) {
+        private Flight(boolean grantedMayfly, AttachedEffects.Handle visual) {
             this.grantedMayfly = grantedMayfly;
             this.visual = visual;
         }
-
-        private boolean hasVisual() { return visual != null && !visual.isRemoved(); }
     }
 
     /** Compatibility lease: another flight provider can retain flight across StormWing cleanup. */
@@ -110,11 +108,8 @@ public class StormWingEffect implements ChargingSkillEffect<StormWingEffect.Flig
     @Override
     public boolean start(SkillCast<Flight> cast) {
         ServerPlayer player = cast.player();
-        StormWingVisualEntity visual = new StormWingVisualEntity(
-                AcademyEntities.STORM_WING_VISUAL.get(), player.serverLevel())
-                .configure(player, (int) lerpf(70, 30, cast.proficiency()));
-        cast.state(new Flight(!player.getAbilities().mayfly,
-                player.serverLevel().addFreshEntity(visual) ? visual : null));
+        cast.state(new Flight(!player.getAbilities().mayfly, AttachedEffects.start(player,
+                new AttachedEffect.StormWing((int) lerpf(70, 30, cast.proficiency())))));
         // The legacy context grants allowFlying as soon as it is made alive;
         // actual resource consumption starts only after the charge transition.
         player.getAbilities().mayfly = true;
@@ -142,7 +137,7 @@ public class StormWingEffect implements ChargingSkillEffect<StormWingEffect.Flig
             return TickResult.CONTINUE;
         }
         if (!payFlightTick(data)) return TickResult.ABORT_RESOURCE;
-        if (ticks == chargeTime + 1) performActivate(player, data, cast.state());
+        if (ticks == chargeTime + 1) performActivate(player, data);
         return performFlightEffects(player, data, cast.state()) || ticks == chargeTime + 1
                 ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
     }
@@ -160,7 +155,7 @@ public class StormWingEffect implements ChargingSkillEffect<StormWingEffect.Flig
         if (!cast.data().isDevMode()) cast.data().setCooldown(getId(), getCooldownTicks(cast.proficiency()));
     }
 
-    private void performActivate(ServerPlayer player, PlayerAbilityData data, Flight flight) {
+    private void performActivate(ServerPlayer player, PlayerAbilityData data) {
         float exp = data.getProficiency(getId());
         ServerLevel level = player.serverLevel();
 
@@ -169,7 +164,6 @@ public class StormWingEffect implements ChargingSkillEffect<StormWingEffect.Flig
         // flight here adds a second, incompatible movement controller.
         player.getAbilities().mayfly = true;
         player.onUpdateAbilities();
-        if (flight.hasVisual()) flight.visual.activate();
 
         // 熟练度=1 时推开周围实体
         if (exp == 1.0f) {
@@ -191,10 +185,7 @@ public class StormWingEffect implements ChargingSkillEffect<StormWingEffect.Flig
     }
 
     private static void cleanupFlight(ServerPlayer player, Flight flight) {
-        if (flight.hasVisual()) {
-            if (!player.isAlive() || flight.visual.level() != player.level()) flight.visual.discard();
-            else flight.visual.terminate();
-        }
+        flight.visual.stop();
         if (flight.grantedMayfly && !player.isCreative() && !player.isSpectator()
                 && !EXTERNAL_FLIGHT.contains(player.getUUID())) {
             player.getAbilities().mayfly = false;
