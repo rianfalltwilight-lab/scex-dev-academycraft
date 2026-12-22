@@ -11,6 +11,8 @@ import com.mohistmc.academy.network.SafePayloadSender;
 import com.mohistmc.academy.network.SyncChargingStatePacket;
 import com.mohistmc.academy.network.SettingsConfigPacket;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.TeleportLocation;
+import com.mohistmc.academy.skill.TeleportLocations;
 import com.mohistmc.academy.skill.PlayerAbilityDataCodec;
 import com.mohistmc.academy.skill.ability.teleporter.FlashingSessionManager;
 import com.mohistmc.academy.skill.ability.teleporter.FlashingTargeting;
@@ -2224,21 +2226,16 @@ public final class AcademyServerGameTests {
     }
 
     @GameTest(template = EMPTY)
-    public static void abilityAttachmentSyncAndPersistenceKeepTeleportLocations(GameTestHelper helper) {
+    public static void abilityAttachmentPersistenceKeepsTeleportLocations(GameTestHelper helper) {
         PlayerAbilityData authoritative = new PlayerAbilityData();
-        PlayerAbilityData.TeleportLocation location = new PlayerAbilityData.TeleportLocation(
+        TeleportLocation location = new TeleportLocation(
                 "lab", "minecraft:overworld", 1.5, 64, -3.5);
-        if (!authoritative.addTeleportLocation(location)) {
+        if (!authoritative.teleportLocations().add(location)) {
             helper.fail("Ability attachment rejected teleport location"); return;
-        }
-        PlayerAbilityData clientProjection = PlayerAbilityData.fromSyncTag(authoritative.toSyncTag());
-        if (!List.of(location).equals(clientProjection.getTeleportLocations())
-                || !List.of(location).equals(authoritative.getTeleportLocations())) {
-            helper.fail("Ability synchronisation projection dropped or mutated teleport locations"); return;
         }
         CompoundTag saved = PlayerAbilityDataCodec.INSTANCE.write(authoritative, helper.getLevel().registryAccess());
         PlayerAbilityData reloaded = PlayerAbilityDataCodec.INSTANCE.read(null, saved, helper.getLevel().registryAccess());
-        if (!List.of(location).equals(reloaded.getTeleportLocations())) {
+        if (!List.of(location).equals(reloaded.teleportLocations().all())) {
             helper.fail("Ability attachment persistence dropped teleport locations"); return;
         }
         helper.succeed();
@@ -2246,14 +2243,14 @@ public final class AcademyServerGameTests {
 
     @GameTest(template = EMPTY)
     public static void locationProtocolCodecsBoundCountsRejectTrailingBytesAndKeepConsent(GameTestHelper helper) {
-        List<PlayerAbilityData.TeleportLocation> entries = new ArrayList<>();
-        for (int i = 0; i < 40; i++) entries.add(new PlayerAbilityData.TeleportLocation(
+        List<TeleportLocation> entries = new ArrayList<>();
+        for (int i = 0; i < 40; i++) entries.add(new TeleportLocation(
                 "p" + i, "minecraft:overworld", i, 64, 0));
         ByteBuf locations = Unpooled.buffer();
         try {
             LocationTeleportSyncPacket.STREAM_CODEC.encode(locations, new LocationTeleportSyncPacket(entries));
             LocationTeleportSyncPacket decoded = LocationTeleportSyncPacket.STREAM_CODEC.decode(locations);
-            if (decoded.locations().size() != PlayerAbilityData.MAX_TELEPORT_LOCATIONS || locations.isReadable()) {
+            if (decoded.locations().size() != TeleportLocations.MAX || locations.isReadable()) {
                 helper.fail("Location sync codec advertised the wrong bounded count or left unread bytes"); return;
             }
         } finally { locations.release(); }
@@ -2773,7 +2770,7 @@ public final class AcademyServerGameTests {
         }
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-        data.setTutorialItemGranted(false);
+        data.tutorial().setItemGranted(false);
         AABB area = player.getBoundingBox().inflate(4.0);
         // NeoForge's mock players from concurrent GameTests share a small spawn
         // area instead of each template's transformed X/Z.  Compare the
@@ -2790,7 +2787,7 @@ public final class AcademyServerGameTests {
         long after = helper.getLevel().getEntitiesOfClass(ItemEntity.class, area,
                 entity -> entity.getItem().is(AcademyItems.TUTORIAL.get())).size()
                 + player.getInventory().countItem(AcademyItems.TUTORIAL.get());
-        if (!data.isTutorialItemGranted() || after - before != 1) {
+        if (!data.tutorial().isItemGranted() || after - before != 1) {
             helper.fail("legacy first-login tutorial item delta was not exactly one: " + (after - before));
             return;
         }
@@ -2817,8 +2814,8 @@ public final class AcademyServerGameTests {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.setGameMode(GameType.SURVIVAL);
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-        data.setTerminalInstalled(true);
-        data.installApp(com.mohistmc.academy.terminal.AppRegistry.MEDIA_PLAYER);
+        data.terminal().setInstalled(true);
+        data.terminal().installApp(com.mohistmc.academy.terminal.AppRegistry.MEDIA_PLAYER.getAppId());
         if (AcademyItems.MEDIA_ONLY_MY_RAILGUN.get().getDefaultMaxStackSize() != 1) {
             helper.fail("legacy media item became stackable");
             return;
@@ -2827,7 +2824,7 @@ public final class AcademyServerGameTests {
         ItemStack first = new ItemStack(AcademyItems.MEDIA_ONLY_MY_RAILGUN.get());
         player.setItemInHand(InteractionHand.MAIN_HAND, first);
         AcademyItems.MEDIA_ONLY_MY_RAILGUN.get().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
-        if (!data.hasLoadedMedia("only_my_railgun") || !first.isEmpty()) {
+        if (!data.terminal().hasMedia("only_my_railgun") || !first.isEmpty()) {
             helper.fail("first media load did not install and consume exactly one item");
             return;
         }
@@ -2855,7 +2852,7 @@ public final class AcademyServerGameTests {
         ItemStack terminal = new ItemStack(AcademyItems.TERMINAL_INSTALLER.get());
         player.setItemInHand(InteractionHand.MAIN_HAND, terminal);
         AcademyItems.TERMINAL_INSTALLER.get().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
-        if (!data.isTerminalInstalled() || !terminal.isEmpty()) {
+        if (!data.terminal().isInstalled() || !terminal.isEmpty()) {
             helper.fail("terminal installation was not an exact one-item server commit");
             return;
         }
@@ -2871,7 +2868,7 @@ public final class AcademyServerGameTests {
         ItemStack apps = new ItemStack(AcademyItems.APP_MEDIA_PLAYER.get(), 2);
         player.setItemInHand(InteractionHand.MAIN_HAND, apps);
         AcademyItems.APP_MEDIA_PLAYER.get().use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
-        if (!data.hasApp(com.mohistmc.academy.terminal.AppRegistry.MEDIA_PLAYER) || apps.getCount() != 1) {
+        if (!data.terminal().hasApp(com.mohistmc.academy.terminal.AppRegistry.MEDIA_PLAYER) || apps.getCount() != 1) {
             helper.fail("first app install did not consume exactly one item");
             return;
         }

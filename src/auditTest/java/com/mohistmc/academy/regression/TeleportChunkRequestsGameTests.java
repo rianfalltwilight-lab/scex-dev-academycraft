@@ -73,7 +73,7 @@ public final class TeleportChunkRequestsGameTests {
         var d = p.getData(AcademyAttachments.PLAYER_ABILITY);
         d.setCurrentAbility(AbilityCategory.TELEPORTER); d.setPlayerLevel(5); d.learnSkill("location_teleport");
         d.setAbilityActive(true); d.setCurrentCp(d.getMaxCp()); d.setCurrentOverload(0);
-        d.addTeleportLocation(new PlayerAbilityData.TeleportLocation("audit", Level.OVERWORLD.location().toString(), dest.x, dest.y, dest.z));
+        d.teleportLocations().add(new TeleportLocation("audit", Level.OVERWORLD.location().toString(), dest.x, dest.y, dest.z));
         float cp = d.getCurrentCp();
         try {
             LocationTeleportActionPacket.handle(new LocationTeleportActionPacket(LocationTeleportActionPacket.PERFORM, 0, ""), context(p));

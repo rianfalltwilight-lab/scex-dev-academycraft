@@ -98,7 +98,7 @@ public final class AutomationUiClientGate {
                     var data = player.getData(AcademyAttachments.PLAYER_ABILITY);
                     data.setCurrentAbility(AbilityCategory.ELECTROMASTER);
                     data.learnSkill("railgun"); data.learnSkill("arc_gen"); data.setCurrentPreset(0);
-                    for (int i = 0; i < PlayerAbilityData.PRESET_COUNT; i++) data.getPreset(i).clearAll();
+                    for (int i = 0; i < PlayerAbilityData.PRESET_COUNT * 4; i++) data.clearSlot(i / 4, i % 4);
                     data.syncFullTo(player);
                     metalPos = player.blockPosition().offset(3, 1, 0);
                     require(player.serverLevel().isEmptyBlock(metalPos), "Machine fixture position must be empty");

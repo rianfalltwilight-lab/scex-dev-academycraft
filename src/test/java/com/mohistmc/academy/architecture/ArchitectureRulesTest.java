@@ -152,7 +152,7 @@ final class ArchitectureRulesTest {
 
     /** 某个技能自己的弹射物、界面、网络包和材料，放在技能目录外，但只为它服务。 */
     private static final Map<String, Set<String>> SKILL_PARTS = Map.ofEntries(
-            Map.entry("skill/PlayerAbilityData", Set.of("brain_course", "brain_course_advanced", "mind_course")),
+            Map.entry("skill/AbilityResources", Set.of("brain_course", "brain_course_advanced", "mind_course")),
             Map.entry("entity/PlasmaOrbEntity", Set.of("plasma_cannon")),
             Map.entry("world/entity/CruiseBombEntity", Set.of("cruise_bomb")),
             Map.entry("world/entity/AeroProjectileEntity", Set.of("volcanic_ball", "air_blade", "bomber_lance")),
@@ -163,13 +163,20 @@ final class ArchitectureRulesTest {
             Map.entry("network/LocationTeleportActionPacket", Set.of("location_teleport")),
             Map.entry("client/gui/LocationTeleportGui", Set.of("location_teleport")));
 
+    /** 包括它拆出来的各部分；存了实体或世界，换维度后就会一直占着内存。 */
     @Test
     void savedPlayerDataHoldsNoEntityOrLevel() {
-        for (String owner : List.of(DATA, DATA + "Codec")) {
-            assertEquals(List.of(), ALL.get(owner).fields.stream().map(field -> field.desc)
-                    .filter(desc -> desc.contains("net/minecraft/world/entity/") || desc.contains("Level;")
-                            || desc.contains("/ServerPlayer;")).toList(), owner);
+        Set<String> seen = new TreeSet<>();
+        Deque<String> open = new ArrayDeque<>(List.of(DATA, DATA + "Codec"));
+        while (!open.isEmpty()) {
+            String owner = open.pop();
+            if (!seen.add(owner) || !ALL.containsKey(owner)) continue;
+            List<String> fields = ALL.get(owner).fields.stream().map(field -> field.desc).toList();
+            assertEquals(List.of(), fields.stream().filter(desc -> desc.contains("net/minecraft/world/entity/")
+                    || desc.contains("Level;") || desc.contains("/ServerPlayer;")).toList(), owner);
+            for (String desc : fields) if (desc.startsWith("L" + MOD)) open.add(desc.substring(1, desc.length() - 1));
         }
+        assertTrue(seen.contains(MOD + "skill/AbilityResources"), "expected the parts of the player data: " + seen);
     }
 
     @Test

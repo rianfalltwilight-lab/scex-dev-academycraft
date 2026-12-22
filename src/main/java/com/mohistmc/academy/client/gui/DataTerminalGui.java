@@ -94,7 +94,7 @@ public class DataTerminalGui extends Screen {
         PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
 
         for (TerminalApp app : AppRegistry.getAllApps()) {
-            if (data.hasApp(app.getAppId())) {
+            if (data.terminal().hasApp(app.getAppId())) {
                 appEntries.add(new AppEntry(app.getAppId(), app.getNameKey(), app.getIcon()));
             }
         }
@@ -135,7 +135,7 @@ public class DataTerminalGui extends Screen {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
             PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-            int misakaId = data.getMisakaId();
+            int misakaId = data.terminal().getMisakaId();
             if (misakaId >= 0) {
                 String misakaText = String.format("No.%06d", misakaId);
                 graphics.drawString(this.font, misakaText, guiLeft + 8 + this.font.width(title) + 8, guiTop + 6, COLOR_TEXT_GRAY);
@@ -219,7 +219,7 @@ public class DataTerminalGui extends Screen {
 
         PlayerAbilityData data = Minecraft.getInstance().player != null
                 ? Minecraft.getInstance().player.getData(AcademyAttachments.PLAYER_ABILITY) : null;
-        int appCount = data != null ? data.getInstalledApps().size() : 0;
+        int appCount = data != null ? data.terminal().apps().size() : 0;
         String status = Component.translatable("ac.gui.terminal.appcount", appCount).getString();
         graphics.drawString(this.font, status, guiLeft + 8, guiTop + GUI_HEIGHT - BOTTOM_BAR_HEIGHT + 5, COLOR_TEXT_DIM);
 

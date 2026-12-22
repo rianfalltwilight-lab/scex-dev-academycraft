@@ -3,6 +3,7 @@ package com.mohistmc.academy.client.gate;
 import com.mohistmc.academy.client.KeyInputHandler;
 import com.mohistmc.academy.gametest.recheck.RecheckSessionState;
 import com.mohistmc.academy.skill.AcademyAttachments;
+import com.mohistmc.academy.skill.PlayerAbilityDataCodec;
 import java.nio.file.Files;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
@@ -22,12 +23,14 @@ public final class RecheckClientPersistenceProbe {
             if (!Files.isRegularFile(path)) throw new IllegalStateException("missing authoritative logout snapshot");
             CompoundTag expected = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap()).getCompound("attachment");
             var data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-            CompoundTag current = data.toSyncTag();
+            CompoundTag current = PlayerAbilityDataCodec.save(data);
             int stableFields = 0;
             for (String key : current.getAllKeys()) {
                 // Resource regeneration and cooldowns continue normally after login; server early-login
                 // probe independently requires an exact disk round trip before the first player tick.
                 if (key.equals("cp") || key.equals("overload") || key.equals("cooldowns")) continue;
+                // 只有服务端知道，不同步。
+                if (key.equals("tutorial_item_granted")) continue;
                 require(expected.contains(key) && Objects.equals(expected.get(key), current.get(key)),
                         "S2C field " + key + " differs: expected=" + expected.get(key) + " current=" + current.get(key));
                 stableFields++;

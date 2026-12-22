@@ -144,7 +144,7 @@ final class ClientSecondaryAuditChecks {
             var data = new com.mohistmc.academy.skill.PlayerAbilityData();
             data.setCurrentAbility(com.mohistmc.academy.skill.AbilityCategory.ELECTROMASTER);
             data.setAbilityActive(true);
-            for (int i = 0; i < 4; i++) data.getCurrentPreset().setSlot(i, "railgun");
+            for (int i = 0; i < 4; i++) data.setSlot(data.getCurrentPresetIndex(), i, "railgun");
             mc.player.setData(attachment, data);
             config.set(1000);
             com.mohistmc.academy.config.ACConfig.Client.SHOW_HUD.set(true);

@@ -68,7 +68,7 @@ public final class AcademySkills {
             DeferredRegister.create(SkillRegistry.KEY, AcademyCraft.MODID);
 
     static {
-        SKILLS.makeRegistry(builder -> builder.onBake(SkillRegistry::index));
+        SKILLS.makeRegistry(builder -> builder.sync(true).onBake(SkillRegistry::index));
         electromaster();
         meltdowner();
         teleporter();

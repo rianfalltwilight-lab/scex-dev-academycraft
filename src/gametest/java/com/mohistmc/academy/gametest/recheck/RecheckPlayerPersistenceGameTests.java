@@ -73,15 +73,15 @@ public final class RecheckPlayerPersistenceGameTests {
         GameProfile a, b;
         try (var first = RecheckPlayers.connect(helper); var second = RecheckPlayers.connect(helper)) {
             a = first.player().getGameProfile(); b = second.player().getGameProfile();
-            RecheckPersistenceProbe.seedData(first.player()).setMisakaId(111);
-            RecheckPersistenceProbe.seedData(second.player()).setMisakaId(222);
+            RecheckPersistenceProbe.seedData(first.player()).terminal().setMisakaId(111);
+            RecheckPersistenceProbe.seedData(second.player()).terminal().setMisakaId(222);
             first.player().getInventory().clearContent(); second.player().getInventory().clearContent();
             first.player().getInventory().setItem(0, new ItemStack(Items.DIAMOND, 7));
             second.player().getInventory().setItem(0, new ItemStack(Items.EMERALD, 11));
         }
         try (var first = RecheckPlayers.connect(helper, a); var second = RecheckPlayers.connect(helper, b)) {
-            helper.assertTrue(first.player().getData(AcademyAttachments.PLAYER_ABILITY).getMisakaId() == 111, "A attachment became B");
-            helper.assertTrue(second.player().getData(AcademyAttachments.PLAYER_ABILITY).getMisakaId() == 222, "B attachment became A");
+            helper.assertTrue(first.player().getData(AcademyAttachments.PLAYER_ABILITY).terminal().getMisakaId() == 111, "A attachment became B");
+            helper.assertTrue(second.player().getData(AcademyAttachments.PLAYER_ABILITY).terminal().getMisakaId() == 222, "B attachment became A");
             helper.assertTrue(first.player().getInventory().getItem(0).is(Items.DIAMOND) && first.player().getInventory().getItem(0).getCount() == 7, "A item changed");
             helper.assertTrue(second.player().getInventory().getItem(0).is(Items.EMERALD) && second.player().getInventory().getItem(0).getCount() == 11, "B item changed");
             LogUtils.getLogger().info("RECHECK_PLAYER_ISOLATION_PASS uuidA={} uuidB={}", a.getId(), b.getId());

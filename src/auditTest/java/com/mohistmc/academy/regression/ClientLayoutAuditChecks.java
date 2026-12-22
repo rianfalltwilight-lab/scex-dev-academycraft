@@ -1,7 +1,7 @@
 package com.mohistmc.academy.regression;
 
 import com.mohistmc.academy.client.gui.*;
-import com.mohistmc.academy.skill.PlayerAbilityData.TeleportLocation;
+import com.mohistmc.academy.skill.TeleportLocation;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;

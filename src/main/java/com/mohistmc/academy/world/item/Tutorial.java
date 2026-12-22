@@ -24,11 +24,11 @@ public class Tutorial extends Item {
         ItemStack stack = player.getItemInHand(hand);
         if (!level.isClientSide()) {
             PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-            if (data.getMisakaId() < 0) {
-                data.setMisakaId(RandUtils.rangei(1000, 19000));
+            if (data.terminal().getMisakaId() < 0) {
+                data.terminal().setMisakaId(RandUtils.rangei(1000, 19000));
             }
-            if (!data.hasApp(AppRegistry.TUTORIAL.getAppId())) {
-                data.installApp(AppRegistry.TUTORIAL.getAppId());
+            if (!data.terminal().hasApp(AppRegistry.TUTORIAL)) {
+                data.terminal().installApp(AppRegistry.TUTORIAL.getAppId());
             }
             data.syncTo(player);
             com.mohistmc.academy.network.SafePayloadSender.send((ServerPlayer) player, new OpenTutorialGuiPacket());

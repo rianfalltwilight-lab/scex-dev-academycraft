@@ -32,7 +32,7 @@ public abstract class BaseApp extends AcademyItem {
         // Feedback comes only from the server, which owns the install state.
         // The client copy can be stale, and its own prediction used to report
         // a successful install that the server had in fact refused.
-        if (!data.isTerminalInstalled()) {
+        if (!data.terminal().isInstalled()) {
             if (!level.isClientSide()) {
                 player.displayClientMessage(terminalMessage(Component.translatable("ac.terminal.notinstalled")
                         .withStyle(ChatFormatting.RED)), true);
@@ -41,7 +41,7 @@ public abstract class BaseApp extends AcademyItem {
         }
 
         Component appName = Component.translatable(getDescriptionId());
-        if (data.hasApp(getAppId())) {
+        if (data.terminal().hasApp(getAppId())) {
             if (!level.isClientSide()) {
                 player.displayClientMessage(terminalMessage(Component.translatable("ac.terminal.app_alrdy_installed", appName)
                         .withStyle(ChatFormatting.RED)), true);
@@ -50,7 +50,7 @@ public abstract class BaseApp extends AcademyItem {
         }
 
         if (!level.isClientSide()) {
-            data.installApp(getAppId());
+            data.terminal().installApp(getAppId());
             var installed = AppRegistry.getApp(getAppId());
             if (installed != null) NeoForge.EVENT_BUS.post(new TerminalEvents.AppInstalled(player, installed));
             data.syncTo(player);

@@ -350,7 +350,7 @@ public final class FreqTransmitterSessionManager {
     private static boolean hasTransmitter(ServerPlayer player) {
         if (player == null) return false;
         var data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-        return data.isTerminalInstalled() && data.hasApp(AppRegistry.FREQ_TRANSMITTER.getAppId());
+        return data.terminal().isInstalled() && data.terminal().hasApp(AppRegistry.FREQ_TRANSMITTER);
     }
 
     private static boolean canPlayerSelect(ServerPlayer player, BlockPos pos,

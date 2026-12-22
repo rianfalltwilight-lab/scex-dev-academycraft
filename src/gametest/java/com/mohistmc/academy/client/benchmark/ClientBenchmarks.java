@@ -173,7 +173,7 @@ public final class ClientBenchmarks {
             List<Skill> skills = SkillRegistry.getSkillsByCategory(AbilityCategory.ELECTROMASTER);
             for (Skill skill : skills) data.learnSkill(skill.getId());
             for (int slot = 0; slot < SkillPreset.SLOT_COUNT; slot++)
-                data.getCurrentPreset().setSlot(slot, skills.get(slot).getId());
+                data.setSlot(data.getCurrentPresetIndex(), slot, skills.get(slot).getId());
             data.setAbilityActive(true);
             data.recoverAll();
             data.syncTo(player);

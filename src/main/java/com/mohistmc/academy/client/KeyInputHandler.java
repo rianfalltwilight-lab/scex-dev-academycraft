@@ -219,7 +219,7 @@ public class KeyInputHandler {
             }
             if (mc.screen == null) {
                 PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-                if (data.isTerminalInstalled()) {
+                if (data.terminal().isInstalled()) {
                     mc.setScreen(new DataTerminalGui());
                 } else {
                     mc.player.displayClientMessage(com.mohistmc.academy.world.item.BaseApp.terminalMessage(

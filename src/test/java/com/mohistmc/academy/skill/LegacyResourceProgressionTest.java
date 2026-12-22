@@ -1,6 +1,8 @@
 package com.mohistmc.academy.skill;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -47,11 +49,18 @@ class LegacyResourceProgressionTest {
     }
 
     @Test
-    void consumeWithForceDepletesAndClampsInsteadOfRejecting() {
-        var result = LegacyResourceProgression.consumeWithForce(25, 90, 100, 100, 40);
-        assertEquals(0, result.cp());
-        assertEquals(100, result.overload());
-        assertEquals(null, LegacyResourceProgression.consumeWithForce(25, 90, 100, Float.NaN, 1));
-        assertEquals(null, LegacyResourceProgression.consumeWithForce(25, 90, 100, 1, -1));
+    void forcedPaymentDepletesAndClampsInsteadOfRejecting() {
+        PlayerAbilityData data = new PlayerAbilityData();
+        data.setCurrentCp(25);
+        data.setCurrentOverload(90);
+        assertFalse(data.consumeDynamicForced(Float.NaN, 1));
+        assertFalse(data.consumeDynamicForced(1, -1));
+        assertFalse(data.tryConsumeDynamic(100, 40), "not enough CP");
+        assertEquals(25, data.getCurrentCp());
+        assertTrue(data.consumeDynamicForced(100, 40));
+        assertEquals(0, data.getCurrentCp());
+        assertEquals(data.getMaxOverload(), data.getCurrentOverload());
+        assertTrue(data.isOverloadLocked());
+        assertFalse(data.consumeDynamicForced(0, 0), "locked");
     }
 }

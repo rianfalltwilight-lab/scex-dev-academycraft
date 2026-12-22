@@ -93,7 +93,7 @@ public class MediaPlayerAppGui extends AcademyScreen {
             return;
         }
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-        Set<String> loaded = data.getLoadedMedia();
+        Set<String> loaded = data.terminal().media().keys();
         for (MediaTrack track : MediaTrackRegistry.getAllTracks()) {
             if (loaded.contains(track.trackId())) refreshed.add(track);
         }
@@ -337,7 +337,7 @@ public class MediaPlayerAppGui extends AcademyScreen {
             }
             Player player = Minecraft.getInstance().player;
             if (player == null || !tracks.get(hoveredTrack).external()
-                    && !player.getData(AcademyAttachments.PLAYER_ABILITY).getLoadedMedia().contains(trackId)) {
+                    && !player.getData(AcademyAttachments.PLAYER_ABILITY).terminal().hasMedia(trackId)) {
                 hoveredTrack = -1;
                 hoveredTrackId = null;
                 return true;

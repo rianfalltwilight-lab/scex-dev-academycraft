@@ -5,6 +5,7 @@ import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.PlayerAbilityDataCodec;
 import com.mohistmc.academy.skill.Skill;
 import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.skill.ability.electromaster.OreScanner;
@@ -56,8 +57,8 @@ public final class ServerBenchmarks {
             }
         }));
         PlayerAbilityData data = players.getFirst().getData(AcademyAttachments.PLAYER_ABILITY);
-        Bench.report("runtime sync tag, one player", Bench.measure(20_000, 20_000, data::toRuntimeSyncTag));
-        Bench.report("profile sync tag, one player", Bench.measure(20_000, 20_000, data::toProfileSyncTag));
+        Bench.report("ability sync check, one player", Bench.measure(20_000, 20_000, () -> data.syncTo(players.getFirst())));
+        Bench.report("ability save, one player", Bench.measure(20_000, 20_000, () -> PlayerAbilityDataCodec.save(data)));
         players.forEach(player -> player.server.getPlayerList().remove(player));
         helper.succeed();
     }

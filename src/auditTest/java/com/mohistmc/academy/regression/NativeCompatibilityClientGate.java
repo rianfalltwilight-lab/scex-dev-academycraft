@@ -296,7 +296,7 @@ public final class NativeCompatibilityClientGate {
         data.setCurrentAbility(AbilityCategory.ELECTROMASTER);
         data.learnSkill("railgun");
         data.learnSkill("arc_gen");
-        data.getPreset(0).setSlot(0, "railgun");
+        data.setSlot(0, 0, "railgun");
         data.setAbilityActive(true);
         return data;
     }

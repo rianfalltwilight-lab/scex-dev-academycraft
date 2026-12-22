@@ -217,11 +217,11 @@ public final class CoreDeepAuditGameTests {
             BlockPos far = new BlockPos(20_000_000, 100, -20_000_000);
             h.assertTrue(h.getLevel().getChunkSource().getChunkNow(far.getX() >> 4, far.getZ() >> 4) == null,
                     "Forged position must start unloaded");
-            var before = data.toSyncTag().copy();
+            var before = PlayerAbilityDataCodec.save(data);
             for (int i = 0; i < 100; i++) LearnSkillPacket.handle(new LearnSkillPacket("arc_gen",
                     DevMachineType.NORMAL.ordinal(), Optional.of(far), UUID.randomUUID()), context(p));
             h.assertTrue(h.getLevel().getChunkSource().getChunkNow(far.getX() >> 4, far.getZ() >> 4) == null
-                    && before.equals(data.toSyncTag()), "Rejected learning packet loaded terrain or mutated ability data");
+                    && before.equals(PlayerAbilityDataCodec.save(data)), "Rejected learning packet loaded terrain or mutated ability data");
             h.assertTrue(!PayloadRateLimiter.allow(p.getUUID(), "learn_skill", h.getLevel().getGameTime(), 20, 4),
                     "Malformed developer requests did not exhaust their bounded request budget");
             PayloadRateLimiter.forget(p.getUUID());

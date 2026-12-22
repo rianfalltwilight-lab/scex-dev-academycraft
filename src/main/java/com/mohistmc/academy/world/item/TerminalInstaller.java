@@ -28,7 +28,7 @@ public class TerminalInstaller extends AcademyItem {
         ItemStack stack = player.getItemInHand(hand);
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
 
-        if (data.isTerminalInstalled()) {
+        if (data.terminal().isInstalled()) {
             if (level.isClientSide()) {
                 player.displayClientMessage(BaseApp.terminalMessage(Component.translatable("ac.terminal.alrdy_installed")
                         .withStyle(ChatFormatting.RED)), true);
@@ -37,7 +37,7 @@ public class TerminalInstaller extends AcademyItem {
         }
 
         if (!level.isClientSide()) {
-            data.setTerminalInstalled(true);
+            data.terminal().setInstalled(true);
             NeoForge.EVENT_BUS.post(new TerminalEvents.Installed(player));
             data.syncTo(player);
             com.mohistmc.academy.network.SafePayloadSender.send((ServerPlayer) player, new StartTerminalInstallPacket());

@@ -25,7 +25,7 @@ public final class Conditions {
         final String itemId = BuiltInRegistries.ITEM.getKey(item).toString();
         return player -> {
             PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-            if (data.hasObtained(itemId)) return true;
+            if (data.tutorial().hasObtained(itemId)) return true;
             return hasItem(player, item);
         };
     }

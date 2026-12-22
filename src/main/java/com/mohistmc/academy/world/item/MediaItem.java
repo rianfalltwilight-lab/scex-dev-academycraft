@@ -40,7 +40,7 @@ public abstract class MediaItem extends AcademyItem {
 
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
 
-        if (!data.isTerminalInstalled()) {
+        if (!data.terminal().isInstalled()) {
             if (!level.isClientSide()) {
                 player.displayClientMessage(BaseApp.terminalMessage(Component.translatable("ac.terminal.notinstalled")
                         .withStyle(ChatFormatting.RED)), true);
@@ -48,7 +48,7 @@ public abstract class MediaItem extends AcademyItem {
             return InteractionResultHolder.fail(stack);
         }
 
-        if (!data.hasApp(AppRegistry.MEDIA_PLAYER)) {
+        if (!data.terminal().hasApp(AppRegistry.MEDIA_PLAYER)) {
             if (!level.isClientSide()) {
                 player.displayClientMessage(BaseApp.terminalMessage(Component.translatable("ac.media.notinstalled")
                         .withStyle(ChatFormatting.RED)), true);
@@ -57,7 +57,7 @@ public abstract class MediaItem extends AcademyItem {
         }
 
         Component name = Component.translatable(getDescriptionId());
-        if (data.hasLoadedMedia(getMediaId())) {
+        if (data.terminal().hasMedia(getMediaId())) {
             if (!level.isClientSide()) {
                 player.displayClientMessage(mediaMessage(Component.translatable("ac.media.haveone", name)
                         .withStyle(ChatFormatting.RED)), true);
@@ -66,7 +66,7 @@ public abstract class MediaItem extends AcademyItem {
         }
 
         if (!level.isClientSide()) {
-            data.addLoadedMedia(getMediaId());
+            data.terminal().addMedia(getMediaId());
             if (!player.getAbilities().instabuild) stack.shrink(1);
             data.syncTo(player);
             player.displayClientMessage(mediaMessage(Component.translatable("ac.media.acquired", name)

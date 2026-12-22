@@ -70,7 +70,7 @@ public final class EventContractGameTests {
             List<Boolean> installed = new ArrayList<>();
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(AcademyItems.TERMINAL_INSTALLER.get()));
             during(TerminalEvents.Installed.class, event -> {
-                if (event.player == player) installed.add(player.getData(AcademyAttachments.PLAYER_ABILITY).isTerminalInstalled());
+                if (event.player == player) installed.add(player.getData(AcademyAttachments.PLAYER_ABILITY).terminal().isInstalled());
             }, () -> {
                 player.getMainHandItem().use(player.level(), player, InteractionHand.MAIN_HAND);
                 player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(AcademyItems.TERMINAL_INSTALLER.get()));
