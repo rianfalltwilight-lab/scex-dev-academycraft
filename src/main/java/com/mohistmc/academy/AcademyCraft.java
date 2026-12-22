@@ -55,6 +55,7 @@ import com.mohistmc.academy.network.ToggleAbilityPacket;
 import com.mohistmc.academy.network.TutorialActivatedPacket;
 import com.mohistmc.academy.network.UseSkillPacket;
 import com.mohistmc.academy.skill.AcademyAttachments;
+import com.mohistmc.academy.skill.AcademySkills;
 import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.terminal.AppRegistry;
 import com.mohistmc.academy.terminal.MediaTrackRegistry;
@@ -106,6 +107,7 @@ public class AcademyCraft {
         AcademyRecipeTypes.RECIPE_TYPES.register(modEventBus);
         AcademyRecipeSerializers.SERIALIZERS.register(modEventBus);
         AcademyPlacementModifiers.TYPES.register(modEventBus);
+        AcademySkills.SKILLS.register(modEventBus);
 
         // 注册配置
         modContainer.registerConfig(ModConfig.Type.SERVER, ACConfig.Server.SPEC);
@@ -235,7 +237,6 @@ public class AcademyCraft {
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {
-        SkillRegistry.init();
         AppRegistry.init();
         MediaTrackRegistry.init();
         LOGGER.info("AcademyCraft Skill Registry initialized with {} skills", SkillRegistry.getAllSkills().size());

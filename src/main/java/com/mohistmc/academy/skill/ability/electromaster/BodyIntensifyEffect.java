@@ -1,18 +1,16 @@
 package com.mohistmc.academy.skill.ability.electromaster;
 
+import com.mohistmc.academy.skill.ChargeSound;
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.effect.EffectHelper;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -22,12 +20,11 @@ import net.minecraft.world.entity.LivingEntity;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 生物电强化 —— 蓄力后获得多种药水效果 */
-public class BodyIntensifyEffect implements ChargingSkillEffect, MobCastable {
+public class BodyIntensifyEffect implements ChargingSkillEffect<Void>, MobCastable {
 
     private static final int MIN_TICKS = 10;
     private static final int MAX_TICKS = 40;
     private static final int MAX_TOLERANT_TICKS = 100;
-    private static final Map<UUID, Float> OVERLOAD_FLOORS = new ConcurrentHashMap<>();
 
     private static final List<MobEffectInstance> BASE_EFFECTS = List.of(
             new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 0, 3),
@@ -41,6 +38,7 @@ public class BodyIntensifyEffect implements ChargingSkillEffect, MobCastable {
     public String getId() {
         return "body_intensify";
     }
+    @Override public ChargeSound chargeSound() { return ChargeSound.loop(AcademySounds.EM_INTENSIFY_LOOP, 1F); }
     @Override public boolean appliesBaseResourceCost(){return false;}
     @Override public boolean grantsActivationProficiency(){return false;}
 
@@ -55,9 +53,7 @@ public class BodyIntensifyEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override public int getSessionTimeoutTicks(PlayerAbilityData data) { return MAX_TOLERANT_TICKS; }
-    @Override public TickResult getSessionTimeoutResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.ABORT_RESOURCE;
-    }
+    @Override public TickResult getSessionTimeoutResult() { return TickResult.ABORT_RESOURCE; }
 
     @Override
     public boolean canStartCharging(ServerPlayer player, PlayerAbilityData data) {
@@ -66,61 +62,35 @@ public class BodyIntensifyEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return ticks >= MIN_TICKS && ticks < MAX_TOLERANT_TICKS;
+    public boolean canRelease(SkillCast<Void> cast) {
+        return cast.ticks() < MAX_TOLERANT_TICKS;
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        float exp = data.getProficiency(getId());
-        float overload = lerpf(200, 120, exp);
-        if (!DynamicSkillRules.tryPay(data,getId(),0,overload)) return;
-        OVERLOAD_FLOORS.put(player.getUUID(), data.getCurrentOverload());
+    public boolean start(SkillCast<Void> cast) {
+        if (!DynamicSkillRules.tryPay(cast.data(), getId(), 0, lerpf(200, 120, cast.proficiency()))) return false;
+        cast.holdOverload();
+        return true;
     }
 
+    /**
+     * Legacy MSG_EFFECT_END(false): resource exhaustion and over-holding are never a successful
+     * release, even after the minimum charge time has elapsed.
+     */
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = data.getProficiency(getId());
-        float consumption = lerpf(20, 15, exp);
-        Float overloadFloor = OVERLOAD_FLOORS.get(player.getUUID());
-        if (overloadFloor == null) return false;
-        if (!data.isDevMode() && data.getCurrentOverload() < overloadFloor) {
-            data.setCurrentOverload(overloadFloor);
-        }
-
-        if (ElectromasterRules.shouldConsumeBodyIntensifyTick(ticks)
-                && !DynamicSkillRules.tryPay(data,getId(),consumption,0)) return false;
-
-        // 到达最大容忍时间，自动释放
-        if (ticks >= MAX_TOLERANT_TICKS) {
-            return false;
-        }
-
-        return ticks < MAX_TOLERANT_TICKS;
-    }
-
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
+    public TickResult tick(SkillCast<Void> cast) {
+        int ticks = cast.ticks();
         if (ticks >= MAX_TOLERANT_TICKS) return TickResult.ABORT_RESOURCE;
-        float required = ElectromasterRules.shouldConsumeBodyIntensifyTick(ticks)
-                ? lerpf(20, 15, data.getProficiency(getId())) : 0;
-        boolean enough = DynamicSkillRules.canPay(data,getId(),required,0);
-        boolean continuing = onChargingTick(player, data, ticks);
-        // Legacy MSG_EFFECT_END(false): resource exhaustion is never a successful release,
-        // even after the minimum charge time has elapsed.
-        return !enough ? TickResult.ABORT_RESOURCE
-                : (continuing ? TickResult.CONTINUE : TickResult.RELEASE);
+        return !ElectromasterRules.shouldConsumeBodyIntensifyTick(ticks)
+                || DynamicSkillRules.tryPay(cast.data(), getId(), lerpf(20, 15, cast.proficiency()), 0)
+                ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
     }
 
     @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        OVERLOAD_FLOORS.remove(player.getUUID());
-        if (ticks < MIN_TICKS) {
-            return;
-        }
-
-        float exp = data.getProficiency(getId());
-        intensify(player, exp, ticks);
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        intensify(player, cast.proficiency(), cast.ticks());
 
         if (!data.isDevMode()) {
             DynamicSkillRules.addExp(player,data, getId(), 0.01f);
@@ -129,6 +99,7 @@ public class BodyIntensifyEffect implements ChargingSkillEffect, MobCastable {
         }
         AcademySounds.playSound(player, AcademySounds.EM_INTENSIFY_ACTIVATE, 0.5f, 1.0f);
         EffectHelper.intensifyActivation(player);
+        return true;
     }
 
     /** Mob cast: a full 40-tick charge, then the same self buffs and hunger; needs no target. */
@@ -180,29 +151,12 @@ public class BodyIntensifyEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        OVERLOAD_FLOORS.remove(player.getUUID());
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
-        // 蓄力技能通过 Charging 接口执行
-    }
-
-    @Override
     public int getCooldownTicks(float proficiency) {
         return (int) lerpf(900, 600, proficiency);
     }
 
     @Override
-    public boolean shouldApplyCooldownAfterRelease(ServerPlayer player, PlayerAbilityData data, int chargedTicks) {
+    public boolean shouldApplyCooldownAfterRelease(SkillCast<Void> cast) {
         return false;
     }
 }

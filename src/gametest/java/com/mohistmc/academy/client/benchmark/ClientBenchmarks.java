@@ -8,7 +8,7 @@ import com.mohistmc.academy.client.effect.arc.ArcEffectRenderer;
 import com.mohistmc.academy.client.gate.GateWorld;
 import com.mohistmc.academy.client.gui.AbilityHudOverlay;
 import com.mohistmc.academy.client.gui.CPBarOverlay;
-import com.mohistmc.academy.client.render.LegacyAbilityPresentationRenderer;
+import com.mohistmc.academy.client.skill.ClientSkills;
 import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.entity.LegacyFieldEffectEntity;
 import com.mohistmc.academy.entity.MeltdownBeamEntity;
@@ -68,9 +68,9 @@ public final class ClientBenchmarks {
             new Scene("HUD: charge bar", age -> charge(age, "thunder_bolt"))
                     .hud(e -> ChargingHudOverlay.render(e.getGuiGraphics(), e.getPartialTick())),
             new Scene("thunder_clap aiming", ClientBenchmarks::thunderClap)
-                    .world(LegacyAbilityPresentationRenderer::renderWorld),
+                    .world(ClientSkills::renderWorld),
             new Scene("flesh_ripping target frame", age -> charge(age, "flesh_ripping"))
-                    .world(LegacyAbilityPresentationRenderer::renderWorld),
+                    .world(ClientSkills::renderWorld),
             new Scene("150 arcs", ClientBenchmarks::arcs).world(ArcEffectRenderer::render),
             new Scene("150 field effects", age -> fields(age, 8)).world(FieldEffectRenderer::render),
             new Scene("150 field effects behind the camera", age -> fields(age, -8)).world(FieldEffectRenderer::render),

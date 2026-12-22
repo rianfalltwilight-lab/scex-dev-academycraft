@@ -3,14 +3,13 @@ package com.mohistmc.academy.skill.ability.aerohand;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AbilityCategory;
-import com.mohistmc.academy.skill.AbilityMutationService;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkill;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.effect.EffectHelper;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.DamageTypeTags;
@@ -26,8 +25,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import com.mohistmc.academy.skill.AcceptedAbilityDamage;
 import net.neoforged.neoforge.common.NeoForgeMod;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
@@ -45,8 +42,6 @@ public final class AeroPassiveRuntime {
                     "offense_armour_knockback_resistance");
     private static final ResourceLocation FLIGHT_PERMISSION =
             ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "aerohand_flying");
-    private static final Set<UUID> ACTIVE_ARMOUR = new HashSet<>();
-    private static final Set<UUID> ACTIVE_FLYING = new HashSet<>();
 
     private AeroPassiveRuntime() {}
 
@@ -76,37 +71,31 @@ public final class AeroPassiveRuntime {
 
     public static boolean isOffenseArmourEngaged(ServerPlayer player) {
         PlayerAbilityData data = data(player);
-        return ACTIVE_ARMOUR.contains(player.getUUID()) && passive(player, data, OFFENSE_ARMOUR);
+        return LiveSkills.get(player, OffenseArmour.class) != null && passive(player, data, OFFENSE_ARMOUR);
     }
 
     public static boolean isFlyingActive(ServerPlayer player) {
         PlayerAbilityData data = data(player);
-        return ACTIVE_FLYING.contains(player.getUUID()) && passive(player, data, FLYING);
+        return LiveSkills.get(player, Flying.class) != null && passive(player, data, FLYING);
     }
 
     public static boolean toggleOffenseArmour(ServerPlayer player, PlayerAbilityData data) {
-        if (ACTIVE_ARMOUR.contains(player.getUUID())) {
-            stopArmour(player, data);
-            return true;
-        }
+        if (LiveSkills.end(player, OffenseArmour.class, EndReason.CANCELLED)) return true;
         float p = data.getProficiency(OFFENSE_ARMOUR);
         if (!DynamicSkillRules.tryPay(data, OFFENSE_ARMOUR,
                 600F - 200F * p, 80F - 30F * p)) return false;
-        stopFlying(player, data);
-        ACTIVE_ARMOUR.add(player.getUUID());
+        LiveSkills.end(player, Flying.class, EndReason.CANCELLED);
+        LiveSkills.start(player, new OffenseArmour());
         applyArmourKnockbackResistance(player);
         return true;
     }
 
     public static boolean toggleFlying(ServerPlayer player, PlayerAbilityData data) {
-        if (ACTIVE_FLYING.contains(player.getUUID())) {
-            stopFlying(player, data);
-            return true;
-        }
+        if (LiveSkills.end(player, Flying.class, EndReason.CANCELLED)) return true;
         float p = data.getProficiency(FLYING);
         if (!DynamicSkillRules.tryPay(data, FLYING, 0, 80F - 30F * p)) return false;
-        stopArmour(player, data);
-        ACTIVE_FLYING.add(player.getUUID());
+        LiveSkills.end(player, OffenseArmour.class, EndReason.CANCELLED);
+        LiveSkills.start(player, new Flying());
         grantFlight(player);
         player.getAbilities().flying = player.mayFly();
         player.onUpdateAbilities();
@@ -114,56 +103,77 @@ public final class AeroPassiveRuntime {
     }
 
     /** Level-five vacuum explicitly terminates both mutually exclusive sustained contexts. */
-    public static void terminateSustained(ServerPlayer player, PlayerAbilityData data) {
-        stopArmour(player, data);
-        stopFlying(player, data);
+    public static void terminateSustained(ServerPlayer player) {
+        LiveSkills.end(player, OffenseArmour.class, EndReason.CANCELLED);
+        LiveSkills.end(player, Flying.class, EndReason.CANCELLED);
     }
 
     @SubscribeEvent
     public static void playerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        PlayerAbilityData data = data(player);
+        if (event.getEntity() instanceof ServerPlayer player) tickAirflow(player, data(player));
+    }
 
-        if (!player.isAlive() || !data.isAbilityActive() || AbilityInterferenceService.isInterfered(player)
-                || data.getCurrentAbility() != AbilityCategory.AEROHAND) {
-            stopArmour(player, data);
-            stopFlying(player, data);
-            tickAirflow(player, data);
-            return;
+    /**
+     * 进攻装甲和飞行都要一直付费，两者互斥。失效（被干扰、遗忘、关掉能力）必须真的结束，
+     * 不能只藏起效果，否则恢复之后不用重新施放就又有了。
+     */
+    private abstract static class Sustained implements LiveSkill<ServerPlayer> {
+        private final String skillId;
+
+        private Sustained(String skillId) { this.skillId = skillId; }
+
+        abstract boolean run(ServerPlayer player, PlayerAbilityData data);
+
+        abstract void cleanup(ServerPlayer player);
+
+        @Override
+        public final boolean tick(ServerPlayer player) {
+            PlayerAbilityData data = data(player);
+            return passive(player, data, skillId) && run(player, data);
         }
-        // Invalid passives must destroy their paid context, not merely hide its effects.
-        // Otherwise interference or unlearning can restore flight/armour without a new cast.
-        if (ACTIVE_ARMOUR.contains(player.getUUID()) && !passive(player, data, OFFENSE_ARMOUR))
-            stopArmour(player, data);
-        if (ACTIVE_FLYING.contains(player.getUUID()) && !passive(player, data, FLYING))
-            stopFlying(player, data);
-        tickAirflow(player, data);
-        boolean armour = isOffenseArmourEngaged(player);
-        if (armour) {
+
+        // ExtraAcC set the 40-tick cooldown in every MSG_TERMINATED listener, so every
+        // termination (toggle, CP run-out, deactivation, interference) starts it.
+        @Override
+        public final void end(ServerPlayer player, EndReason reason) {
+            cleanup(player);
+            if (!reason.lifecycle() && !data(player).isDevMode()) data(player).setCooldown(skillId, 40);
+        }
+
+        @Override public final boolean endsOn(EndReason reason) { return true; }
+    }
+
+    private static final class OffenseArmour extends Sustained {
+        private OffenseArmour() { super(OFFENSE_ARMOUR); }
+
+        @Override
+        boolean run(ServerPlayer player, PlayerAbilityData data) {
             applyArmourKnockbackResistance(player);
-            if (!DynamicSkillRules.tryPay(data, OFFENSE_ARMOUR, 1F, 0.5F)) {
-                stopArmour(player, data);
-            } else {
-                tickOffenseArmour(player, data);
-                DynamicSkillRules.addExp(player, data, OFFENSE_ARMOUR, 0.0001F);
-            }
-        } else if (isFlyingActive(player)) {
-            float cp = 16F - 8F * data.getProficiency(FLYING);
-            if (!DynamicSkillRules.tryPay(data, FLYING, cp, 0.5F)) {
-                stopFlying(player, data);
-                return;
-            }
+            if (!DynamicSkillRules.tryPay(data, OFFENSE_ARMOUR, 1F, 0.5F)
+                    || !tickOffenseArmour(player, data)) return false;
+            DynamicSkillRules.addExp(player, data, OFFENSE_ARMOUR, 0.0001F);
+            return true;
+        }
+
+        @Override void cleanup(ServerPlayer player) { removeArmourKnockbackResistance(player); }
+    }
+
+    private static final class Flying extends Sustained {
+        private Flying() { super(FLYING); }
+
+        @Override
+        boolean run(ServerPlayer player, PlayerAbilityData data) {
+            if (!DynamicSkillRules.tryPay(data, FLYING, 16F - 8F * data.getProficiency(FLYING), 0.5F)) return false;
             grantFlight(player);
             DynamicSkillRules.addExp(player, data, FLYING, 0.0001F);
-            if (player.getAbilities().flying) {
-                player.resetFallDistance();
-            }
+            if (player.getAbilities().flying) player.resetFallDistance();
             float p = data.getProficiency(FLYING);
             if (p >= 0.5F) player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED,
                     39, p >= 0.999F ? 1 : 0, false, false, false));
-        } else {
-            revokeGrantedFlight(player);
+            return true;
         }
+
+        @Override void cleanup(ServerPlayer player) { revokeGrantedFlight(player); }
     }
 
     private static boolean hostileProjectile(ServerPlayer player, Projectile projectile) {
@@ -171,7 +181,8 @@ public final class AeroPassiveRuntime {
         return owner != player && (owner == null || !player.isAlliedTo(owner));
     }
 
-    private static void tickOffenseArmour(ServerPlayer player, PlayerAbilityData data) {
+    /** 返回 false 表示付不起，装甲要结束。 */
+    private static boolean tickOffenseArmour(ServerPlayer player, PlayerAbilityData data) {
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
                 39, data.getProficiency(OFFENSE_ARMOUR) >= 0.5F ? 3 : 4,
                 false, false, false));
@@ -181,10 +192,7 @@ public final class AeroPassiveRuntime {
                         player.position().add(0, player.getBbHeight() / 2, 0)).inflate(ARMOUR_RADIUS), Entity::isAlive)) {
             if (entity instanceof Projectile projectile) {
                 if (AeroProjectileRules.clearsLikeLegacy(projectile) && hostileProjectile(player, projectile)) {
-                    if (!DynamicSkillRules.tryPay(data, OFFENSE_ARMOUR, 10F, 0)) {
-                        stopArmour(player, data);
-                        return;
-                    }
+                    if (!DynamicSkillRules.tryPay(data, OFFENSE_ARMOUR, 10F, 0)) return false;
                     projectile.discard();
                     DynamicSkillRules.addExp(player, data, OFFENSE_ARMOUR, 0.001F);
                 }
@@ -193,10 +201,7 @@ public final class AeroPassiveRuntime {
             // ExtraAcC only damaged and pushed living targets; items, orbs and vehicles stay put.
             if (!(entity instanceof LivingEntity living) || player.isAlliedTo(living)) continue;
             if (!DynamicSkillRules.tryPay(data, OFFENSE_ARMOUR,
-                    100F * living.getBbHeight(), 0)) {
-                stopArmour(player, data);
-                return;
-            }
+                    100F * living.getBbHeight(), 0)) return false;
             com.mohistmc.academy.skill.AcademyDamageHelper.hurt(player, living,
                     com.mohistmc.academy.skill.SkillDamageSource.attack(player), DynamicSkillRules.damage(
                             OFFENSE_ARMOUR, 8F + 4F * data.getProficiency(OFFENSE_ARMOUR)));
@@ -211,6 +216,7 @@ public final class AeroPassiveRuntime {
             EffectHelper.windBurst(player.serverLevel(), player.getX(),
                     player.getY() + player.getBbHeight() * 0.5, player.getZ(), 8, 0.4);
         }
+        return true;
     }
 
     /** Invoked only after the complete public damage-veto, shield and iframe stages. */
@@ -246,7 +252,7 @@ public final class AeroPassiveRuntime {
         float proficiency = data.getProficiency(OFFENSE_ARMOUR);
         if (!DynamicSkillRules.tryPay(data, OFFENSE_ARMOUR,
                 original * 20F, original * 0.5F)) {
-            stopArmour(player, data);
+            LiveSkills.end(player, OffenseArmour.class, EndReason.RESOURCE);
             return;
         }
         event.setAmount(original * AeroBehaviorMath.offenseArmourDamageMultiplier(proficiency));
@@ -280,37 +286,5 @@ public final class AeroPassiveRuntime {
     private static void removeArmourKnockbackResistance(ServerPlayer player) {
         var attribute = player.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
         if (attribute != null) attribute.removeModifier(ARMOUR_KNOCKBACK_RESISTANCE);
-    }
-
-    private static void clearPlayer(Entity entity) {
-        ACTIVE_ARMOUR.remove(entity.getUUID());
-        ACTIVE_FLYING.remove(entity.getUUID());
-        if (entity instanceof ServerPlayer player) {
-            removeArmourKnockbackResistance(player);
-            revokeGrantedFlight(player);
-        }
-    }
-
-    // ExtraAcC set the 40-tick cooldown in every MSG_TERMINATED listener, so every
-    // termination (toggle, CP run-out, deactivation, interference) starts it.
-    private static void stopArmour(ServerPlayer player, PlayerAbilityData data) {
-        boolean active = ACTIVE_ARMOUR.remove(player.getUUID());
-        removeArmourKnockbackResistance(player);
-        if (active && !data.isDevMode()) data.setCooldown(OFFENSE_ARMOUR, 40);
-    }
-
-    private static void stopFlying(ServerPlayer player, PlayerAbilityData data) {
-        boolean active = ACTIVE_FLYING.remove(player.getUUID());
-        revokeGrantedFlight(player);
-        if (active && !data.isDevMode()) data.setCooldown(FLYING, 40);
-    }
-
-    @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) { clearPlayer(event.getEntity()); }
-    @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent event) { clearPlayer(event.getEntity()); }
-    @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent event) { clearPlayer(event.getEntity()); }
-    public static void onConfirmedDeath(net.minecraft.world.entity.LivingEntity entity) { clearPlayer(entity); }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
-        ACTIVE_ARMOUR.clear();
-        ACTIVE_FLYING.clear();
     }
 }

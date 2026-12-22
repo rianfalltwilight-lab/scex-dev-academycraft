@@ -1,17 +1,21 @@
 package com.mohistmc.academy.skill.ability.vecmanip;
 
+import com.mohistmc.academy.skill.SkillInput;
 import com.mohistmc.academy.skill.ability.LoadedRaycast;
 
-import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.DynamicSkillRules;
 
 import com.mohistmc.academy.entity.StormWingVisualEntity;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.ServerScoped;
+import com.mohistmc.academy.skill.cast.SkillCast;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyEntities;
-import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,36 +27,47 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 风暴之翼 —— 获得临时飞行能力，推开周围弱方块和实体 */
-@EventBusSubscriber(modid = AcademyCraft.MODID)
-public class StormWingEffect implements ChargingSkillEffect {
-    private static final Map<UUID, FlightSnapshot> FLIGHT = new ConcurrentHashMap<>();
-    private static final java.util.Set<UUID> EXTERNAL_FLIGHT = ConcurrentHashMap.newKeySet();
-    private record FlightSnapshot(boolean mayfly, boolean flying, boolean grantedMayfly, UUID visualId,
-            net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {}
+public class StormWingEffect implements ChargingSkillEffect<StormWingEffect.Flight> {
+    private static final Set<UUID> EXTERNAL_FLIGHT = ServerScoped.track(new HashSet<>());
+
+    static final class Flight {
+        /** 飞行权限是这次施法给的，结束时要收回。 */
+        private final boolean grantedMayfly;
+        private final StormWingVisualEntity visual;
+        /** Last WASD axes reported by the client; see StormWingInputPacket. */
+        private byte forward, left;
+
+        private Flight(boolean grantedMayfly, StormWingVisualEntity visual) {
+            this.grantedMayfly = grantedMayfly;
+            this.visual = visual;
+        }
+
+        private boolean hasVisual() { return visual != null && !visual.isRemoved(); }
+    }
+
     /** Compatibility lease: another flight provider can retain flight across StormWing cleanup. */
     public static void claimExternalFlight(UUID player){EXTERNAL_FLIGHT.add(player);}
     public static void releaseExternalFlight(UUID player){EXTERNAL_FLIGHT.remove(player);}
 
-    /** Last WASD axes reported by the client, as {forward, left}; see StormWingInputPacket. */
-    private static final Map<UUID, byte[]> INPUT = new ConcurrentHashMap<>();
-    private static final byte[] NO_INPUT = {0, 0};
-
     /** Stores movement keys only for a live Storm Wing context, so stray packets hold no state. */
     public static void acceptInput(ServerPlayer player, byte forward, byte left) {
-        if (FLIGHT.containsKey(player.getUUID())) INPUT.put(player.getUUID(), new byte[]{forward, left});
+        Flight flight = SkillCasting.state(player, Flight.class);
+        if (flight == null) return;
+        flight.forward = forward;
+        flight.left = left;
     }
 
     @Override
     public String getId() {
         return "storm_wing";
     }
+
+    @Override public SkillInput input() { return SkillInput.TOGGLE; }
+    @Override public String chargeHint(boolean full) { return "hud.academy.charge.flight"; }
     @Override public boolean appliesBaseResourceCost(){return false;}
     @Override public boolean grantsActivationProficiency(){return false;}
 
@@ -82,15 +97,8 @@ public class StormWingEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public TickResult getSessionTimeoutResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
+    public TickResult getSessionTimeoutResult() {
         return TickResult.ABORT_RESOURCE;
-    }
-
-    @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        // The original key is a toggle: a second press ends the already-active
-        // context, regardless of how long it has remained active past the meter.
-        return ticks >= getMinChargeTicks(data) && FLIGHT.containsKey(player.getUUID());
     }
 
     @Override
@@ -100,24 +108,26 @@ public class StormWingEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
+    public boolean start(SkillCast<Flight> cast) {
+        ServerPlayer player = cast.player();
         StormWingVisualEntity visual = new StormWingVisualEntity(
                 AcademyEntities.STORM_WING_VISUAL.get(), player.serverLevel())
-                .configure(player, (int) lerpf(70, 30, data.getProficiency(getId())));
-        UUID visualId = player.serverLevel().addFreshEntity(visual) ? visual.getUUID() : null;
-        FlightSnapshot old = new FlightSnapshot(player.getAbilities().mayfly,
-                player.getAbilities().flying, !player.getAbilities().mayfly, visualId, player.level().dimension());
-        FLIGHT.put(player.getUUID(), old);
+                .configure(player, (int) lerpf(70, 30, cast.proficiency()));
+        cast.state(new Flight(!player.getAbilities().mayfly,
+                player.serverLevel().addFreshEntity(visual) ? visual : null));
         // The legacy context grants allowFlying as soon as it is made alive;
         // actual resource consumption starts only after the charge transition.
         player.getAbilities().mayfly = true;
         player.onUpdateAbilities();
+        return true;
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = data.getProficiency(getId());
-        int chargeTime = (int) lerpf(70, 30, exp);
+    public TickResult tick(SkillCast<Flight> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        int ticks = cast.ticks();
+        int chargeTime = (int) lerpf(70, 30, cast.proficiency());
 
         player.fallDistance = 0;
         performEnvironmentalEffects(player, data, ticks);
@@ -129,42 +139,28 @@ public class StormWingEffect implements ChargingSkillEffect {
             // hovers. Wind-up stays free and has no directional flight.
             hover(player);
             player.hurtMarked = true;
-        } else if (ticks == chargeTime + 1) {
-            if (!payFlightTick(data)) return false;
-            performActivate(player, data);
-            performFlightEffects(player, data);
-        } else if (ticks > chargeTime + 1 && (!payFlightTick(data) || !performFlightEffects(player, data))) return false;
+            return TickResult.CONTINUE;
+        }
+        if (!payFlightTick(data)) return TickResult.ABORT_RESOURCE;
+        if (ticks == chargeTime + 1) performActivate(player, data, cast.state());
+        return performFlightEffects(player, data, cast.state()) || ticks == chargeTime + 1
+                ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
+    }
+
+    /** The original key is a toggle: a second press ends the already-active context, however long it ran. */
+    @Override
+    public boolean release(SkillCast<Flight> cast) {
+        cleanupFlight(cast.player(), cast.state());
         return true;
     }
 
     @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
+    public void abort(SkillCast<Flight> cast, EndReason reason) {
+        cleanupFlight(cast.player(), cast.state());
+        if (!cast.data().isDevMode()) cast.data().setCooldown(getId(), getCooldownTicks(cast.proficiency()));
     }
 
-    @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        cleanupFlight(player);
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        cleanupFlight(player);
-        if (!data.isDevMode()) data.setCooldown(getId(), getCooldownTicks(data.getProficiency(getId())));
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
-    }
-
-    private void performActivate(ServerPlayer player, PlayerAbilityData data) {
+    private void performActivate(ServerPlayer player, PlayerAbilityData data, Flight flight) {
         float exp = data.getProficiency(getId());
         ServerLevel level = player.serverLevel();
 
@@ -173,8 +169,7 @@ public class StormWingEffect implements ChargingSkillEffect {
         // flight here adds a second, incompatible movement controller.
         player.getAbilities().mayfly = true;
         player.onUpdateAbilities();
-        StormWingVisualEntity visual = visual(player.serverLevel(), FLIGHT.get(player.getUUID()));
-        if (visual != null) visual.activate();
+        if (flight.hasVisual()) flight.visual.activate();
 
         // 熟练度=1 时推开周围实体
         if (exp == 1.0f) {
@@ -195,17 +190,15 @@ public class StormWingEffect implements ChargingSkillEffect {
 
     }
 
-    private void cleanupFlight(ServerPlayer player) {
-        FlightSnapshot old=FLIGHT.remove(player.getUUID());
-        INPUT.remove(player.getUUID());
-        StormWingVisualEntity visual=visual(player.serverLevel(),old);
-        if(visual!=null){
-            if(!player.isAlive() || !old.dimension().equals(player.level().dimension())) visual.discard();
-            else visual.terminate();
+    private static void cleanupFlight(ServerPlayer player, Flight flight) {
+        if (flight.hasVisual()) {
+            if (!player.isAlive() || flight.visual.level() != player.level()) flight.visual.discard();
+            else flight.visual.terminate();
         }
-        if(old!=null&&old.grantedMayfly()&&!player.isCreative()&&!player.isSpectator()&&!EXTERNAL_FLIGHT.contains(player.getUUID())){
-            player.getAbilities().mayfly=false;
-            if(!player.mayFly())player.getAbilities().flying=false;
+        if (flight.grantedMayfly && !player.isCreative() && !player.isSpectator()
+                && !EXTERNAL_FLIGHT.contains(player.getUUID())) {
+            player.getAbilities().mayfly = false;
+            if (!player.mayFly()) player.getAbilities().flying = false;
             player.onUpdateAbilities();
         }
         player.fallDistance = 0;
@@ -218,7 +211,7 @@ public class StormWingEffect implements ChargingSkillEffect {
         return DynamicSkillRules.tryPay(data,getId(),cp,overload);
     }
 
-    private boolean performFlightEffects(ServerPlayer player, PlayerAbilityData data) {
+    private boolean performFlightEffects(ServerPlayer player, PlayerAbilityData data, Flight flight) {
         if(!player.getAbilities().mayfly) return false;
         float exp = data.getProficiency(getId());
 
@@ -233,8 +226,7 @@ public class StormWingEffect implements ChargingSkillEffect {
         if (left.lengthSqr() > 1.0e-6) left = left.normalize();
         // ServerPlayer.xxa/zza stay 0 unless the player rides something, so read
         // the keys the client reported for this flight instead.
-        byte[] keys = INPUT.getOrDefault(player.getUUID(), NO_INPUT);
-        Vec3 direction = forward.scale(keys[0]).add(left.scale(keys[1]));
+        Vec3 direction = forward.scale(flight.forward).add(left.scale(flight.left));
         if (direction.lengthSqr() > 1.0e-6) {
             float speed = (exp < .45f ? .7f : 1.2f) * lerpf(2, 3, exp);
             Vec3 target = direction.normalize().scale(speed);
@@ -285,23 +277,9 @@ public class StormWingEffect implements ChargingSkillEffect {
         }
     }
 
-    private static StormWingVisualEntity visual(ServerLevel level, FlightSnapshot snapshot) {
-        if (snapshot == null || snapshot.visualId() == null) return null;
-        ServerLevel original = level.getServer().getLevel(snapshot.dimension());
-        Entity entity = original == null ? null : original.getEntity(snapshot.visualId());
-        return entity instanceof StormWingVisualEntity visual ? visual : null;
-    }
-
     private static double approach(double from, double to, double limit) {
         double delta = to - from;
         return from + Math.min(Math.abs(delta), limit) * Math.signum(delta);
-    }
-
-    @SubscribeEvent
-    public static void onServerStopped(ServerStoppedEvent event) {
-        FLIGHT.clear();
-        INPUT.clear();
-        EXTERNAL_FLIGHT.clear();
     }
 
     @Override

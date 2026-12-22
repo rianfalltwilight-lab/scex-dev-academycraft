@@ -3,36 +3,61 @@ package com.mohistmc.academy.skill.ability.electromaster;
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
-import com.mohistmc.academy.skill.AbilityInterferenceService;
 import com.mohistmc.academy.network.MineDetectResultPacket;
 import com.mohistmc.academy.network.SafePayloadSender;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkill;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademySounds;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import com.mohistmc.academy.AcademyCraft;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 矿物探测 —— 致盲玩家，高亮显示周围矿物位置 */
-@EventBusSubscriber(modid = AcademyCraft.MODID)
 public class MineDetectEffect implements SkillEffect {
 
     private static final int BLIND_TIME = 100;
-    private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
-    private record Session(float range, boolean advanced, long expiresAt, long nextScanAt,
-                           List<MineDetectResultPacket.Entry> lastResults) {}
+    private static final int SCAN_INTERVAL = 5;
+
+    /** 致盲期间每 5 tick 重扫一次，矿物有变化才重发。 */
+    private static final class Scan implements LiveSkill<ServerPlayer> {
+        private final float range;
+        private final boolean advanced;
+        private final long expiresAt;
+        private long nextScanAt;
+        private List<MineDetectResultPacket.Entry> lastResults;
+
+        private Scan(float range, boolean advanced, long now, List<MineDetectResultPacket.Entry> results) {
+            this.range = range;
+            this.advanced = advanced;
+            this.expiresAt = now + BLIND_TIME;
+            this.nextScanAt = now + SCAN_INTERVAL;
+            this.lastResults = results;
+        }
+
+        @Override
+        public boolean tick(ServerPlayer player) {
+            long now = player.serverLevel().getGameTime();
+            if (now >= expiresAt) return false;
+            if (now < nextScanAt) return true;
+            List<MineDetectResultPacket.Entry> results = OreScanner.scan(player, range, advanced);
+            if (!results.equals(lastResults)) sendSnapshot(player, range, results);
+            lastResults = results;
+            nextScanAt = now + SCAN_INTERVAL;
+            return true;
+        }
+
+        @Override
+        public void end(ServerPlayer player, EndReason reason) {
+            if (reason != EndReason.REPLACED && (!reason.lifecycle() || reason == EndReason.DEATH))
+                sendSnapshot(player, 0, List.of());
+        }
+    }
 
     @Override
     public String getId() {
@@ -65,31 +90,9 @@ public class MineDetectEffect implements SkillEffect {
 
         List<MineDetectResultPacket.Entry> results = OreScanner.scan(player, range, advanced);
         sendSnapshot(player, range, results);
-        long now = level.getGameTime();
-        SESSIONS.put(player.getUUID(),new Session(range,advanced,now+BLIND_TIME,now+5,results));
+        LiveSkills.start(player, new Scan(range, advanced, level.getGameTime(), results));
         if (!data.isDevMode()) DynamicSkillRules.addExp(player,data, getId(), 0.008f);
     }
-
-    @SubscribeEvent public static void tick(PlayerTickEvent.Post event) {
-        if(!(event.getEntity() instanceof ServerPlayer player))return;
-        Session s=SESSIONS.get(player.getUUID());if(s==null)return;
-        long now=player.serverLevel().getGameTime();
-        if(!player.isAlive()||now>=s.expiresAt
-                ||AbilityInterferenceService.isInterfered(player)){
-            SESSIONS.remove(player.getUUID());
-            SafePayloadSender.send(player,new MineDetectResultPacket(List.of(),0));
-            return;
-        }
-        if(now>=s.nextScanAt){
-            List<MineDetectResultPacket.Entry> results=OreScanner.scan(player, s.range, s.advanced);
-            if(!results.equals(s.lastResults)) sendSnapshot(player,s.range,results);
-            SESSIONS.put(player.getUUID(),new Session(s.range,s.advanced,s.expiresAt,now+5,results));
-        }
-    }
-    @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e){SESSIONS.remove(e.getEntity().getUUID());}
-    @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e){SESSIONS.remove(e.getEntity().getUUID());}
-    @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent e){SESSIONS.remove(e.getEntity().getUUID());}
-    @SubscribeEvent public static void stopped(ServerStoppedEvent e){SESSIONS.clear();}
 
     private static void sendSnapshot(ServerPlayer player,float range,List<MineDetectResultPacket.Entry> results){
         SafePayloadSender.send(player, new MineDetectResultPacket(results, range));

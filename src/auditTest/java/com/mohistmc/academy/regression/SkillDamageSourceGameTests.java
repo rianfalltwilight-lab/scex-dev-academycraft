@@ -9,6 +9,7 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillDamageSource;
 import com.mohistmc.academy.skill.ability.aerohand.AeroSeparatorEffect;
 import com.mohistmc.academy.skill.ability.vecmanip.DirShockEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -273,7 +274,7 @@ public final class SkillDamageSourceGameTests {
         target.setHealth(100); target.invulnerableTime = 0;
         data.setProficiency("dir_shock", .5F); data.setCurrentCp(data.getMaxCp()); data.setCurrentOverload(0);
         float cp = data.getCurrentCp(), overload = data.getCurrentOverload();
-        new DirShockEffect().onChargingRelease(caster, data, 7);
+        CastFixture.release(new DirShockEffect(), caster, 7);
         return new float[]{100 - target.getHealth(), cp - data.getCurrentCp(), data.getCurrentOverload() - overload};
     }
 

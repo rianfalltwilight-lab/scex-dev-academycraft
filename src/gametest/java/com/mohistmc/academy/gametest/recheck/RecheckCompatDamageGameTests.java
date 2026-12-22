@@ -118,7 +118,7 @@ public final class RecheckCompatDamageGameTests {
                 h.succeed();
             } finally {
                 if (worn != null) worn.close();
-                AeroPassiveRuntime.terminateSustained(player, player.getData(AcademyAttachments.PLAYER_ABILITY));
+                AeroPassiveRuntime.terminateSustained(player);
                 NeoForge.EVENT_BUS.unregister(observer);
                 ACConfig.Server.PVP_ENABLED.set(previousPvp);
                 h.getLevel().getServer().setPvpAllowed(previousServerPvp);

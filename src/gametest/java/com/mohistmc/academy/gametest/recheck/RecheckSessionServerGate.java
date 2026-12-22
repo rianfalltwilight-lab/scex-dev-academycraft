@@ -3,6 +3,9 @@ package com.mohistmc.academy.gametest.recheck;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.SkillCast;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
 import java.util.Set;
@@ -62,7 +65,7 @@ public final class RecheckSessionServerGate {
             if (stage == 10) {
                 if (a != null || !RecheckSessionState.ack("a", stage)) return;
                 check("normal-client-disconnect", server.getPlayerList().getPlayer(identityA) == null,
-                        "B remains=" + (b != null) + "; original A charging=" + SkillChargingManager.isCharging(identityA));
+                        "B remains=" + (b != null) + "; original A charging=" + SkillCasting.isCasting(identityA));
                 next(11); return;
             }
             if (stage == 11 && a == null) return;
@@ -73,7 +76,7 @@ public final class RecheckSessionServerGate {
                 case 2 -> {
                     requireCharging(a, "A"); requireCharging(b, "B");
                     snapshot(a, "first-a"); snapshot(b, "first-b");
-                    check("both-real-key-down-and-ack", state(a).acknowledged && state(b).acknowledged,
+                    check("both-real-key-down-and-ack", state(a).acknowledged() && state(b).acknowledged(),
                             "A CP=" + data(a).getCurrentCp() + " B CP=" + data(b).getCurrentCp());
                     check("both-paper-payment", paper(a) == 0 && paper(b) == 0 && data(a).getCurrentCp() < 6000 && data(b).getCurrentCp() < 6000,
                             "paper A/B=" + paper(a) + "/" + paper(b)); next(3);
@@ -86,16 +89,16 @@ public final class RecheckSessionServerGate {
                 case 4 -> {
                     check("replayed-illegal-key-down", state(a) == null && state(b) == null,
                             "A=" + describe(a) + " B=" + describe(b));
-                    SkillChargingManager.cancel(a); SkillChargingManager.cancel(b);
+                    CastFixture.abort(a); CastFixture.abort(b);
                     preparePaper(a); preparePaper(b); next(5);
                 }
                 case 5 -> {
                     requireCharging(a, "A"); requireCharging(b, "B");
-                    epochA = state(a).epoch; epochB = state(b).epoch;
+                    epochA = state(a).epoch(); epochB = state(b).epoch();
                     snapshot(a, "second-a"); snapshot(b, "second-b"); next(6);
                 }
                 case 6 -> {
-                    check("foreign-and-old-key-up", state(a) != null && state(a).epoch == epochA && state(b) != null && state(b).epoch == epochB,
+                    check("foreign-and-old-key-up", state(a) != null && state(a).epoch() == epochA && state(b) != null && state(b).epoch() == epochB,
                             "A=" + describe(a) + " B=" + describe(b));
                     var nether = server.getLevel(Level.NETHER); require(nether != null, "Nether missing"); platform(nether);
                     a.teleportTo(nether, .5, 81, 2.5, Set.of(), 180, 0); next(7);
@@ -106,7 +109,7 @@ public final class RecheckSessionServerGate {
                 }
                 case 8 -> {
                     check("old-dimension-input-rejected", state(a) == null, describe(a));
-                    SkillChargingManager.cancel(a);
+                    CastFixture.abort(a);
                     a.teleportTo(server.overworld(), .5, 81, 2.5, Set.of(), 180, 0);
                     RecheckPersistenceProbe.prepare(a); next(9);
                 }
@@ -154,13 +157,13 @@ public final class RecheckSessionServerGate {
     }
     private static void require(boolean yes, String message) { if (!yes) throw new IllegalStateException(message); }
     private static PlayerAbilityData data(ServerPlayer p) { return p.getData(AcademyAttachments.PLAYER_ABILITY); }
-    private static SkillChargingManager.ChargingState state(ServerPlayer p) { return SkillChargingManager.getState(p.getUUID()); }
-    private static String describe(ServerPlayer p) { var s = state(p); return s == null ? "none" : "epoch=" + s.epoch + ",generation=" + s.generation + ",ack=" + s.acknowledged; }
-    private static void requireCharging(ServerPlayer p, String peer) { require(state(p) != null && state(p).acknowledged, "valid press missing for " + peer + " " + describe(p)); }
+    private static SkillCast<?> state(ServerPlayer p) { return SkillCasting.current(p.getUUID()); }
+    private static String describe(ServerPlayer p) { var s = state(p); return s == null ? "none" : "epoch=" + s.epoch() + ",generation=" + s.generation() + ",ack=" + s.acknowledged(); }
+    private static void requireCharging(ServerPlayer p, String peer) { require(state(p) != null && state(p).acknowledged(), "valid press missing for " + peer + " " + describe(p)); }
     private static int paper(ServerPlayer p) { return p.getInventory().countItem(Items.PAPER); }
-    private static void snapshot(ServerPlayer p, String name) { var s = state(p); RecheckSessionState.write(name + ".txt", s.epoch + "," + s.generation + "," + com.mohistmc.academy.network.SkillInputSessionManager.sessionId(p)); }
+    private static void snapshot(ServerPlayer p, String name) { var s = state(p); RecheckSessionState.write(name + ".txt", s.epoch() + "," + s.generation() + "," + com.mohistmc.academy.network.SkillInputSessionManager.sessionId(p)); }
     private static void preparePaper(ServerPlayer p) {
-        SkillChargingManager.cancel(p); p.getInventory().clearContent();
+        CastFixture.abort(p); p.getInventory().clearContent();
         var d = data(p); d.reset(); d.setDevMode(false); d.setCurrentAbility(AbilityCategory.TELEKINESIS); d.setPlayerLevel(5);
         d.learnSkill("paper_drill"); d.learnSkill("perfect_paper"); d.setProficiency("paper_drill", .5F); d.setProficiency("perfect_paper", 1);
         d.clearCooldowns(); d.setCurrentPreset(0); d.setSlot(0, 2, "paper_drill"); d.setAbilityActive(true); d.recalculateMaxResources(true);

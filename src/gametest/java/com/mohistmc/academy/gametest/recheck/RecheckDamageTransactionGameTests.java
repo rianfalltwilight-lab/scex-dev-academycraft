@@ -8,6 +8,8 @@ import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.aerohand.AeroPassiveRuntime;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.passive.VecDefense;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.util.UUID;
@@ -140,7 +142,6 @@ public final class RecheckDamageTransactionGameTests {
         canceled(h, "offense_armour", AbilityCategory.AEROHAND, false);
     }
 
-
     @GameTest(template = "empty", timeoutTicks = 110)
     public static void abilityInsulationDoesNotPayForInvulnerabilityFrameRejection(GameTestHelper h) {
         iframe(h, true);
@@ -239,7 +240,6 @@ public final class RecheckDamageTransactionGameTests {
         });
     }
 
-
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void vectorDeviationDoesNotPayForCanceledIncomingDamage(GameTestHelper h) {
         canceled(h, "vec_deviation", AbilityCategory.VECMANIP, false);
@@ -250,12 +250,10 @@ public final class RecheckDamageTransactionGameTests {
         canceled(h, "vec_reflection", AbilityCategory.VECMANIP, false);
     }
 
-
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void lightShieldDoesNotPayForCanceledIncomingDamage(GameTestHelper h) {
         canceled(h, "light_shield", AbilityCategory.MELTDOWNER, false);
     }
-
 
     @GameTest(template = "empty", timeoutTicks = 110)
     public static void fullReflectionKeepsRealPlayersHealthMotionAndHurtCooldown(GameTestHelper h) {
@@ -287,8 +285,7 @@ public final class RecheckDamageTransactionGameTests {
             try {
                 var data = ability(player, AbilityCategory.VECMANIP, "vec_reflection");
                 data.setProficiency("vec_reflection", 1);
-                com.mohistmc.academy.skill.passive.VecDefenseRuntime.start(player.getUUID(),
-                        com.mohistmc.academy.skill.passive.VecDefenseRuntime.Mode.REFLECTION);
+                CastFixture.defend(player, VecDefense.Mode.REFLECTION);
                 player.setHealth(20); player.invulnerableTime = 0;
                 player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
                 boolean accepted = player.hurt(source, nestedMode == 1 ? 8 : 10);
@@ -305,7 +302,7 @@ public final class RecheckDamageTransactionGameTests {
                                     && player.invulnerableTime == observer.innerIframes && observer.innerIframes > 10,
                             "outer cancellation erased a nested real hit: nested=" + observer.innerAccepted
                                     + " hp=" + player.getHealth() + " iframe=" + player.invulnerableTime + "/" + observer.innerIframes);
-                    com.mohistmc.academy.skill.passive.VecDefenseRuntime.stop(player.getUUID());
+                    CastFixture.abort(player);
                     check(!player.hurt(player.damageSources().generic(), observer.innerDamage)
                                     && near(player.getHealth(), observer.innerHealth),
                             "outer full reflection erased the nested hit's lastHurt threshold");
@@ -339,7 +336,7 @@ public final class RecheckDamageTransactionGameTests {
             if (mode == 2 && event.getEntity() != attacker) return;
             triggered = true;
             // Only the nested damage is unprotected. Restoring the paid context lets the outer hit reflect.
-            com.mohistmc.academy.skill.passive.VecDefenseRuntime.stop(player.getUUID());
+            CastFixture.abort(player);
             try {
                 // Exceed the outer 10-point hit so a nested hit is accepted even after its iframe write.
                 innerDamage = mode == 2 ? 14 : 4;
@@ -347,8 +344,7 @@ public final class RecheckDamageTransactionGameTests {
                 innerIframes = player.invulnerableTime;
                 innerHealth = player.getHealth();
             } finally {
-                com.mohistmc.academy.skill.passive.VecDefenseRuntime.start(player.getUUID(),
-                        com.mohistmc.academy.skill.passive.VecDefenseRuntime.Mode.REFLECTION);
+                CastFixture.defend(player, VecDefense.Mode.REFLECTION);
             }
         }
     }
@@ -366,14 +362,13 @@ public final class RecheckDamageTransactionGameTests {
                 ACConfig.Server.PVP_ENABLED.set(true); h.getLevel().getServer().setPvpAllowed(true);
                 var data = ability(player, category, skill);
                 ability(attacker.player(), AbilityCategory.ELECTROMASTER);
-                if (skill.equals("light_shield")) new com.mohistmc.academy.skill.ability.meltdowner.LightShieldEffect().onChargingStart(player, data);
+                if (skill.equals("light_shield")) CastFixture.start(new com.mohistmc.academy.skill.ability.meltdowner.LightShieldEffect(), player);
                 if (skill.equals("psycho_harden")) check(TelekinesisPassiveHandler.togglePsychoHarden(player, data), "harden setup failed");
                 if (skill.equals("offense_armour")) check(AeroPassiveRuntime.toggleOffenseArmour(player, data), "armour setup failed");
 
                 if (category == AbilityCategory.VECMANIP)
-                    com.mohistmc.academy.skill.passive.VecDefenseRuntime.start(player.getUUID(),
-                            skill.equals("vec_deviation") ? com.mohistmc.academy.skill.passive.VecDefenseRuntime.Mode.DEVIATION
-                                    : com.mohistmc.academy.skill.passive.VecDefenseRuntime.Mode.REFLECTION);
+                    CastFixture.defend(player, skill.equals("vec_deviation") ? VecDefense.Mode.DEVIATION
+                                    : VecDefense.Mode.REFLECTION);
 
                 player.setHealth(20); player.invulnerableTime = 0;
                 CompoundTag before = data.toSyncTag().copy();
@@ -394,7 +389,7 @@ public final class RecheckDamageTransactionGameTests {
             } finally {
                 NeoForge.EVENT_BUS.unregister(listener); ACConfig.Server.PVP_ENABLED.set(oldAcademy);
                 h.getLevel().getServer().setPvpAllowed(oldPvp);
-                if (skill.equals("light_shield")) new com.mohistmc.academy.skill.ability.meltdowner.LightShieldEffect().onChargingAbort(player, player.getData(AcademyAttachments.PLAYER_ABILITY));
+                if (skill.equals("light_shield")) CastFixture.abort(player);
                 attacker.close(); defender.close();
             }
         });

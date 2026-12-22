@@ -1,13 +1,14 @@
 package com.mohistmc.academy.client;
 
 import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.client.skill.ClientSkill;
+import com.mohistmc.academy.client.skill.ClientSkills;
 import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.skill.AcademyAttachments;
+import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.Skill;
-import com.mohistmc.academy.skill.SkillPreset;
 import com.mohistmc.academy.skill.SkillRegistry;
-import com.mohistmc.academy.world.entity.CoinEntity;
 import com.mohistmc.academy.utils.RenderUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
@@ -23,9 +24,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 public class ChargingHudOverlay {
 
     private static final ChargePresentationState STATE = new ChargePresentationState();
-    private static final ResourceLocation RAILGUN_ICON = ResourceLocation.fromNamespaceAndPath(
-            AcademyCraft.MODID, "textures/effects/railgun.png");
-
     public static void setChargingState(int ticks, int max, String skillId) {
         STATE.accept(ticks, max, skillId);
     }
@@ -38,6 +36,9 @@ public class ChargingHudOverlay {
     public static boolean isCharging(String skillId) {
         return STATE.active() && STATE.skill().equals(skillId);
     }
+
+    /** 正在施放的技能 id；没有就是空字符串。 */
+    public static String currentSkill() { return STATE.skill(); }
 
     public static float chargeProgress() {
         return STATE.progress(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
@@ -62,7 +63,8 @@ public class ChargingHudOverlay {
         if (mc.player == null || mc.options.hideGui) return;
 
         if (!STATE.active()) {
-            renderCoinTiming(graphics, mc);
+            PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
+            for (ClientSkill skill : ClientSkills.all()) skill.renderIdleHud(graphics, mc, data);
             return;
         }
 
@@ -85,12 +87,12 @@ public class ChargingHudOverlay {
             graphics.renderOutline(x, y, barWidth, barHeight, 0xFFFFFFFF);
         });
 
-        float penetrate = KeyInputHandler.penetrateHintDistance();
-        boolean showedPenetrateHint = "penetrate_teleport".equals(currentSkillId) && Float.isFinite(penetrate);
-        if (showedPenetrateHint) {
+        float scrolled = KeyInputHandler.scrollValue();
+        boolean showsScroll = Float.isFinite(scrolled);
+        if (showsScroll) {
             // The wheel sets the distance; 1.12.2 gave no on-screen hint that it does.
             Component hint = Component.translatable("ac.hud.penetrate_scroll",
-                    String.format(java.util.Locale.ROOT, "%.1f", penetrate));
+                    String.format(java.util.Locale.ROOT, "%.1f", scrolled));
             graphics.drawString(mc.font, hint, (screenWidth - mc.font.width(hint)) / 2, y + barHeight + 3, 0xFFCCDDFF);
         }
 
@@ -105,62 +107,15 @@ public class ChargingHudOverlay {
                 graphics.drawString(mc.font, name, (screenWidth - textWidth) / 2, y - 12, 0xFFFFFFFF);
                 RenderUtils.render(16, 16, x - 18, y - 3,
                         graphics, skill.getIconLocation());
-                if ("railgun".equals(currentSkillId)) {
-                    // The old railgun charge identity: coin/ray art.
-                    RenderUtils.render(16, 16, x + barWidth + 3, y - 3,
-                            graphics, RAILGUN_ICON);
-                }
-                Component hint = chargeHint(currentSkillId, progress);
+                ResourceLocation chargeIcon = ClientSkills.get(currentSkillId).chargeIcon();
+                if (chargeIcon != null) RenderUtils.render(16, 16, x + barWidth + 3, y - 3, graphics, chargeIcon);
+                if (!(skill.getEffect() instanceof ChargingSkillEffect effect)) return;
+                Component hint = Component.translatable(effect.chargeHint(progress >= 1.0f));
                 int hintWidth = mc.font.width(hint);
-                int hintY = showedPenetrateHint ? y + barHeight + 14 : y + barHeight + 3;
+                int hintY = showsScroll ? y + barHeight + 14 : y + barHeight + 3;
                 graphics.drawString(mc.font, hint, (screenWidth - hintWidth) / 2,
                         hintY, 0xFFB8D8FF);
             }
         }
-    }
-
-    /** While the own coin is airborne: toss progress, with the part Railgun accepts marked. */
-    private static void renderCoinTiming(GuiGraphics graphics, Minecraft mc) {
-        PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-        if (!data.hasAbility() || !data.isAbilityActive() || !hasInPreset(data, "railgun")) return;
-        var coins = mc.player.level().getEntitiesOfClass(CoinEntity.class,
-                mc.player.getBoundingBox().inflate(2, 16, 2),
-                coin -> coin.getThrower() == mc.player && !coin.isReturning());
-        if (coins.isEmpty()) return;
-        CoinEntity coin = coins.get(0);
-
-        int barWidth = 120;
-        int barHeight = 8;
-        int x = (mc.getWindow().getGuiScaledWidth() - barWidth) / 2;
-        int y = mc.getWindow().getGuiScaledHeight() - 84;
-        float progress = Math.clamp(coin.syncedProgress(), 0, 1);
-        int windowX = x + (int) (barWidth * coin.windowStart());
-        boolean open = progress > coin.windowStart();
-        graphics.fill(x, y, x + barWidth, y + barHeight, 0xFF333333);
-        graphics.fill(windowX, y, x + barWidth, y + barHeight, 0xFF1E5F70);
-        graphics.fill(x, y, x + (int) (barWidth * progress), y + barHeight, open ? 0xFF66EEFF : 0xFFFFFF00);
-        graphics.fill(windowX, y - 2, windowX + 1, y + barHeight + 2, 0xFFFFFFFF);
-        graphics.renderOutline(x, y, barWidth, barHeight, 0xFFFFFFFF);
-        Component hint = Component.translatable(open ? "hud.academy.charge.release" : "hud.academy.charge.hold");
-        graphics.drawString(mc.font, hint, (mc.getWindow().getGuiScaledWidth() - mc.font.width(hint)) / 2,
-                y + barHeight + 3, 0xFFB8D8FF);
-    }
-
-    private static boolean hasInPreset(PlayerAbilityData data, String skillId) {
-        for (int i = 0; i < SkillPreset.SLOT_COUNT; i++)
-            if (skillId.equals(data.getCurrentPreset().getSlot(i))) return true;
-        return false;
-    }
-
-    private static Component chargeHint(String skillId, float progress) {
-        // Only the iron-ammunition shot shows this bar for long (a coin shot fires on key-down).
-        // The server fires it when the hold completes; letting go earlier cancels it.
-        if ("railgun".equals(skillId)) return Component.translatable("hud.academy.charge.hold");
-        if ("light_shield".equals(skillId)) return Component.translatable("hud.academy.charge.shield");
-        if ("electron_missile".equals(skillId)) return Component.translatable("hud.academy.charge.missiles");
-        if ("ray_barrage".equals(skillId)) return Component.translatable("hud.academy.charge.targeting");
-        if ("storm_wing".equals(skillId)) return Component.translatable("hud.academy.charge.flight");
-        if ("vec_deviation".equals(skillId)) return Component.translatable("hud.academy.charge.vector");
-        return Component.translatable(progress >= 1.0f ? "hud.academy.charge.ready" : "hud.academy.charge.hold");
     }
 }

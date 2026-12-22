@@ -107,6 +107,18 @@ public final class ModernProgressionGameTests {
         helper.succeed();
     }
 
+    /** 光盾只能靠碰到敌人和挡伤害涨熟练度，现代档每次多给，和同级技能的练习时间差不多。 */
+    @GameTest(template = EMPTY, batch = BATCH)
+    public static void modernLightShieldTrainsFaster(GameTestHelper helper) {
+        withProfile(BalanceProfile.LEGACY, () -> check(near(DynamicSkillRules.exp("light_shield", .001f), .001f),
+                "legacy light shield proficiency changed"));
+        withProfile(BalanceProfile.MODERN, () -> {
+            check(near(DynamicSkillRules.exp("light_shield", 1), 6), "modern light shield multiplier missing");
+            check(near(DynamicSkillRules.exp("scatter_bomb", 1), 2), "the multiplier leaked to another skill");
+        });
+        helper.succeed();
+    }
+
     private static void modifier(ServerPlayer player, Holder<Attribute> attribute, double amount) {
         var instance = player.getAttribute(attribute);
         check(instance != null, attribute.getRegisteredName() + " missing on players");

@@ -15,6 +15,7 @@ import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.SkillDamageSource;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
+import com.mohistmc.academy.skill.cast.ServerScoped;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
@@ -34,7 +35,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -64,7 +64,7 @@ public final class ElectronBombEffect implements SkillEffect, MobCastable {
         }
     }
 
-    private static final List<Ball> BALLS = new ArrayList<>();
+    private static final List<Ball> BALLS = ServerScoped.track(new ArrayList<>());
 
     @Override public String getId() { return "electron_bomb"; }
     @Override public boolean appliesBaseResourceCost() { return false; }
@@ -223,8 +223,6 @@ public final class ElectronBombEffect implements SkillEffect, MobCastable {
         }
         return nearest;
     }
-
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event) { BALLS.clear(); }
 
     @Override public int getCooldownTicks(float proficiency) { return (int) lerpf(20, 10, proficiency); }
 }

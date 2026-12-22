@@ -7,6 +7,7 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -30,7 +31,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 地面冲击 —— 向地面释放冲击波，破坏地形并伤害敌人 */
-public class GroundShockEffect implements ChargingSkillEffect, MobCastable {
+public class GroundShockEffect implements ChargingSkillEffect<Void>, MobCastable {
 
     private static final int MIN_TICKS = 5;
 
@@ -54,45 +55,26 @@ public class GroundShockEffect implements ChargingSkillEffect, MobCastable {
     @Override public int getSessionTimeoutTicks(PlayerAbilityData data) { return Integer.MAX_VALUE; }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
+    public boolean canRelease(SkillCast<Void> cast) {
+        float exp = cast.proficiency();
+        return cast.player().onGround()
+                && DynamicSkillRules.canPay(cast.data(), getId(), lerpf(80, 150, exp), lerpf(15, 10, exp));
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return true;
-    }
-
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.CONTINUE;
-    }
-
-    @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float cp = lerpf(80, 150, data.getProficiency(getId()));
-        float overload = lerpf(15, 10, data.getProficiency(getId()));
-        return ticks >= MIN_TICKS && player.onGround()
-                && DynamicSkillRules.canPay(data, getId(), cp, overload);
-    }
-
-    @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (ticks < MIN_TICKS) return;
-
-        float exp = data.getProficiency(getId());
-
-        if (!player.onGround()) return;
-
-        float cp = lerpf(80, 150, exp);
-        float overload = lerpf(15, 10, exp);
-
-        if (!DynamicSkillRules.tryPay(data,getId(),cp,overload)) return;
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float exp = cast.proficiency();
+        if (!DynamicSkillRules.tryPay(data, getId(), lerpf(80, 150, exp), lerpf(15, 10, exp))) return false;
 
         ServerLevel level = player.serverLevel();
         int hits = shock(player, level, exp, player.getLookAngle(), DynamicSkillRules.destroysBlocks(level, getId()));
-        if (hits < 0) return;
+        // 没有可用的方向时也已经付过钱，照样算放出来了。
+        if (hits < 0) return true;
         for (int i = 0; i < hits; i++) DynamicSkillRules.addExp(player, data, getId(), 0.002f);
-        DynamicSkillRules.addExp(player,data, getId(), 0.001f);
+        DynamicSkillRules.addExp(player, data, getId(), 0.001f);
+        return true;
     }
 
     /** Mob path: the legacy five-tick charge, released only while standing on something. */
@@ -225,21 +207,6 @@ public class GroundShockEffect implements ChargingSkillEffect, MobCastable {
             hits[0]++;
         }
         EffectHelper.windBurst(level, pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, 3, 0.3);
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
     }
 
     @Override

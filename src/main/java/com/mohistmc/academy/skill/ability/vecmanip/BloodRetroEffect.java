@@ -7,6 +7,8 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -32,7 +34,7 @@ import com.mohistmc.academy.entity.BloodSprayDecalEntity;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 血液回流 —— 操纵目标血液，造成高额伤害 */
-public class BloodRetroEffect implements ChargingSkillEffect, MobCastable {
+public class BloodRetroEffect implements ChargingSkillEffect<Void>, MobCastable {
     private static final ResourceLocation SLOW_ID = ResourceLocation.fromNamespaceAndPath("academy", "blood_retro_slow");
 
     private static final int AUTO_RELEASE_TICKS = 30;
@@ -58,41 +60,39 @@ public class BloodRetroEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        applyLegacySlow(player, 0);
+    public boolean start(SkillCast<Void> cast) {
+        applyLegacySlow(cast.player(), 0);
+        return true;
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        applyLegacySlow(player, ticks);
-        return ticks < AUTO_RELEASE_TICKS;
+    public TickResult tick(SkillCast<Void> cast) {
+        applyLegacySlow(cast.player(), cast.ticks());
+        return cast.ticks() < AUTO_RELEASE_TICKS ? TickResult.CONTINUE : TickResult.RELEASE;
     }
 
     @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.RELEASE;
-    }
-
-    @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float cp = lerpf(280, 350, data.getProficiency(getId()));
-        float overload = lerpf(55, 40, data.getProficiency(getId()));
-        return ChargingSkillEffect.super.canRelease(player, data, ticks)
+    public boolean canRelease(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        float exp = cast.proficiency();
+        return cast.ticks() <= getMaxChargeTicks()
                 && rayTraceEntity(player, player.getEyePosition(), player.getLookAngle(), RANGE) != null
-                && DynamicSkillRules.canPay(data, getId(), cp, overload);
+                && DynamicSkillRules.canPay(cast.data(), getId(), lerpf(280, 350, exp), lerpf(55, 40, exp));
     }
 
     @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
         cleanupSlow(player);
-        float exp = data.getProficiency(getId());
+        float exp = cast.proficiency();
         float cp = lerpf(280, 350, exp);
         float overload = lerpf(55, 40, exp);
 
         ServerLevel level = player.serverLevel();
         EntityHitResult hit = rayTraceEntity(player, player.getEyePosition(), player.getLookAngle(), RANGE);
-        if (hit == null || !(hit.getEntity() instanceof LivingEntity || hit.getEntity() instanceof EnderDragonPart)) return;
-        if (!DynamicSkillRules.tryPay(data,getId(),cp,overload)) return;
+        if (hit == null || !(hit.getEntity() instanceof LivingEntity || hit.getEntity() instanceof EnderDragonPart)) return false;
+        if (!DynamicSkillRules.tryPay(data,getId(),cp,overload)) return false;
 
         Entity target = hit.getEntity();
         bleed(player, level, target, exp, player.getLookAngle(), player.getYHeadRot());
@@ -101,6 +101,7 @@ public class BloodRetroEffect implements ChargingSkillEffect, MobCastable {
         if (data.getProficiency(getId()) >= 1.0f) {
             com.mohistmc.academy.advancement.LegacyAdvancementBridge.award(player,"vecmanip/blood_retro");
         }
+        return true;
     }
 
     /** Mob path: a held charge (slowing the caster like a player's), then the strike if the target is in reach. */
@@ -162,19 +163,8 @@ public class BloodRetroEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        cleanupSlow(player);
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
+    public void abort(SkillCast<Void> cast, EndReason reason) {
+        cleanupSlow(cast.player());
     }
 
     private static void cleanupSlow(LivingEntity player) {

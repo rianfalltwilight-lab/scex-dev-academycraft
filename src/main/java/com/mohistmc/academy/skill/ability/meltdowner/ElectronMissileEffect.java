@@ -2,7 +2,7 @@ package com.mohistmc.academy.skill.ability.meltdowner;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
-import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.skill.SkillInput;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.config.DynamicSkillRules;
@@ -10,49 +10,27 @@ import com.mohistmc.academy.entity.MdBallEntity;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.MobCast;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
-import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.effect.EffectHelper;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /** 1.0.7 held five-ball missile context with zero-based spawn/attack cadence. */
-@EventBusSubscriber(modid = AcademyCraft.MODID)
-public final class ElectronMissileEffect implements ChargingSkillEffect, MobCastable {
+public final class ElectronMissileEffect implements ChargingSkillEffect<MdBalls>, MobCastable {
     private static final float START_OVERLOAD = 200;
     private static final int MAX_ORBS = 5;
 
-    private static final class State {
-        final List<UUID> orbs = new ArrayList<>();
-        final float overloadFloor;
-        final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension;
-        State(float overloadFloor, ServerPlayer player) {
-            this.overloadFloor = overloadFloor; dimension = player.level().dimension();
-        }
-    }
-
-    private static final Map<UUID, State> STATES = new HashMap<>();
-    /**
-     * Orbs of a mob caster's running missile context.  An entry exists only while the mob charge runs;
-     * release and abort (death, unload, dimension change) remove it and discard the orbs.
-     */
-    private static final Map<UUID, List<MdBallEntity>> MOB_ORBS = new ConcurrentHashMap<>();
-
     @Override public String getId() { return "electron_missile"; }
+    /** 有意和 1.0.7 不同：这个技能要边走边放，一直按住很别扭。 */
+    @Override public SkillInput input() { return SkillInput.TOGGLE; }
+    @Override public String chargeHint(boolean full) { return "hud.academy.charge.missiles"; }
     @Override public boolean appliesBaseResourceCost() { return false; }
     @Override public boolean grantsActivationProficiency() { return false; }
     @Override public int getMinChargeTicks() { return 0; }
@@ -71,44 +49,16 @@ public final class ElectronMissileEffect implements ChargingSkillEffect, MobCast
         return DynamicSkillRules.canPay(data, getId(), 0, START_OVERLOAD);
     }
 
+    /** 状态是还没射出去的球。 */
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        if (!DynamicSkillRules.tryPay(data, getId(), 0, START_OVERLOAD)) return;
-        STATES.put(player.getUUID(), new State(data.getCurrentOverload(), player));
-    }
-
-    @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        State state = STATES.get(player.getUUID());
-        if (state == null || !state.dimension.equals(player.level().dimension())) return false;
-        float exp = data.getProficiency(getId());
-        if (!DynamicSkillRules.tryPay(data, getId(), lerpf(12, 5, exp), 0)) return false;
-        if (!data.isDevMode() && data.getCurrentOverload() < state.overloadFloor) {
-            data.setCurrentOverload(state.overloadFloor);
-        }
-
-        int legacyTick = ticks - 1;
-        // EMContextC received MSG_EFFECT_UPDATE on every successful upkeep
-        // tick, including the final over-limit tick which terminated it.
-        EffectHelper.meltdownBurst(player.serverLevel(), player.getX(), player.getY() + .4,
-                player.getZ(), 1 + player.getRandom().nextInt(3), .7);
-        if (legacyTick > getMaxChargeTicks(data)) return true;
-        if (legacyTick % 10 == 0 && state.orbs.size() < MAX_ORBS) spawnOrb(player, state);
-        if (legacyTick != 0 && legacyTick % 8 == 0 && !state.orbs.isEmpty()) {
-            attackNearest(player, data, state, exp);
-        }
+    public boolean start(SkillCast<MdBalls> cast) {
+        if (!DynamicSkillRules.tryPay(cast.data(), getId(), 0, START_OVERLOAD)) return false;
+        cast.holdOverload();
+        cast.state(new MdBalls());
         return true;
     }
 
-    private static void spawnOrb(ServerPlayer player, State state) {
-        MdBallEntity ball = AcademyEntities.MD_BALL.get().create(player.serverLevel());
-        if (ball == null) return;
-        ball.bind(player.getUUID(), state.orbs.size(), false);
-        ball.setPos(player.position());
-        if (player.serverLevel().addFreshEntity(ball)) state.orbs.add(ball.getUUID());
-    }
-
-    private void attackNearest(ServerPlayer player, PlayerAbilityData data, State state, float exp) {
+    private void attackNearest(ServerPlayer player, PlayerAbilityData data, MdBalls orbs, float exp) {
         float cp = lerpf(60, 25, exp);
         float overload = lerpf(9, 4, exp);
         if (!DynamicSkillRules.canPay(data, getId(), cp, overload)) return;
@@ -120,9 +70,8 @@ public final class ElectronMissileEffect implements ChargingSkillEffect, MobCast
                 .stream().min(Comparator.comparingDouble(player::distanceToSqr)).orElse(null);
         if (target == null || !DynamicSkillRules.tryPay(data, getId(), cp, overload)) return;
 
-        UUID id = state.orbs.remove(player.getRandom().nextInt(state.orbs.size()));
-        Entity ball = player.serverLevel().getEntity(id);
-        var from = ball == null ? player.getEyePosition() : ball.position();
+        MdBallEntity ball = orbs.takeRandom(player);
+        var from = MdBalls.muzzle(ball, player);
         int frames = target.invulnerableTime;
         target.invulnerableTime = -1;
         PassiveDamageHelper.meltdownerAttack(player, data, target, getId(), lerpf(10, 18, exp));
@@ -131,73 +80,65 @@ public final class ElectronMissileEffect implements ChargingSkillEffect, MobCast
         EffectHelper.mdRaySmall(player.serverLevel(), from, target.getEyePosition());
         player.serverLevel().playSound(null, from.x, from.y, from.z,
                 AcademySounds.MD_RAY_SMALL, SoundSource.PLAYERS, .5F, 1.0F);
-        if (ball != null) ball.discard();
+        ball.discard();
         if (!data.isDevMode()) DynamicSkillRules.addExp(player, data, getId(), .001F);
     }
 
-    @Override public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
+    @Override
+    public TickResult tick(SkillCast<MdBalls> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float exp = cast.proficiency();
+        if (!DynamicSkillRules.tryPay(data, getId(), lerpf(12, 5, exp), 0)) return TickResult.ABORT_RESOURCE;
+
+        // EMContextC received MSG_EFFECT_UPDATE on every successful upkeep
+        // tick, including the final over-limit tick which terminated it.
+        burst(player.serverLevel(), player);
+        int legacyTick = cast.ticks() - 1;
+        if (legacyTick <= getMaxChargeTicks(data) && advance(cast.state(), player, legacyTick))
+            attackNearest(player, data, cast.state(), exp);
+        return TickResult.CONTINUE;
     }
 
-    @Override public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        State state = STATES.remove(player.getUUID());
-        if (state == null) return false;
-        clear(player, state);
+    private static void burst(ServerLevel level, LivingEntity caster) {
+        EffectHelper.meltdownBurst(level, caster.getX(), caster.getY() + .4, caster.getZ(),
+                1 + caster.getRandom().nextInt(3), .7);
+    }
+
+    /** Zero-based cadence: an orb every 10 ticks (max 5), a shot every 8. Returns whether to shoot now. */
+    private static boolean advance(MdBalls orbs, LivingEntity caster, int legacyTick) {
+        if (legacyTick % 10 == 0 && orbs.size() < MAX_ORBS) orbs.spawn(caster, true);
+        return legacyTick != 0 && legacyTick % 8 == 0 && !orbs.isEmpty();
+    }
+
+    @Override public boolean release(SkillCast<MdBalls> cast) {
+        cast.state().discard();
         return true;
     }
 
-    private static void clear(ServerPlayer player, State state) {
-        var original = player.server.getLevel(state.dimension);
-        for (UUID id : state.orbs) {
-            Entity entity = original == null ? null : original.getEntity(id);
-            if (entity != null) entity.discard();
-        }
-        state.orbs.clear();
+    @Override public void abort(SkillCast<MdBalls> cast, EndReason reason) {
+        cast.state().discard();
+        if (!cast.data().isDevMode()) cast.data().setCooldown(getId(), getCooldownTicks(cast.proficiency()));
     }
-
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        State state = STATES.remove(player.getUUID());
-        if (state == null) return;
-        clear(player, state);
-        if (!data.isDevMode()) data.setCooldown(getId(), getCooldownTicks(data.getProficiency(getId())));
-    }
-
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
 
     /** Mob cast: the player's whole held context (80..200 ticks); the charge ticks are the volley. */
     @Override public int mobChargeTicks(float proficiency) { return (int) lerpf(80, 200, proficiency); }
 
     @Override public int mobCooldownTicks(float proficiency) { return getCooldownTicks(proficiency); }
 
-    /** Same zero-based cadence as the player: an orb every 10 ticks (max 5), a shot every 8. */
+    /** Same cadence as the player's held context. */
     @Override
     public boolean mobChargeTick(MobCastContext context, int ticks) {
         LivingEntity caster = context.caster();
-        ServerLevel level = context.level();
-        List<MdBallEntity> orbs = MOB_ORBS.computeIfAbsent(caster.getUUID(), id -> new ArrayList<>());
-        EffectHelper.meltdownBurst(level, caster.getX(), caster.getY() + .4, caster.getZ(),
-                1 + caster.getRandom().nextInt(3), .7);
-        int legacyTick = ticks - 1;
-        if (legacyTick % 10 == 0 && orbs.size() < MAX_ORBS) {
-            MdBallEntity ball = AcademyEntities.MD_BALL.get().create(level);
-            if (ball != null) {
-                ball.bind(caster.getUUID(), orbs.size(), false);
-                ball.setPos(caster.position());
-                if (level.addFreshEntity(ball)) orbs.add(ball);
-            }
-        }
-        if (legacyTick != 0 && legacyTick % 8 == 0 && !orbs.isEmpty()) {
-            mobAttack(context, orbs);
-        }
+        if (ticks == 1) MobCast.state(caster, new MdBalls());
+        MdBalls orbs = MobCast.state(caster, MdBalls.class);
+        burst(context.level(), caster);
+        if (advance(orbs, caster, ticks - 1)) mobAttack(context, orbs);
         return true;
     }
 
     /** Aims at the mob's target when it is in range, else the nearest living entity it may hurt. */
-    private void mobAttack(MobCastContext context, List<MdBallEntity> orbs) {
+    private void mobAttack(MobCastContext context, MdBalls orbs) {
         LivingEntity caster = context.caster();
         ServerLevel level = context.level();
         float exp = context.proficiency();
@@ -211,8 +152,8 @@ public final class ElectronMissileEffect implements ChargingSkillEffect, MobCast
                     .stream().min(Comparator.comparingDouble(caster::distanceToSqr)).orElse(null);
         }
         if (target == null) return;
-        MdBallEntity ball = orbs.remove(caster.getRandom().nextInt(orbs.size()));
-        var from = ball.isRemoved() ? caster.getEyePosition() : ball.position();
+        MdBallEntity ball = orbs.takeRandom(caster);
+        var from = MdBalls.muzzle(ball, caster);
         if (AcademyDamageHelper.allowsTarget(caster, target)) {
             int frames = target.invulnerableTime;
             target.invulnerableTime = -1;
@@ -234,13 +175,8 @@ public final class ElectronMissileEffect implements ChargingSkillEffect, MobCast
 
     @Override
     public void mobChargeAborted(MobCastContext context) {
-        List<MdBallEntity> orbs = MOB_ORBS.remove(context.caster().getUUID());
-        if (orbs != null) orbs.forEach(Entity::discard);
-    }
-
-    @SubscribeEvent
-    public static void stopped(ServerStoppedEvent event) {
-        MOB_ORBS.clear();
+        MdBalls orbs = MobCast.state(context.caster(), MdBalls.class);
+        if (orbs != null) orbs.discard();
     }
 
     @Override public int getCooldownTicks(float exp) {

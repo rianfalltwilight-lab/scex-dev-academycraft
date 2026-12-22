@@ -1,13 +1,11 @@
-package com.mohistmc.academy.client.render;
+package com.mohistmc.academy.client.skill;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.client.ChargingHudOverlay;
 import com.mohistmc.academy.client.KeyInputHandler;
-import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.teleporter.FlashingTargeting;
 import com.mohistmc.academy.skill.ability.teleporter.PenetrateTargeting;
-import com.mohistmc.academy.world.entity.CoinEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -18,64 +16,34 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.EnderDragonPart;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import org.joml.Matrix4f;
 
 /**
  * Client-only reconstruction of legacy aiming performances.  It never chooses a
  * target, deals damage or sends an activation packet: the server remains the
  * sole authority and this class merely mirrors the latest accepted charge state.
+ * {@link ClientSkills} decides which skill draws what.
  */
-@EventBusSubscriber(modid = AcademyCraft.MODID, value = Dist.CLIENT)
-public final class LegacyAbilityPresentationRenderer {
+final class SkillAimRenderer {
     private static long lastTeleportMarkerParticleTick = Long.MIN_VALUE;
-    private static long railgunBurstStartTick = Long.MIN_VALUE;
-    private static boolean railgunWasCharging;
     private static final ResourceLocation GLOW_LINE = ResourceLocation.fromNamespaceAndPath(
             AcademyCraft.MODID, "textures/effects/glow_line.png");
-    private static final ResourceLocation[] TP_MARK_FRAMES = java.util.stream.IntStream.range(0, 8)
+    static final ResourceLocation[] TP_MARK_FRAMES = java.util.stream.IntStream.range(0, 8)
             .mapToObj(i -> ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/effects/tp_mark/" + i + ".png"))
             .toArray(ResourceLocation[]::new);
-    private LegacyAbilityPresentationRenderer() {}
+    private SkillAimRenderer() {}
 
-    @SubscribeEvent
-    public static void renderWorld(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || mc.screen != null) return;
-        updateRailgunBurstClock(mc);
-        if (ChargingHudOverlay.isCharging("mark_teleport")) renderTeleportMark(event, mc);
-        if (ChargingHudOverlay.isCharging("penetrate_teleport")) renderPenetrateMark(event, mc);
-        if (ChargingHudOverlay.isCharging("flesh_ripping")) renderFleshMarker(event, mc);
-        if (ChargingHudOverlay.isCharging("threatening_teleport")) renderThreateningMarker(event, mc);
-        if (ChargingHudOverlay.isCharging("shift_tp")) renderShiftMarker(event, mc);
-        if (KeyInputHandler.isFlashingActive() && KeyInputHandler.getFlashingHeldDirection() >= 0)
-            renderFlashingMark(event, mc);
-        if (ChargingHudOverlay.isCharging("jet_engine")) renderJetDestination(event, mc);
-        if (ChargingHudOverlay.isCharging("thunder_clap")) renderThunderClap(event, mc);
-        if (ChargingHudOverlay.isCharging("vec_accel")) renderVecAccelTrajectory(event, mc);
-    }
-
-    private static void renderTeleportMark(RenderLevelStageEvent event, Minecraft mc) {
-        PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-        float exp = data.getProficiency("mark_teleport");
+    static void teleportMark(RenderLevelStageEvent event, Minecraft mc, PlayerAbilityData data, float exp) {
         double cap = Math.min(25 + 35 * exp, data.isDevMode() ? Double.MAX_VALUE
                 : data.getCurrentCp() / Math.max(.0001, 12 - 8 * exp));
         double distance = Math.max(2, Math.min(cap, (25 + 35 * exp) * ChargingHudOverlay.chargeProgress()));
@@ -83,17 +51,15 @@ public final class LegacyAbilityPresentationRenderer {
         Vec3 mark = FlashingTargeting.destination(mc.player,mc.player.getEyePosition(partial),
                 mc.player.getViewVector(partial),distance);
         if(mark==null)return;
-        int frame = (mc.player.tickCount / 2) & 7;
-        renderMarkModel(event, mark, TP_MARK_FRAMES[frame], mc, 0xE8FFFFFF);
+        playerMark(event, mc, mark, true);
         emitTeleportMarkerParticle(mc,mark);
     }
 
-    private static void renderPenetrateMark(RenderLevelStageEvent event, Minecraft mc) {
-        PlayerAbilityData data=mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-        var destination=PenetrateTargeting.destination(mc.player,data,KeyInputHandler.getPenetrateDistance(data));
-        int frame=(mc.player.tickCount/2)&7;
+    static void penetrateMark(RenderLevelStageEvent event, Minecraft mc, PlayerAbilityData data, float exp) {
+        // Presentation-only distance; the packet value is clamped again by the server.
+        var destination=PenetrateTargeting.destination(mc.player,data,KeyInputHandler.scrollValue());
         Vec3 marker=destination.position().add(0,mc.player.getEyeHeight(),0);
-        renderMarkModel(event,marker,TP_MARK_FRAMES[frame],mc,destination.available()?0xE8FFFFFF:0xE8FF3333);
+        playerMark(event,mc,marker,destination.available());
         if(destination.available())emitTeleportMarkerParticle(mc,marker);
     }
 
@@ -109,27 +75,24 @@ public final class LegacyAbilityPresentationRenderer {
                 (mc.level.random.nextDouble()*2-1)*.03);
     }
 
-    private static void renderFleshMarker(RenderLevelStageEvent event, Minecraft mc) {
-        PlayerAbilityData data=mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-        TargetPreview target=target(mc,6+8*data.getProficiency("flesh_ripping"));
+    static void fleshRipping(RenderLevelStageEvent event, Minecraft mc, PlayerAbilityData data, float exp) {
+        TargetPreview target=target(mc,6+8*exp);
         if(target.entity==null)renderCornerMarker(event,target.position,1,1,.29f,.29f,.29f,.63f);
         else renderCornerMarker(event,target.entity.position(),target.entity.getBbWidth()*1.2f,
                 target.entity.getBbHeight()*1.2f,.73f,.10f,.10f,.71f);
     }
 
-    private static void renderThreateningMarker(RenderLevelStageEvent event, Minecraft mc) {
-        PlayerAbilityData data=mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-        TargetPreview target=target(mc,8+7*data.getProficiency("threatening_teleport"),true);
+    static void threateningTeleport(RenderLevelStageEvent event, Minecraft mc, PlayerAbilityData data, float exp) {
+        TargetPreview target=target(mc,8+7*exp,true);
         Vec3 pos=target.entity==null?target.position:target.entity.position();
         float width=target.entity==null?.5f:target.entity.getBbWidth(),height=target.entity==null?.5f:target.entity.getBbHeight();
         renderCornerMarker(event,pos,width,height,target.entity==null?.73f:.70f,
                 target.entity==null?.73f:.13f,target.entity==null?.73f:.16f,.73f);
     }
 
-    private static void renderShiftMarker(RenderLevelStageEvent event, Minecraft mc) {
+    static void shiftTeleport(RenderLevelStageEvent event, Minecraft mc, PlayerAbilityData data, float exp) {
         if(!(mc.player.getMainHandItem().getItem() instanceof BlockItem))return;
-        PlayerAbilityData data=mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-        double range=25+10*data.getProficiency("shift_tp");
+        double range=25+10*exp;
         Vec3 start=mc.player.getEyePosition(),end=start.add(mc.player.getLookAngle().scale(range));
         BlockHitResult hit=mc.level.clip(new ClipContext(start,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,mc.player));
         BlockPos target=hit.getType()==HitResult.Type.MISS?BlockPos.containing(end)
@@ -146,20 +109,9 @@ public final class LegacyAbilityPresentationRenderer {
         }
     }
 
-    private static void renderFlashingMark(RenderLevelStageEvent event, Minecraft mc) {
-        PlayerAbilityData data=mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-        Vec3 direction=FlashingTargeting.direction(mc.player,KeyInputHandler.getFlashingHeldDirection());
-        Vec3 mark=FlashingTargeting.destination(mc.player,direction,12+6*data.getProficiency("flashing"));
-        if(mark==null)return;
-        int frame=(mc.player.tickCount/2)&7;
-        renderMarkModel(event,mark,TP_MARK_FRAMES[frame],mc,0xE8FFFFFF);
-    }
-
     /** First-person 1.0.7 ParabolaEffect: 20 ms integration and the official glow line. */
-    private static void renderVecAccelTrajectory(RenderLevelStageEvent event, Minecraft mc) {
+    static void vecAccel(RenderLevelStageEvent event, Minecraft mc, float exp) {
         if (!mc.options.getCameraType().isFirstPerson()) return;
-        PlayerAbilityData data=mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-        float exp=data.getProficiency("vec_accel");
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
         double progress=Math.clamp(ChargingHudOverlay.chargeProgress(),0,1);
         double speed=Math.sin(.4+.6*progress)*2.5;
@@ -226,7 +178,7 @@ public final class LegacyAbilityPresentationRenderer {
         return new TargetPreview(point==null?end:point,closest);
     }
 
-    private static void renderJetDestination(RenderLevelStageEvent event, Minecraft mc) {
+    static void jetEngine(RenderLevelStageEvent event, Minecraft mc) {
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 from=mc.player.getEyePosition(partial),look=mc.player.getViewVector(partial);
         Vec3 intended=from.add(look.scale(12));
@@ -237,7 +189,7 @@ public final class LegacyAbilityPresentationRenderer {
         billboard(event,mark,ripple,pulse,.72f,.2f,1f,.2f);
     }
 
-    private static void renderThunderClap(RenderLevelStageEvent event, Minecraft mc) {
+    static void thunderClap(RenderLevelStageEvent event, Minecraft mc) {
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 from=mc.player.getEyePosition(partial),look=mc.player.getViewVector(partial);
         Vec3 intended=from.add(look.scale(40));
@@ -266,8 +218,8 @@ public final class LegacyAbilityPresentationRenderer {
         buffers.endBatch(RenderType.lightning());
     }
 
-    private static void renderMarkModel(RenderLevelStageEvent event, Vec3 mark,
-                                        ResourceLocation texture, Minecraft mc, int color) {
+    /** 用自己的模型画出传送落点；落点不可用时是红色。 */
+    static void playerMark(RenderLevelStageEvent event, Minecraft mc, Vec3 mark, boolean available) {
         if (!(mc.getEntityRenderDispatcher().getRenderer(mc.player) instanceof PlayerRenderer renderer)) return;
         Vec3 camera=event.getCamera().getPosition();
         PoseStack pose=event.getPoseStack();
@@ -278,90 +230,12 @@ public final class LegacyAbilityPresentationRenderer {
         // local PlayerModel, but bind the old tp_mark atlas instead of the skin.
         pose.scale(-1f,-1f,1f);
         pose.translate(0,-1.501,0);
-        RenderType type=RenderType.entityTranslucentEmissive(texture);
+        RenderType type=RenderType.entityTranslucentEmissive(TP_MARK_FRAMES[(mc.player.tickCount/2)&7]);
         MultiBufferSource.BufferSource buffers=mc.renderBuffers().bufferSource();
         renderer.getModel().renderToBuffer(pose,buffers.getBuffer(type),0xF000F0,
-                OverlayTexture.NO_OVERLAY,color);
+                OverlayTexture.NO_OVERLAY,available?0xE8FFFFFF:0xE8FF3333);
         buffers.endBatch(type);
         pose.popPose();
-    }
-
-    @SubscribeEvent
-    public static void animateRailgunHand(RenderHandEvent event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null) return;
-        updateRailgunBurstClock(mc);
-        if (ChargingHudOverlay.isCharging("railgun")) {
-            float progress = ChargingHudOverlay.chargeProgress();
-            float recoilTension = progress * progress;
-            PoseStack pose = event.getPoseStack();
-            // Applied before vanilla renders the held item/arm. This preserves other
-            // render layers and recreates the old lowered-then-braced firing posture.
-            pose.translate(-0.08 * recoilTension, 0.055 * recoilTension, -0.12 * recoilTension);
-            pose.mulPose(Axis.XP.rotationDegrees(-11f * recoilTension));
-            pose.mulPose(Axis.ZP.rotationDegrees(-5f * recoilTension));
-        }
-        float age = railgunBurstAge(mc.player, event.getPartialTick(), true);
-        if (age < 0 || age >= 32) return;
-        PoseStack pose = event.getPoseStack();
-        pose.pushPose();
-        pose.translate(.26, -.12, -.24);
-        pose.scale(.4f, .4f, 1f);
-        renderRailgunBurst(pose, event.getMultiBufferSource(), age);
-        pose.popPose();
-    }
-
-    /** Third-person counterpart of the old PlayerRenderHook used for coin tosses. */
-    @SubscribeEvent
-    public static void renderRailgunBurstOnPlayer(RenderPlayerEvent.Post event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || (event.getEntity() == mc.player && mc.options.getCameraType().isFirstPerson())) return;
-        float age = railgunBurstAge(event.getEntity(), event.getPartialTick(), event.getEntity() == mc.player);
-        if (age < 0 || age >= 32) return;
-        PoseStack pose = event.getPoseStack();
-        pose.pushPose();
-        pose.translate(0, .2, -1);
-        pose.mulPose(Axis.XP.rotationDegrees(-event.getEntity().getXRot()));
-        pose.scale(.55f, .55f, 1f);
-        renderRailgunBurst(pose, event.getMultiBufferSource(), age);
-        pose.popPose();
-    }
-
-    private static void updateRailgunBurstClock(Minecraft mc) {
-        boolean charging = ChargingHudOverlay.isCharging("railgun");
-        long now = mc.level.getGameTime();
-        if (railgunBurstStartTick > now) railgunBurstStartTick = Long.MIN_VALUE;
-        if (charging && !railgunWasCharging) railgunBurstStartTick = now;
-        railgunWasCharging = charging;
-    }
-
-    /** 40 images at 40 ms each are 32 Minecraft ticks. */
-    private static float railgunBurstAge(Player player, float partial, boolean includeLocalCharge) {
-        float best = Float.POSITIVE_INFINITY;
-        for (CoinEntity coin : player.level().getEntitiesOfClass(CoinEntity.class,
-                player.getBoundingBox().inflate(2, 12, 2),
-                candidate -> candidate.isAlive() && candidate.getThrower() == player)) {
-            float age = coin.tickCount + partial;
-            if (age >= 0 && age < best) best = age;
-        }
-        if (includeLocalCharge && railgunBurstStartTick != Long.MIN_VALUE) {
-            float age = player.level().getGameTime() + partial - railgunBurstStartTick;
-            if (age >= 0 && age < 32) best = Math.min(best, age);
-        }
-        return Float.isFinite(best) ? best : -1;
-    }
-
-    private static void renderRailgunBurst(PoseStack pose, MultiBufferSource buffers, float age) {
-        int frame = Math.max(0, Math.min(39, (int) (age * 1.25f)));
-        ResourceLocation texture = ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID,
-                "textures/effects/arc_burst/" + frame + ".png");
-        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucentEmissive(texture));
-        Matrix4f matrix = pose.last().pose();
-        vertex(out, matrix, -1, -1, 0, 1, 1, 1, 1, 1);
-        vertex(out, matrix, -1,  1, 0, 0, 1, 1, 1, 1);
-        vertex(out, matrix,  1,  1, 1, 0, 1, 1, 1, 1);
-        vertex(out, matrix,  1, -1, 1, 1, 1, 1, 1, 1);
     }
 
     /** Eight three-axis corner glyphs copied from 1.0.7 RenderMarker's geometry. */
@@ -428,7 +302,7 @@ public final class LegacyAbilityPresentationRenderer {
         lineVertex(vc, matrix, end.add(side), 0.20f, 1f, 0.48f, 0f);
     }
 
-    private static void vertex(VertexConsumer vc, Matrix4f m, float x,float y,float u,float v,
+    static void vertex(VertexConsumer vc, Matrix4f m, float x,float y,float u,float v,
                                float r,float g,float b,float a) {
         vc.addVertex(m,x,y,0).setColor(r,g,b,a).setUv(u,v).setOverlay(OverlayTexture.NO_OVERLAY)
                 .setUv2(0xF0,0xF0).setNormal(0,0,1);

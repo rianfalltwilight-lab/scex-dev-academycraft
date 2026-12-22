@@ -3,18 +3,15 @@ package com.mohistmc.academy.skill.ability.electromaster;
 import com.mohistmc.academy.skill.ability.LoadedRaycast;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
-import com.mohistmc.academy.skill.AcademyDamageHelper;
 
 import com.mohistmc.academy.config.DynamicSkillRules;
 
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
-import com.mohistmc.academy.world.AcademyEntities;
+import com.mohistmc.academy.skill.cast.LiveSkill;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademySounds;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,24 +33,15 @@ import net.minecraft.world.level.ClipContext;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.DynamicSkillRules;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 电弧激发 —— 向前方发射电弧，命中实体造成伤害，命中水面有概率电出熟鱼，命中方块有概率点火 */
-@EventBusSubscriber(modid = AcademyCraft.MODID)
 public class ArcGenEffect implements SkillEffect, MobCastable {
-    private static final Map<UUID, Long> LAST_CAST = new ConcurrentHashMap<>();
-
-    @SubscribeEvent public static void logout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
-        LAST_CAST.remove(event.getEntity().getUUID());
-    }
-    @SubscribeEvent public static void dimension(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent event) {
-        LAST_CAST.remove(event.getEntity().getUUID());
+    /** 刚放过；同一次按键不会连着放两下。 */
+    private record JustCast(long at) implements LiveSkill<ServerPlayer> {
+        @Override public boolean tick(ServerPlayer player) { return player.serverLevel().getGameTime() - at < 2; }
     }
 
     @Override public boolean appliesBaseResourceCost() { return false; }
@@ -73,9 +61,9 @@ public class ArcGenEffect implements SkillEffect, MobCastable {
     @Override
     public void execute(ServerPlayer player, PlayerAbilityData data) {
         long now = player.serverLevel().getGameTime();
-        Long previous = LAST_CAST.get(player.getUUID());
-        if (previous != null && now - previous < 2) return;
-        LAST_CAST.put(player.getUUID(), now);
+        JustCast previous = LiveSkills.get(player, JustCast.class);
+        if (previous != null && now - previous.at() < 2) return;
+        LiveSkills.start(player, new JustCast(now));
         float exp = data.getProficiency(getId());
 
         // 消耗 CP 和 Overload（与旧代码一致）
@@ -101,7 +89,7 @@ public class ArcGenEffect implements SkillEffect, MobCastable {
     }
 
     /**
-     * Mob cast: no CP, no exp, no LAST_CAST entry (the mob cooldown already exceeds its 2-tick guard).
+     * Mob cast: no CP, no exp, no {@link JustCast} (the mob cooldown already exceeds its 2-tick guard).
      * Ignition is griefing, so it needs {@link MobCastContext#mayDestroyBlocks()}; the water branch only
      * drops a cooked fish and stays on.
      */
@@ -194,9 +182,6 @@ public class ArcGenEffect implements SkillEffect, MobCastable {
                 // Spawn protection is a player rule; a mob's ignition is gated by mayDestroyBlocks instead.
                 && (!(caster instanceof Player player) || level.mayInteract(player, pos));
     }
-
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event) { LAST_CAST.clear(); }
-
 
     /** 射线追踪，检测实体和方块（包括水）。 */
     private TraceResult trace(LivingEntity caster, ServerLevel level, Vec3 start, Vec3 dir, double range) {

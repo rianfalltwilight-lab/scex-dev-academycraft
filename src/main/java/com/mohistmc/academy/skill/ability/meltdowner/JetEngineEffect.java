@@ -9,6 +9,7 @@ import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,7 +19,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Final 1.12.2 mark-and-release Jet Engine with a server-authoritative travel phase. */
-public final class JetEngineEffect implements ChargingSkillEffect, MobCastable {
+public final class JetEngineEffect implements ChargingSkillEffect<Void>, MobCastable {
     private static final double RANGE = 12;
 
     @Override public String getId() { return "jet_engine"; }
@@ -27,13 +28,7 @@ public final class JetEngineEffect implements ChargingSkillEffect, MobCastable {
     @Override public int getMinChargeTicks() { return 1; }
     @Override public int getMaxChargeTicks() { return 1; }
     @Override public int getSessionTimeoutTicks(PlayerAbilityData data) { return Integer.MAX_VALUE; }
-    @Override public TickResult getSessionTimeoutResult(
-            ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.ABORT_RESOURCE;
-    }
-    @Override public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return ticks >= 1;
-    }
+    @Override public TickResult getSessionTimeoutResult() { return TickResult.ABORT_RESOURCE; }
 
     private float holdCpRequirement(PlayerAbilityData data) {
         return lerpf(170, 140, data.getProficiency(getId()));
@@ -45,22 +40,16 @@ public final class JetEngineEffect implements ChargingSkillEffect, MobCastable {
                 || data.getCurrentCp() >= DynamicSkillRules.playerCp(data, getId(), holdCpRequirement(data)));
     }
 
-    @Override public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {}
-
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return data.isDevMode()
-                || data.getCurrentCp() >= DynamicSkillRules.playerCp(data, getId(), holdCpRequirement(data));
+    public TickResult tick(SkillCast<Void> cast) {
+        return canStartCharging(cast.player(), cast.data()) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
     }
 
     @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = data.getProficiency(getId());
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float exp = cast.proficiency();
         // Context.consume in final 1.12.2 took overload first and CP second.
         // Jet Engine's historically swapped variable names therefore debit
         // 60..50 CP and 170..140 overload on a successful release.
@@ -109,11 +98,6 @@ public final class JetEngineEffect implements ChargingSkillEffect, MobCastable {
 
     @Override public int mobCooldownTicks(float proficiency) { return getCooldownTicks(proficiency); }
 
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {}
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
     @Override public int getCooldownTicks(float proficiency) {
         return (int) lerpf(60, 30, proficiency);
     }

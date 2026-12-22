@@ -75,7 +75,7 @@ public final class LegacyResourceRuleGameTests {
         data.tryConsumeDynamic(0, 5);
         SkillEventHandler.onPlayerTick(new PlayerTickEvent.Post(player));
         if (AeroPassiveRuntime.isOffenseArmourEngaged(player)) {
-            AeroPassiveRuntime.terminateSustained(player, data);
+            AeroPassiveRuntime.terminateSustained(player);
             helper.fail("overloading left a sustained skill running"); return;
         }
         helper.succeed();
@@ -153,11 +153,11 @@ public final class LegacyResourceRuleGameTests {
         if (!TelekinesisPassiveHandler.togglePsychoHarden(player, data)) {
             helper.fail("psycho harden did not start"); return;
         }
-        if (!SkillEventHandler.endSpecialFromActivateKey(player, data)
+        if (!SkillEventHandler.endSpecialFromActivateKey(player)
                 || TelekinesisPassiveHandler.isHardened(player)) {
             helper.fail("V did not end the running special mode"); return;
         }
-        if (SkillEventHandler.endSpecialFromActivateKey(player, data)) {
+        if (SkillEventHandler.endSpecialFromActivateKey(player)) {
             helper.fail("V claimed to end something with nothing running, so it could never toggle"); return;
         }
         helper.succeed();

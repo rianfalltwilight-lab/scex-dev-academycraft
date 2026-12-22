@@ -8,7 +8,7 @@ import com.mohistmc.academy.skill.ability.teleporter.FlashingSessionManager;
 import com.mohistmc.academy.skill.ability.vecmanip.GroundShockEffect;
 import com.mohistmc.academy.skill.ability.vecmanip.StormWingEffect;
 import com.mohistmc.academy.skill.ability.vecmanip.VecDeviationEffect;
-import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
+import com.mohistmc.academy.skill.cast.CastFixture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -21,7 +21,6 @@ import net.minecraft.world.entity.projectile.ThrownExperienceBottle;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -85,8 +84,8 @@ public final class VecmanipTeleporterLegacyGameTests {
                 at.add(0, 1, 1.5));
         ExperienceOrb orb = spawn(helper, new ExperienceOrb(level, at.x, at.y + 1, at.z - 1.5, 3), at.add(0, 1, -1.5));
 
-        new VecDeviationEffect().onChargingStart(player, data);
-        PassiveSkillEventHandler.tick(new PlayerTickEvent.Post(player));
+        CastFixture.start(new VecDeviationEffect(), player);
+        CastFixture.step(player);
 
         if (marked(stand) || marked(other)) {
             helper.fail("legacy excluded \"living\" (EntityLivingBase) but deviation affected a living entity"); return;
@@ -105,14 +104,14 @@ public final class VecmanipTeleporterLegacyGameTests {
         ServerPlayer player = standing(helper, new BlockPos(16, 10, 16), false);
         PlayerAbilityData data = ability(player, AbilityCategory.VECMANIP, "storm_wing", 0, 1_000);
         StormWingEffect effect = new StormWingEffect();
-        effect.onChargingStart(player, data);
+        CastFixture.start(effect, player);
         StormWingEffect.acceptInput(player, (byte) 1, (byte) 0);
         player.setDeltaMovement(Vec3.ZERO);
         float cpBefore = data.getCurrentCp();
-        boolean alive = effect.onChargingTick(player, data, 1);
+        boolean alive = CastFixture.tick(player, 1);
         Vec3 motion = player.getDeltaMovement();
         float cp = data.getCurrentCp();
-        effect.onChargingRelease(player, data, 1);
+        CastFixture.release(effect, player, 1);
         if (!alive) {
             helper.fail("storm wing wind-up tick terminated"); return;
         }
@@ -140,7 +139,7 @@ public final class VecmanipTeleporterLegacyGameTests {
         for (BlockPos pos : new BlockPos[]{below2, ground, feetLayer})
             level.setBlockAndUpdate(pos, Blocks.DIRT.defaultBlockState());
 
-        new GroundShockEffect().onChargingRelease(player, data, 10);
+        CastFixture.release(new GroundShockEffect(), player, 10);
 
         if (!level.getBlockState(ground).isAir() || !level.getBlockState(feetLayer).isAir()) {
             helper.fail("Groundshock.scala breaks y0-1 and y0 (ground and feet layers)"); return;
@@ -162,7 +161,7 @@ public final class VecmanipTeleporterLegacyGameTests {
         BlockPos above = feet.offset(0, 0, 3);
         level.setBlockAndUpdate(above, Blocks.DIRT.defaultBlockState());
 
-        new GroundShockEffect().onChargingRelease(player, data, 10);
+        CastFixture.release(new GroundShockEffect(), player, 10);
 
         if (!level.getBlockState(above).isAir()) {
             helper.fail("legacy breaks the 3 blocks above every plotter step, even over an air cell"); return;

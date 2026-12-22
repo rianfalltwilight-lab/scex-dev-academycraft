@@ -7,31 +7,25 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.entity.RailgunBeamEntity;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
 import com.mohistmc.academy.world.AcademyEntities;
-import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.entity.CoinEntity;
-import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -43,7 +37,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
-public class RailgunEffect implements ChargingSkillEffect, MobCastable {
+public class RailgunEffect implements ChargingSkillEffect<RailgunEffect.ShotSource>, MobCastable {
 
     private static final int CHARGE_TICKS = 20;
     private static final double BEAM_RANGE = 45.0;
@@ -54,14 +48,14 @@ public class RailgunEffect implements ChargingSkillEffect, MobCastable {
             net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
                     net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
                             com.mohistmc.academy.AcademyCraft.MODID, "railgun_ammo"));
-    private static final Map<UUID, ShotSource> SOURCES = new HashMap<>();
-
-    private enum ShotSource { COIN, ITEM }
+    enum ShotSource { COIN, ITEM }
 
     @Override
     public String getId() {
         return "railgun";
     }
+    /** 只有铁弹会蓄这么久；蓄满后由服务端自动发射，提前松手是取消。 */
+    @Override public String chargeHint(boolean full) { return "hud.academy.charge.hold"; }
     @Override public boolean appliesBaseResourceCost(){return false;}
     @Override public boolean grantsActivationProficiency(){return false;}
 
@@ -79,99 +73,63 @@ public class RailgunEffect implements ChargingSkillEffect, MobCastable {
     @Override
     public boolean canStartCharging(ServerPlayer player, PlayerAbilityData data) {
         float exp = data.getProficiency(getId());
-        CoinEntity coin = CoinEntity.getPlayerCoinInAir(player);
-        boolean source = coin != null && coin.isInRailgunWindow(player)
-                || isAcceptedItem(player.getMainHandItem());
-        return source && DynamicSkillRules.canPay(data, getId(),
+        return source(player) != null && DynamicSkillRules.canPay(data, getId(),
                 lerpf(200, 450, exp), lerpf(180, 120, exp));
     }
 
-    @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
+    /** 空中的硬币优先，其次是手里的铁弹；都没有就是 null。 */
+    private static ShotSource source(ServerPlayer player) {
+        if (coinReady(player)) return ShotSource.COIN;
+        return isAcceptedItem(player.getMainHandItem()) ? ShotSource.ITEM : null;
+    }
+
+    private static boolean coinReady(ServerPlayer player) {
         CoinEntity coin = CoinEntity.getPlayerCoinInAir(player);
-        if (coin != null && coin.isInRailgunWindow(player)) {
-            SOURCES.put(player.getUUID(), ShotSource.COIN);
-        } else if (isAcceptedItem(player.getMainHandItem())) {
-            SOURCES.put(player.getUUID(), ShotSource.ITEM);
-        } else {
-            SOURCES.remove(player.getUUID());
-        }
+        return coin != null && coin.isInRailgunWindow(player);
+    }
+
+    /** 开始时选定的弹药现在还能不能用。 */
+    private static boolean loaded(SkillCast<ShotSource> cast) {
+        return cast.state() == ShotSource.COIN ? coinReady(cast.player())
+                : isAcceptedItem(cast.player().getMainHandItem());
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        ShotSource source = SOURCES.get(player.getUUID());
-        CoinEntity coin = CoinEntity.getPlayerCoinInAir(player);
-        return source == ShotSource.COIN
-                ? coin != null && coin.isInRailgunWindow(player)
-                : source == ShotSource.ITEM && isAcceptedItem(player.getMainHandItem());
+    public boolean start(SkillCast<ShotSource> cast) {
+        cast.state(source(cast.player()));
+        return cast.state() != null;
     }
 
     @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float cp = lerpf(200, 450, data.getProficiency(getId()));
-        return ChargingSkillEffect.super.canRelease(player, data, ticks)
-                && sourceIsValid(player, ticks)
-                && DynamicSkillRules.canPay(data, getId(), cp,
-                        lerpf(180, 120, data.getProficiency(getId())));
-    }
-
-    private boolean sourceIsValid(ServerPlayer player, int ticks) {
-        ShotSource source = SOURCES.get(player.getUUID());
-        CoinEntity coin = CoinEntity.getPlayerCoinInAir(player);
-        if (source == ShotSource.COIN) return coin != null && coin.isInRailgunWindow(player);
-        return source == ShotSource.ITEM && ticks >= CHARGE_TICKS && isAcceptedItem(player.getMainHandItem());
+    public boolean canRelease(SkillCast<ShotSource> cast) {
+        float exp = cast.proficiency();
+        return cast.ticks() <= CHARGE_TICKS && loaded(cast)
+                && (cast.state() == ShotSource.COIN || cast.ticks() >= CHARGE_TICKS)
+                && DynamicSkillRules.canPay(cast.data(), getId(), lerpf(200, 450, exp), lerpf(180, 120, exp));
     }
 
     @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!onChargingTick(player, data, ticks)) return TickResult.ABORT_RESOURCE;
+    public TickResult tick(SkillCast<ShotSource> cast) {
+        if (!loaded(cast)) return TickResult.ABORT_RESOURCE;
         // The thrown-coin QTE fired on the railgun key-down in 1.0.7; only
         // the item-ammunition branch owns the twenty-tick hold.
-        return SOURCES.get(player.getUUID()) == ShotSource.COIN
-                ? TickResult.RELEASE : TickResult.CONTINUE;
+        return cast.state() == ShotSource.COIN ? TickResult.RELEASE : TickResult.CONTINUE;
     }
 
     @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        float exp = data.getProficiency(getId());
-        float cp = lerpf(200, 450, exp);
-
-        float overload = lerpf(180, 120, exp);
-        if (!DynamicSkillRules.canPay(data, getId(), cp, overload)) return false;
-
-        ShotSource source = SOURCES.remove(player.getUUID());
-        CoinEntity coin = CoinEntity.getPlayerCoinInAir(player);
+    public boolean release(SkillCast<ShotSource> cast) {
+        ServerPlayer player = cast.player();
+        float exp = cast.proficiency();
         // Ammunition commit precedes resource settlement so a failed source cannot charge CP/OL.
-        if (source == ShotSource.COIN) {
+        if (cast.state() == ShotSource.COIN) {
+            CoinEntity coin = CoinEntity.getPlayerCoinInAir(player);
             if (coin == null || !coin.consumeForRailgun(player)) return false;
-        } else if (source == ShotSource.ITEM) {
-            ItemStack held = player.getMainHandItem();
-            if (ticks < CHARGE_TICKS || !isAcceptedItem(held)) return false;
-            if (!player.getAbilities().instabuild) held.shrink(1);
-        } else {
-            return false;
+        } else if (!player.getAbilities().instabuild) {
+            player.getMainHandItem().shrink(1);
         }
-
-        if (!DynamicSkillRules.tryPay(data,getId(),cp,overload)) return false;
-
-        performRailgun(player, data, exp);
+        if (!DynamicSkillRules.tryPay(cast.data(), getId(), lerpf(200, 450, exp), lerpf(180, 120, exp))) return false;
+        performRailgun(player, cast.data(), exp);
         return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        SOURCES.remove(player.getUUID());
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
     }
 
     private static boolean isAcceptedItem(ItemStack stack) {

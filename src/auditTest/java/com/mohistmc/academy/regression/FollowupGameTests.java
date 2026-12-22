@@ -1,5 +1,8 @@
 package com.mohistmc.academy.regression;
 
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import com.mohistmc.academy.config.DynamicSkillRules;
@@ -41,7 +44,6 @@ import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -102,7 +104,7 @@ public final class FollowupGameTests {
     private static void jetStart(ServerPlayer p, Vec3 target) {
         invoke(JetEngineRuntime.class, "start", new Class<?>[]{ServerPlayer.class, Vec3.class, float.class}, p, target, 1F);
     }
-    private static void jetTick(ServerPlayer p) { JetEngineRuntime.tick(new PlayerTickEvent.Post(p)); }
+    private static void jetTick(ServerPlayer p) { LiveSkills.tick(p); }
 
     private static void wallCrossing(GameTestHelper h, boolean diagonal) {
         var p = player(h, AbilityCategory.MELTDOWNER);
@@ -115,7 +117,7 @@ public final class FollowupGameTests {
         check(h, h.getLevel().noCollision(p, p.getBoundingBox().move(delta.scale(1D / 8))), "Fixture endpoint must be empty");
         jetStart(p, start.add(delta));
         try { jetTick(p); check(h, p.position().equals(start), "Jet Engine crossed a thin wall with a clear endpoint"); }
-        finally { JetEngineRuntime.onConfirmedDeath(p); }
+        finally { LiveSkills.endAll(p, EndReason.DEATH); }
         h.succeed();
     }
     @GameTest(template = "empty") public static void jetThinWall(GameTestHelper h) { wallCrossing(h, false); }
@@ -126,14 +128,14 @@ public final class FollowupGameTests {
         p.setPos(p.getX(), h.getLevel().getMaxBuildHeight() - 2, p.getZ());
         Vec3 start = p.position(); jetStart(p, start.add(0, 12, 0));
         try { jetTick(p); check(h, p.position().equals(start), "Jet Engine moved the body outside build height"); }
-        finally { JetEngineRuntime.onConfirmedDeath(p); }
+        finally { LiveSkills.endAll(p, EndReason.DEATH); }
         h.succeed();
     }
 
     @GameTest(template = "empty") public static void jetRepeatedStartRestoresOriginalSpeed(GameTestHelper h) {
         var p = player(h, AbilityCategory.MELTDOWNER); p.getAbilities().setWalkingSpeed(.13F);
         try { jetStart(p, p.position().add(0, 0, 12)); jetStart(p, p.position().add(12, 0, 0)); }
-        finally { JetEngineRuntime.onConfirmedDeath(p); }
+        finally { LiveSkills.endAll(p, EndReason.DEATH); }
         close(h, p.getAbilities().getWalkingSpeed(), .13, "Repeated activation lost pre-skill walking speed"); h.succeed();
     }
 
@@ -143,7 +145,7 @@ public final class FollowupGameTests {
         check(h, victim != null, "Missing chicken"); victim.setPos(p.position().add(0, 0, .7)); victim.setNoAi(true);
         check(h, h.getLevel().addFreshEntity(victim), "Missing damage target"); int[] callbacks = {0};
         Consumer<LivingIncomingDamageEvent> stop = e -> {
-            if (e.getEntity() == victim) { callbacks[0]++; JetEngineRuntime.onConfirmedDeath(p); }
+            if (e.getEntity() == victim) { callbacks[0]++; LiveSkills.endAll(p, EndReason.DEATH); }
         };
         NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, stop);
         try {
@@ -151,7 +153,7 @@ public final class FollowupGameTests {
             check(h, callbacks[0] == 1, "Fixture must invoke a real incoming damage callback");
             Vec3 stopped = p.position(); jetTick(p);
             check(h, p.position().equals(stopped), "Canceled Jet Engine context was reinserted after damage callback");
-        } finally { NeoForge.EVENT_BUS.unregister(stop); JetEngineRuntime.onConfirmedDeath(p); victim.discard(); }
+        } finally { NeoForge.EVENT_BUS.unregister(stop); LiveSkills.endAll(p, EndReason.DEATH); victim.discard(); }
         h.succeed();
     }
 
@@ -163,7 +165,7 @@ public final class FollowupGameTests {
             close(h, p.position().distanceTo(start.add(0, 0, 24)), 0, "Legacy 16/8 trajectory changed");
             close(h, p.getAbilities().getWalkingSpeed(), .12, "Normal completion did not restore walking speed");
             Vec3 end = p.position(); jetTick(p); check(h, end.equals(p.position()), "Context survived its final tick");
-        } finally { JetEngineRuntime.onConfirmedDeath(p); }
+        } finally { LiveSkills.endAll(p, EndReason.DEATH); }
         h.succeed();
     }
 
@@ -172,7 +174,7 @@ public final class FollowupGameTests {
         for (int z = 0; z <= 3; z++) h.getLevel().setBlock(p.blockPosition().below().south(z), Blocks.STONE.defaultBlockState(), 3);
         jetStart(p, start.add(0, 0, 12));
         try { jetTick(p); close(h, p.getZ() - start.z, 1.5, "Floor contact blocked legal movement"); }
-        finally { JetEngineRuntime.onConfirmedDeath(p); }
+        finally { LiveSkills.endAll(p, EndReason.DEATH); }
         h.succeed();
     }
 
@@ -189,7 +191,7 @@ public final class FollowupGameTests {
         };
         NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, deny);
         boolean released;
-        try { released = new ThreateningTeleportEffect().tryRelease(p, d, 1); }
+        try { released = CastFixture.release(new ThreateningTeleportEffect(), p, 1); }
         finally { NeoForge.EVENT_BUS.unregister(deny); }
         check(h, attempts[0] == 2, "Drop rejection was not followed by one checked fallback: " + attempts[0]);
         check(h, released == fallbackOnly, "Wrong release outcome for rejected drop");
@@ -215,7 +217,7 @@ public final class FollowupGameTests {
         victim.setNoAi(true); victim.setPos(p.position().add(0, 0, 5)); h.getLevel().addFreshEntity(victim);
         h.getLevel().setBlock(p.blockPosition().south(2).above(), Blocks.STONE.defaultBlockState(), 3);
         float health = victim.getHealth();
-        try { check(h, new ThreateningTeleportEffect().tryRelease(p, data(p), 1), "Release failed");
+        try { check(h, CastFixture.release(new ThreateningTeleportEffect(), p, 1), "Release failed");
             check(h, victim.getHealth() < health && p.getMainHandItem().getCount() == 1, "Legacy through-wall attack changed");
         } finally { victim.discard(); }
         h.succeed();
@@ -250,8 +252,8 @@ public final class FollowupGameTests {
             }
         };
         NeoForge.EVENT_BUS.addListener(ItemEntityPickupEvent.Pre.class, deny);
-        try { PsychoTransmissionEffect.tick(new PlayerTickEvent.Post(p)); }
-        finally { NeoForge.EVENT_BUS.unregister(deny); PsychoTransmissionEffect.onConfirmedDeath(p); }
+        try { LiveSkills.tick(p); }
+        finally { NeoForge.EVENT_BUS.unregister(deny); LiveSkills.endAll(p, EndReason.DEATH); }
         check(h, callbacks[0] == 1 && item.isAlive() && item.getItem().getCount() == 3 && p.getInventory().countItem(Items.DIAMOND) == 0, "Canceled pickup changed items or did not exercise Pre");
         sameResources(h, d, expected); close(h, d.getProficiency("psycho_transmission"), 0, "Rejected pickup gained proficiency");
         h.succeed();
@@ -267,8 +269,8 @@ public final class FollowupGameTests {
         float beforeCp=data(p).getCurrentCp();
         Consumer<ItemEntityPickupEvent.Pre> seen = e -> { if (e.getPlayer() == p && e.getItemEntity() == item) callbacks[0]++; };
         NeoForge.EVENT_BUS.addListener(ItemEntityPickupEvent.Pre.class, seen);
-        try { PsychoTransmissionEffect.tick(new PlayerTickEvent.Post(p)); }
-        finally { NeoForge.EVENT_BUS.unregister(seen); PsychoTransmissionEffect.onConfirmedDeath(p); }
+        try { LiveSkills.tick(p); }
+        finally { NeoForge.EVENT_BUS.unregister(seen); LiveSkills.endAll(p, EndReason.DEATH); }
         if (mergeOffhand) {
             check(h, callbacks[0] == 1 && p.getOffhandItem().getCount() == 64 && item.getItem().getCount() == 2, "Existing offhand stack must accept a partial pickup");
             check(h, data(p).getProficiency("psycho_transmission") > 0, "Partial successful pickup lost proficiency");

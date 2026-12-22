@@ -4,6 +4,9 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.client.ChargingHudOverlay;
 import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.entity.StormWingVisualEntity;
+import com.mohistmc.academy.skill.ChargeSound;
+import com.mohistmc.academy.skill.ChargingSkillEffect;
+import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.world.AcademySounds;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,71 +26,44 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 /** Owns legacy follow-player loops so cancellation never leaves stacked sounds behind. */
 @EventBusSubscriber(modid = AcademyCraft.MODID, value = Dist.CLIENT)
 public final class AbilityLoopSoundManager {
-    private static FollowPlayerLoop movement, charging, intensify, magManip, mineRay, shield;
+    /** 正在播放的施法音效；同一时间只有一次施法。 */
+    private static FollowPlayerLoop casting;
+    private static ChargeSound castingSound;
     private static final Map<Integer, FollowEntityLoop> STORM_WING = new HashMap<>();
-    private static FollowPlayerLoop meltdownerCharge;
-    private static boolean meltdownerWasCharging;
     private AbilityLoopSoundManager() {}
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        movement = sync(mc, movement, "mag_movement", AcademySounds.EM_MOVE_LOOP.value(), 1.0f);
-        charging = sync(mc, charging, "charging", AcademySounds.EM_CHARGE_LOOP.value(), .3f);
-        intensify = sync(mc, intensify, "body_intensify", AcademySounds.EM_INTENSIFY_LOOP.value(), 1.0f);
-        magManip = sync(mc, magManip, "mag_manip", AcademySounds.EM_LF_LOOP.value(), 1.0f);
-        mineRay = sync(mc, mineRay, AcademySounds.MD_MINE_LOOP.value(), .3f,
-                "mine_ray_basic", "mine_ray_luck", "mine_ray_expert");
-        shield = sync(mc, shield, "light_shield", AcademySounds.MD_SHIELD_LOOP.value(), 1.0f);
+        syncCasting(mc);
         syncStormWingEntities(mc);
-
-        boolean mdCharging = ACConfig.Client.enableSkillSounds() && mc.player != null && mc.player.isAlive()
-                && ChargingHudOverlay.isCharging("meltdowner");
-        if (mdCharging && !meltdownerWasCharging) {
-            meltdownerCharge = new FollowPlayerLoop(
-                    AcademySounds.MD_MD_CHARGE.value(), mc.player, 1.0f, 1.0f,
-                    false, () -> ChargingHudOverlay.isCharging("meltdowner"));
-            mc.getSoundManager().play(meltdownerCharge);
-        } else if (!mdCharging && meltdownerCharge != null) {
-            mc.getSoundManager().stop(meltdownerCharge);
-            meltdownerCharge = null;
-        }
-        meltdownerWasCharging = mdCharging;
     }
 
-    public static void resetClientSession() { stopMovement(); }
-
-    private static void stopMovement() {
-        if (movement != null) Minecraft.getInstance().getSoundManager().stop(movement);
-        if (charging != null) Minecraft.getInstance().getSoundManager().stop(charging);
-        if (intensify != null) Minecraft.getInstance().getSoundManager().stop(intensify);
-        if (magManip != null) Minecraft.getInstance().getSoundManager().stop(magManip);
-        if (mineRay != null) Minecraft.getInstance().getSoundManager().stop(mineRay);
-        if (shield != null) Minecraft.getInstance().getSoundManager().stop(shield);
+    public static void resetClientSession() {
+        stopCasting(Minecraft.getInstance());
         STORM_WING.values().forEach(sound -> Minecraft.getInstance().getSoundManager().stop(sound));
         STORM_WING.clear();
-        if (meltdownerCharge != null) Minecraft.getInstance().getSoundManager().stop(meltdownerCharge);
-        movement = charging = intensify = magManip = mineRay = shield = meltdownerCharge = null;
-        meltdownerWasCharging = false;
     }
 
-    private static FollowPlayerLoop sync(Minecraft mc, FollowPlayerLoop current, String skill,
-                                         SoundEvent sound, float volume) {
-        return sync(mc, current, sound, volume, skill);
+    /** 播放当前技能声明的 {@link ChargeSound}；施法结束、换技能、死亡或关闭音效时停掉。 */
+    private static void syncCasting(Minecraft mc) {
+        String skill = ChargingHudOverlay.currentSkill();
+        ChargeSound wanted = ACConfig.Client.enableSkillSounds() && mc.player != null && mc.player.isAlive()
+                && SkillRegistry.getEffect(skill) instanceof ChargingSkillEffect effect ? effect.chargeSound() : null;
+        if (!java.util.Objects.equals(wanted, castingSound)) stopCasting(mc);
+        if (wanted == null) return;
+        // 循环音效中途被停掉要补上；只播一遍的放完就算了。
+        if (casting != null && !(wanted.looping() && casting.isStopped())) return;
+        castingSound = wanted;
+        casting = new FollowPlayerLoop(wanted.sound().value(), mc.player, wanted.volume(), 1f, wanted.looping(),
+                () -> wanted == castingSound && !ChargingHudOverlay.currentSkill().isEmpty());
+        mc.getSoundManager().play(casting);
     }
 
-    private static FollowPlayerLoop sync(Minecraft mc, FollowPlayerLoop current,
-                                         SoundEvent sound, float volume, String... skills) {
-        boolean wanted = ACConfig.Client.enableSkillSounds() && mc.player != null && mc.player.isAlive()
-                && isAnyCharging(skills);
-        if(wanted&&(current==null||current.isStopped())){current=new FollowPlayerLoop(sound,mc.player,volume,1f,true,()->isAnyCharging(skills));mc.getSoundManager().play(current);}
-        if(!wanted&&current!=null){mc.getSoundManager().stop(current);current=null;}
-        return current;
-    }
-
-    private static boolean isAnyCharging(String... skills) {
-        for (String skill : skills) if (ChargingHudOverlay.isCharging(skill)) return true;
-        return false;
+    private static void stopCasting(Minecraft mc) {
+        if (casting != null) mc.getSoundManager().stop(casting);
+        casting = null;
+        castingSound = null;
     }
 
     private static void syncStormWingEntities(Minecraft mc) {

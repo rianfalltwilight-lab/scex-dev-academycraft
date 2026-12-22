@@ -1,8 +1,7 @@
 package com.mohistmc.academy.network;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.skill.AcademyAttachments;
-import com.mohistmc.academy.skill.SkillChargingManager;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -23,13 +22,8 @@ public record ChargingCancelPacket(int slotIndex, String skillId, long epoch) im
 
     public static void handle(ChargingCancelPacket packet, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player) || !SkillInputSessionManager.isCurrentPlayer(player)) return;
-            SkillChargingManager.ChargingState state = SkillChargingManager.getState(player.getUUID());
-            if (!SkillChargingManager.matches(state, packet.slotIndex(), packet.skillId(), packet.epoch())) return;
-            SkillChargingManager.finalizeCharging(player, state, SkillChargingManager.FinalResult.ABORTED);
-            SafePayloadSender.send(player, new SyncChargingStatePacket(-1, 0, state.slotIndex,
-                    state.skillId, state.epoch, state.generation, true));
-            player.getData(AcademyAttachments.PLAYER_ABILITY).syncTo(player);
+            if (context.player() instanceof ServerPlayer player && SkillInputSessionManager.isCurrentPlayer(player))
+                SkillCasting.cancel(player, packet.slotIndex(), packet.skillId(), packet.epoch());
         });
     }
 }

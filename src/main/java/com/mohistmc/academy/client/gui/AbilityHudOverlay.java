@@ -2,6 +2,8 @@ package com.mohistmc.academy.client.gui;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.client.KeyInputHandler;
+import com.mohistmc.academy.client.skill.ClientSkill;
+import com.mohistmc.academy.client.skill.ClientSkills;
 import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -27,16 +29,6 @@ public class AbilityHudOverlay {
 
     private static final ResourceLocation TEX_ICON_BACK =
             ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/guis/key_hint/icon_back.png");
-    private static final ResourceLocation[] TP_MARK_FRAMES = java.util.stream.IntStream.range(0, 8)
-            .mapToObj(i -> ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/effects/tp_mark/" + i + ".png"))
-            .toArray(ResourceLocation[]::new);
-    private static final ResourceLocation[] FLASHING_CUES = {
-            ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/abilities/teleporter/flashing/a.png"),
-            ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/abilities/teleporter/flashing/d.png"),
-            ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/abilities/teleporter/flashing/w.png"),
-            ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/abilities/teleporter/flashing/s.png")
-    };
-
     private static final int ICON_SIZE = 18;
     private static final int SLOT_SPACING = 6;
     private static final int MARGIN = 12;
@@ -116,10 +108,10 @@ public class AbilityHudOverlay {
 
     /** 一行提示；预设里是其他系的技能时 {@code skill} 为 null。 */
     private record Hint(int slot, int y, Skill skill, int cooldown) {
-        boolean flashingActive() {
-            return skill != null && "flashing".equals(skill.getId()) && !KeyInputHandler.isSkillHeld(slot)
-                    && KeyInputHandler.isFlashingActive();
-        }
+        ClientSkill client() { return ClientSkills.get(skill == null ? "" : skill.getId()); }
+
+        /** 技能自己的操作模式开着，而且不是正按着它的键。 */
+        boolean modeActive() { return client().modeActive() && !KeyInputHandler.isSkillHeld(slot); }
     }
 
     private static String slotLabel(int slot) {
@@ -138,7 +130,7 @@ public class AbilityHudOverlay {
             int pulse = ACConfig.Client.reduceFlashing()
                     || ((System.currentTimeMillis() / 140L) & 1L) == 0L ? 0xFFFFFFFF : 0xFF55CCFF;
             g.renderOutline(x - 1, hint.y - 1, ICON_SIZE + 2, ICON_SIZE + 2, pulse);
-        } else if (hint.flashingActive()) {
+        } else if (hint.modeActive()) {
             g.renderOutline(x - 1, hint.y - 1, ICON_SIZE + 2, ICON_SIZE + 2, 0xFFBB66FF);
         }
     }
@@ -146,21 +138,7 @@ public class AbilityHudOverlay {
     private static void drawIcon(GuiGraphics g, Hint hint, int x, int screenW, int screenH) {
         if (hint.skill == null) return;
         RenderUtils.render(ICON_SIZE - 2, ICON_SIZE - 2, x + 1, hint.y + 1, g, hint.skill.getIconLocation());
-        if (KeyInputHandler.isSkillHeld(hint.slot) && "mark_teleport".equals(hint.skill.getId())) {
-            int frame = (int) ((System.currentTimeMillis() / 70L) & 7L);
-            int markSize = 32;
-            RenderUtils.render(markSize, markSize,
-                    screenW / 2 - markSize / 2, screenH / 2 - markSize / 2, g, TP_MARK_FRAMES[frame]);
-        } else if (hint.flashingActive() && flashingCue() >= 0) {
-            int size = 28;
-            RenderUtils.render(size, size, screenW / 2 - size / 2, screenH / 2 + 18, g, FLASHING_CUES[flashingCue()]);
-        }
-    }
-
-    /** 当前按住的方向，没有按住时为 -1。 */
-    private static int flashingCue() {
-        int direction = KeyInputHandler.getFlashingHeldDirection();
-        return direction < FLASHING_CUES.length ? direction : -1;
+        hint.client().renderCue(g, KeyInputHandler.isSkillHeld(hint.slot), screenW, screenH);
     }
 
     /** 冷却遮罩 — 原版风格：从上往下覆盖，随冷却减少向上收缩 */
@@ -173,8 +151,9 @@ public class AbilityHudOverlay {
     private static void drawText(Minecraft mc, GuiGraphics g, Hint hint, int x, String keyLabel) {
         g.drawString(mc.font, keyLabel, x - mc.font.width(keyLabel) - 6,
                 hint.y + (ICON_SIZE - mc.font.lineHeight) / 2, 0xFF4488CC, false);
-        if (hint.flashingActive() && flashingCue() < 0)
-            g.drawString(mc.font, "WASD", x - mc.font.width("WASD") - 6,
+        String modeKeys = hint.modeActive() ? hint.client().modeKeys() : null;
+        if (modeKeys != null)
+            g.drawString(mc.font, modeKeys, x - mc.font.width(modeKeys) - 6,
                     hint.y + ICON_SIZE - mc.font.lineHeight, 0xFFCC99FF, false);
         if (hint.cooldown > 0 && ACConfig.Client.showCooldownSeconds()) {
             String seconds = cooldownLabel(hint.cooldown);

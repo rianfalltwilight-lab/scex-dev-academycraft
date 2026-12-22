@@ -2,6 +2,8 @@ package com.mohistmc.academy.client.gui;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.client.ChargingHudOverlay;
+import com.mohistmc.academy.client.skill.ClientSkill;
+import com.mohistmc.academy.client.skill.ClientSkills;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -12,7 +14,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
-/** Literal 1.0.7 WaveEffectUI used while vector deviation/reflection is held. */
+/** Literal 1.0.7 WaveEffectUI, shown while a skill that declares {@link ClientSkill#waves} is active. */
 public final class LegacyVectorWaveOverlay {
     private static final ResourceLocation GLOW_CIRCLE = ResourceLocation.fromNamespaceAndPath(
             AcademyCraft.MODID, "textures/effects/glow_circle.png");
@@ -24,9 +26,9 @@ public final class LegacyVectorWaveOverlay {
 
     public static void render(GuiGraphics graphics, DeltaTracker partialTick) {
         Minecraft mc = Minecraft.getInstance();
-        String skill = ChargingHudOverlay.isCharging("vec_reflection") ? "vec_reflection"
-                : ChargingHudOverlay.isCharging("vec_deviation") ? "vec_deviation" : "";
-        if (mc.player == null || mc.screen != null || skill.isEmpty()) {
+        String skill = ChargingHudOverlay.currentSkill();
+        ClientSkill.Waves waves = ClientSkills.get(skill).waves();
+        if (mc.player == null || mc.screen != null || waves == null) {
             reset();
             return;
         }
@@ -41,9 +43,6 @@ public final class LegacyVectorWaveOverlay {
         lastFrameNanos = now;
         int width = mc.getWindow().getGuiScaledWidth();
         int height = mc.getWindow().getGuiScaledHeight();
-        float maxAlpha = "vec_reflection".equals(skill) ? .4f : .2f;
-        float averageSize = "vec_reflection".equals(skill) ? 110f : 100f;
-        float intensity = "vec_reflection".equals(skill) ? 1.6f : 1.4f;
 
         for (Iterator<Ripple> it = RIPPLES.iterator(); it.hasNext();) {
             Ripple ripple = it.next();
@@ -52,10 +51,10 @@ public final class LegacyVectorWaveOverlay {
         }
         // WaveEffectUI used one Bernoulli trial per frame, not an accumulated
         // timer; preserve that sparse, irregular cadence.
-        if (mc.level.random.nextFloat() < delta * intensity) {
+        if (mc.level.random.nextFloat() < delta * waves.intensity()) {
             RIPPLES.add(new Ripple(mc.level.random.nextFloat() * width,
                     mc.level.random.nextFloat() * height,
-                    averageSize * (.8f + mc.level.random.nextFloat() * .4f)));
+                    waves.averageSize() * (.8f + mc.level.random.nextFloat() * .4f)));
         }
 
         // F1 hides presentation without changing the existing ripple cadence or age.
@@ -71,7 +70,7 @@ public final class LegacyVectorWaveOverlay {
             int drawSize = Math.max(1, Math.round(size));
             int x = Math.round(ripple.x - size * .5f);
             int y = Math.round(ripple.y - size * .5f);
-            RenderSystem.setShaderColor(1, 1, 1, Mth.clamp(maxAlpha * alpha, 0, 1));
+            RenderSystem.setShaderColor(1, 1, 1, Mth.clamp(waves.maxAlpha() * alpha, 0, 1));
             graphics.blit(GLOW_CIRCLE, x, y, drawSize, drawSize,
                     0, 0, 256, 256, 256, 256);
         }

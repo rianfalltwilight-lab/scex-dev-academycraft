@@ -7,15 +7,14 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.DynamicOneShotSkillEffect;
+import com.mohistmc.academy.skill.cast.ServerScoped;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -24,7 +23,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
@@ -32,7 +30,7 @@ import static com.mohistmc.academy.utils.MathUtils.lerpf;
 /** Expanding six-to-nine-block air shell that damages, repels and clears projectiles. */
 @EventBusSubscriber(modid = AcademyCraft.MODID)
 public final class AirWallEffect implements DynamicOneShotSkillEffect, MobCastable {
-    private static final List<Ring> RINGS = new ArrayList<>();
+    private static final List<Ring> RINGS = ServerScoped.track(new ArrayList<>());
 
     private static final class Ring {
         final ServerLevel level;
@@ -148,6 +146,5 @@ public final class AirWallEffect implements DynamicOneShotSkillEffect, MobCastab
         RINGS.removeIf(ring -> !ring.playerOwner && ring.owner.equals(left));
     }
 
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event) { RINGS.clear(); }
     @Override public int getCooldownTicks(float p) { return (int) lerpf(60, 40, Math.clamp(p, 0, 1)); }
 }

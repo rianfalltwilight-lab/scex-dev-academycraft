@@ -8,6 +8,7 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,7 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 矢量加速 —— 蓄力后向前方高速冲刺 */
-public class VecAccelEffect implements ChargingSkillEffect, MobCastable {
+public class VecAccelEffect implements ChargingSkillEffect<Void>, MobCastable {
 
     private static final int MAX_CHARGE = 20;
     private static final double MAX_VELOCITY = 2.5;
@@ -49,49 +50,27 @@ public class VecAccelEffect implements ChargingSkillEffect, MobCastable {
     @Override public int getSessionTimeoutTicks(PlayerAbilityData data) { return Integer.MAX_VALUE; }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        // 不预先消耗
+    public boolean canRelease(SkillCast<Void> cast) {
+        float exp = cast.proficiency();
+        // 熟练度不到一半时脚下两格内要有地面
+        return (exp > 0.5f || hasGroundWithinTwoBlocks(cast.player()))
+                && DynamicSkillRules.canPay(cast.data(), getId(), lerpf(120, 80, exp), lerpf(30, 15, exp));
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return true;
-    }
-
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.CONTINUE;
-    }
-
-    @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = data.getProficiency(getId());
-        float cp = lerpf(120, 80, exp);
-        float overload = lerpf(30, 15, exp);
-        return ticks >= 0 && (exp > 0.5f || hasGroundWithinTwoBlocks(player))
-                && DynamicSkillRules.canPay(data, getId(), cp, overload);
-    }
-
-    @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = data.getProficiency(getId());
-
-        // 检查是否在地面（熟练度<=0.5时要求地面）
-        boolean ignoreGround = exp > 0.5f;
-        if (!ignoreGround && !hasGroundWithinTwoBlocks(player)) {
-            return;
-        }
-
-        float cp = lerpf(120, 80, exp);
-        float overload = lerpf(30, 15, exp);
-
-        if (!DynamicSkillRules.tryPay(data,getId(),cp,overload)) return;
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        int ticks = cast.ticks();
+        float exp = cast.proficiency();
+        if (!DynamicSkillRules.tryPay(data, getId(), lerpf(120, 80, exp), lerpf(30, 15, exp))) return false;
 
         // EntityLook(yaw, pitch - 10) in 1.0.7 deliberately lifts the launch
         // vector by ten degrees.  Subtracting from Y would invert that arc.
         launch(player, player.serverLevel(), ticks, player.getXRot(), player.getYRot());
 
         DynamicSkillRules.addExp(player,data, getId(), 0.002f);
+        return true;
     }
 
     /** Mob path: a short charge, then the dash along the aim; only casters that may move themselves. */
@@ -131,21 +110,6 @@ public class VecAccelEffect implements ChargingSkillEffect, MobCastable {
         AcademySounds.playSound(level, caster.getX(), caster.getY(), caster.getZ(),
                 AcademySounds.VM_VEC_ACCEL, caster instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE,
                 0.35f, 1.0f);
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
     }
 
     @Override

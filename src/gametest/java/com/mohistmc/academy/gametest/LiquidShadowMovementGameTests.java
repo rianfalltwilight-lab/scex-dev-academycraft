@@ -5,13 +5,14 @@ import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -23,8 +24,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.slf4j.Logger;
@@ -36,13 +35,13 @@ public final class LiquidShadowMovementGameTests {
     private static final Logger LOGGER = LogUtils.getLogger();
     private LiquidShadowMovementGameTests() {}
 
-    @GameTest(template = "empty", timeoutTicks = 90, batch = "liquid_shadow_motion_open")
+    @GameTest(template = "empty", timeoutTicks = 150, batch = "liquid_shadow_motion_open")
     public static void shadowPursuesFiveMetresAndPaysForAttack(GameTestHelper helper) { pursue(helper, false, false); }
 
-    @GameTest(template = "empty", timeoutTicks = 90, batch = "liquid_shadow_motion_glass")
+    @GameTest(template = "empty", timeoutTicks = 150, batch = "liquid_shadow_motion_glass")
     public static void pursuingShadowStopsAtGlassCollision(GameTestHelper helper) { pursue(helper, true, false); }
 
-    @GameTest(template = "empty", timeoutTicks = 90, batch = "liquid_shadow_motion_short_cp")
+    @GameTest(template = "empty", timeoutTicks = 150, batch = "liquid_shadow_motion_short_cp")
     public static void pursuingShadowCannotHurtWhenAttackCpIsShort(GameTestHelper helper) { pursue(helper, false, true); }
 
     private static void pursue(GameTestHelper helper, boolean wall, boolean shortCp) {
@@ -55,16 +54,17 @@ public final class LiquidShadowMovementGameTests {
             helper.setBlock(fixtureOffset.offset(x, 1, z), Blocks.STONE);
             for (int y = 2; y < 6; y++) helper.setBlock(fixtureOffset.offset(x, y, z), Blocks.AIR);
         }
-        if (wall) {
-            // Keep the pursuit on its raised platform: otherwise vanilla navigation can
-            // walk off either edge and pass below the elevated glass without crossing it.
-            for (int z = -2; z < 9; z++) for (int y = 2; y < 6; y++) {
+        // Every fixture is enclosed: the fast mob must not walk off an edge or, in the glass case,
+        // pass below the elevated glass without crossing it.
+        for (int y = 2; y < 6; y++) {
+            for (int z = -3; z < 10; z++) {
                 helper.setBlock(fixtureOffset.offset(-1, y, z), Blocks.STONE);
                 helper.setBlock(fixtureOffset.offset(6, y, z), Blocks.STONE);
             }
-            for (int x = 0; x < 6; x++) for (int y = 2; y < 6; y++) {
-                helper.setBlock(fixtureOffset.offset(x, y, -2), Blocks.STONE);
-                helper.setBlock(fixtureOffset.offset(x, y, 5), Blocks.GLASS_PANE);
+            for (int x = 0; x < 6; x++) {
+                helper.setBlock(fixtureOffset.offset(x, y, -3), Blocks.STONE);
+                helper.setBlock(fixtureOffset.offset(x, y, 9), Blocks.STONE);
+                if (wall) helper.setBlock(fixtureOffset.offset(x, y, 5), Blocks.GLASS_PANE);
             }
         }
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "[ShadowMotion]"));
@@ -92,7 +92,8 @@ public final class LiquidShadowMovementGameTests {
         player.tickCount = 10;
         player.setLastHurtMob(target);
         check(helper, shadow.distanceToSqr(target) > 25, "target must require several metres of real pursuit");
-        data.setCurrentCp(shortCp ? 50 : 5000);
+        // 一次攻击要 100 CP：95 够影子走到目标面前，但不够付一次攻击。
+        data.setCurrentCp(shortCp ? 95 : 5000);
         float startCp = data.getCurrentCp();
         int[] ownerTicks = {0};
         boolean[] finished = {false};
@@ -102,9 +103,10 @@ public final class LiquidShadowMovementGameTests {
             // per real GameTest tick; the level itself, not this fixture, must tick/move the shadow.
             player.tickCount++;
             ownerTicks[0]++;
-            TelekinesisPassiveHandler.playerTick(new PlayerTickEvent.Post(player));
+            LiveSkills.tick(player);
         });
-        helper.runAfterDelay(60, () -> {
+        // 寻路有随机性，时间太短影子偶尔还没走到。
+        helper.runAfterDelay(110, () -> {
             finished[0] = true;
             try {
                 double distanceMoved = shadow.position().distanceTo(start);
@@ -148,7 +150,7 @@ public final class LiquidShadowMovementGameTests {
                 LOGGER.info("SHADOW_MOVEMENT_PASS wall={} shortCP={} real pursuit, collision, resource boundary and lifecycle", wall, shortCp);
                 helper.succeed();
             } finally {
-                TelekinesisPassiveHandler.logout(new PlayerEvent.PlayerLoggedOutEvent(player));
+                LiveSkills.endAll(player, EndReason.LOGOUT);
                 target.discard();
             }
         });

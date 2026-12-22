@@ -6,6 +6,8 @@ import com.mohistmc.academy.entity.MeltdownBeamEntity;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademyEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -19,9 +21,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.damagesource.DamageContainer;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -51,12 +50,12 @@ public final class MeltdownerParityGameTests {
         float priorWalkSpeed = player.getAbilities().getWalkingSpeed();
         JetEngineRuntime.start(player, target, 0);
 
-        for (int i = 0; i < 8; i++) JetEngineRuntime.tick(new PlayerTickEvent.Post(player));
+        for (int i = 0; i < 8; i++) LiveSkills.tick(player);
         if (player.position().distanceToSqr(target) > 1.0e-6) {
             helper.fail("Jet Engine did not reach its marker on legacy tick 8");
             return;
         }
-        for (int i = 8; i < 16; i++) JetEngineRuntime.tick(new PlayerTickEvent.Post(player));
+        for (int i = 8; i < 16; i++) LiveSkills.tick(player);
         Vec3 legacyEnd = start.add(target.subtract(start).scale(2));
         if (player.position().distanceToSqr(legacyEnd) > 1.0e-6) {
             helper.fail("Jet Engine lost the 1.0.7 unclamped post-marker travel");
@@ -80,18 +79,18 @@ public final class MeltdownerParityGameTests {
         Vec3 expected = JetEngineEffect.legacyDestination(player);
 
         JetEngineEffect effect = new JetEngineEffect();
-        if (!effect.tryRelease(player, data, 1)) {
+        if (!CastFixture.release(effect, player, 1)) {
             helper.fail("Jet Engine release was rejected in dev-mode parity fixture");
             return;
         }
-        for (int i = 0; i < 8; i++) JetEngineRuntime.tick(new PlayerTickEvent.Post(player));
+        for (int i = 0; i < 8; i++) LiveSkills.tick(player);
         if (player.position().distanceToSqr(expected) > 1.0e-6) {
             helper.fail("Jet Engine reintroduced the pre-769f45c1 +1.65 Y target offset");
             return;
         }
         // Finish the deliberately unclamped final 1.12.2 lifetime so no
         // static runtime state escapes this fixture.
-        for (int i = 8; i < 16; i++) JetEngineRuntime.tick(new PlayerTickEvent.Post(player));
+        for (int i = 8; i < 16; i++) LiveSkills.tick(player);
         helper.succeed();
     }
 
@@ -161,8 +160,8 @@ public final class MeltdownerParityGameTests {
             float health = target.getHealth();
 
             ScatterBombEffect effect = new ScatterBombEffect();
-            effect.onChargingStart(player, data);
-            if (!effect.onChargingTick(player, data, 20)) {
+            CastFixture.start(effect, player);
+            if (!CastFixture.tick(player, 20)) {
                 helper.fail("Scatter Bomb could not reach its first ball cadence");
                 return;
             }
@@ -180,7 +179,7 @@ public final class MeltdownerParityGameTests {
                         + " instead of the nearby zombie");
                 return;
             }
-            if (!effect.tryRelease(player, data, 20)) {
+            if (!CastFixture.release(effect, player, 20)) {
                 helper.fail("Scatter Bomb did not release its accumulated ball");
                 return;
             }
@@ -190,7 +189,7 @@ public final class MeltdownerParityGameTests {
             }
             helper.succeed();
         } finally {
-            ScatterBombEffect.discardOnLifecycle(player);
+            CastFixture.abort(player);
             if (target != null) target.discard();
             player.server.getPlayerList().remove(player);
         }
@@ -205,8 +204,8 @@ public final class MeltdownerParityGameTests {
         player.setYHeadRot(0);
 
         LightShieldEffect effect = new LightShieldEffect();
-        effect.onChargingStart(player, data);
-        effect.onChargingTick(player, data, 1);
+        CastFixture.start(effect, player);
+        CastFixture.tick(player, 1);
         com.mohistmc.academy.skill.AcceptedAbilityDamage fall = new com.mohistmc.academy.skill.AcceptedAbilityDamage(player, helper.getLevel().damageSources().fall(), 10);
         LightShieldEffect.damage(fall);
         if (fall.getAmount() != 0 || !fall.isCanceled()) {
@@ -214,7 +213,7 @@ public final class MeltdownerParityGameTests {
             return;
         }
 
-        effect.onChargingTick(player, data, 20);
+        CastFixture.tick(player, 20);
         Zombie attacker = EntityType.ZOMBIE.create(helper.getLevel());
         if (attacker == null) {
             helper.fail("could not create Light Shield directional attacker");
@@ -232,12 +231,62 @@ public final class MeltdownerParityGameTests {
         attacker.setPos(player.getX(), player.getY(), player.getZ() + 2);
         com.mohistmc.academy.skill.AcceptedAbilityDamage front = new com.mohistmc.academy.skill.AcceptedAbilityDamage(player, helper.getLevel().damageSources().mobAttack(attacker), 10);
         LightShieldEffect.damage(front);
-        effect.onChargingRelease(player, data, 20);
+        CastFixture.release(effect, player, 20);
         if (front.getAmount() != 0 || !front.isCanceled()) {
             helper.fail("Light Shield failed to absorb a frontal direct attack");
             return;
         }
         helper.succeed();
+    }
+
+    /** 护盾特效是跟着玩家走的实体，光盾不能把它、别的技能的特效或打不动的东西当成碰到的目标收钱。 */
+    @GameTest(template = EMPTY)
+    public static void lightShieldOnlyChargesForRealTargets(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        PlayerAbilityData data = meltdowner(player, "light_shield");
+        data.setProficiency("light_shield", .5F);
+        // 默认位置在出生点，别的测试的玩家也站在那里。
+        player.setPos(helper.absoluteVec(new Vec3(1.5, 30, 1.5)));
+        data.recoverAll();
+        player.setYRot(0);
+        player.setYHeadRot(0);
+        MeltdownBeamEntity otherVisual = new MeltdownBeamEntity(AcademyEntities.MELTDOWN_BEAM.get(), helper.getLevel());
+        otherVisual.setPos(player.position().add(0, 1, 2));
+        helper.getLevel().addFreshEntity(otherVisual);
+        // 插在面前地上的箭：打不动，也没有无敌帧。
+        var arrow = EntityType.ARROW.create(helper.getLevel());
+        arrow.setNoGravity(true);
+        arrow.setPos(player.position().add(0, 0, 1));
+        helper.getLevel().addFreshEntity(arrow);
+        Zombie zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        zombie.setNoAi(true);
+        zombie.setPos(player.position().add(0, 0, 2));
+        try {
+            helper.assertTrue(CastFixture.start(new LightShieldEffect(), player), "Light Shield did not start");
+            float cp = data.getCurrentCp(), overload = data.getCurrentOverload();
+            for (int i = 1; i <= 10; i++) CastFixture.tick(player, i);
+            near(helper, cp - data.getCurrentCp(), 65, "CP for ten ticks of upkeep");
+            near(helper, data.getCurrentOverload() - overload, 0, "overload while touching nothing");
+            near(helper, data.getProficiency("light_shield"), .5F, "proficiency while touching nothing");
+
+            helper.getLevel().addFreshEntity(zombie);
+            cp = data.getCurrentCp();
+            CastFixture.tick(player, 11);
+            near(helper, cp - data.getCurrentCp(), 46.5F, "CP for upkeep and one touch");
+            near(helper, data.getCurrentOverload() - overload, 4, "overload for one touch");
+            helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "Light Shield did not hurt the zombie it touched");
+            helper.succeed();
+        } finally {
+            CastFixture.abort(player);
+            otherVisual.discard();
+            arrow.discard();
+            zombie.discard();
+            player.server.getPlayerList().remove(player);
+        }
+    }
+
+    private static void near(GameTestHelper helper, float actual, float expected, String what) {
+        helper.assertTrue(Math.abs(actual - expected) < .02F, what + ": expected " + expected + ", got " + actual);
     }
 
     @GameTest(template = EMPTY)
@@ -248,17 +297,17 @@ public final class MeltdownerParityGameTests {
         BlockPos target = BlockPos.containing(player.getEyePosition().add(0, 0, 3));
         helper.getLevel().setBlock(target, Blocks.GLASS.defaultBlockState(), 3);
         MineRayExpertEffect effect = new MineRayExpertEffect();
-        effect.onChargingStart(player, data);
-        if (!effect.onChargingTick(player, data, 1)) {
+        CastFixture.start(effect, player);
+        if (!CastFixture.tick(player, 1)) {
             helper.fail("Mine Ray failed before acquiring its first target");
             return;
         }
         data.setCurrentCp(0);
-        if (effect.onChargingTick(player, data, 2)) {
+        if (CastFixture.tick(player, 2)) {
             helper.fail("Mine Ray upkeep unexpectedly succeeded at zero CP");
             return;
         }
-        effect.onChargingAbort(player, data);
+        CastFixture.abort(player);
         if (!helper.getLevel().getBlockState(target).isAir()) {
             helper.fail("Mine Ray skipped the final 1.0.7 progress tick after CP failure");
             return;
@@ -275,11 +324,11 @@ public final class MeltdownerParityGameTests {
         BlockPos target = BlockPos.containing(player.getEyePosition().add(0, 0, 3));
         helper.getLevel().setBlock(target, Blocks.DIAMOND_ORE.defaultBlockState(), 3);
         MineRayBasicEffect effect = new MineRayBasicEffect();
-        effect.onChargingStart(player, data);
+        CastFixture.start(effect, player);
         for (int tick = 1; tick <= 10 && !helper.getLevel().getBlockState(target).isAir(); tick++) {
-            effect.onChargingTick(player, data, tick);
+            CastFixture.tick(player, tick);
         }
-        effect.onChargingRelease(player, data, 10);
+        CastFixture.release(effect, player, 10);
         if (!helper.getLevel().getBlockState(target).isAir()) {
             helper.fail("Basic Mine Ray could not harvest diamond ore at legacy tier 2");
             return;
@@ -300,7 +349,7 @@ public final class MeltdownerParityGameTests {
         PlayerAbilityData data = meltdowner(player, "mine_ray_basic");
         data.setDevMode(true);
         MineRayBasicEffect effect = new MineRayBasicEffect();
-        effect.onChargingStart(player, data);
+        CastFixture.start(effect, player);
         var box = player.getBoundingBox().inflate(20);
         var beams = helper.getLevel().getEntitiesOfClass(MeltdownBeamEntity.class, box,
                 MeltdownBeamEntity::followsPlayer);
@@ -309,13 +358,13 @@ public final class MeltdownerParityGameTests {
             return;
         }
         MeltdownBeamEntity beam = beams.getFirst();
-        for (int tick = 1; tick <= 5; tick++) effect.onChargingTick(player, data, tick);
+        for (int tick = 1; tick <= 5; tick++) CastFixture.tick(player, tick);
         if (helper.getLevel().getEntitiesOfClass(MeltdownBeamEntity.class, box,
                 MeltdownBeamEntity::followsPlayer).size() != 1) {
             helper.fail("Mine Ray recreated/stacked its visual beam during upkeep");
             return;
         }
-        effect.onChargingRelease(player, data, 5);
+        CastFixture.release(effect, player, 5);
         if (!beam.isRemoved()) {
             helper.fail("Mine Ray left its persistent beam behind after release");
             return;

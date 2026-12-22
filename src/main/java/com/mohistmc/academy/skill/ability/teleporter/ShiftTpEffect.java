@@ -6,10 +6,9 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
-import com.mohistmc.academy.world.AcademyParticles;
 import com.mohistmc.academy.world.AcademySounds;
-import com.mohistmc.academy.world.effect.EffectHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -35,7 +34,7 @@ import net.minecraft.world.phys.Vec3;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** Final 1.12.2 Shift Teleport: hold to preview, then place/drop and strike the path. */
-public final class ShiftTpEffect implements ChargingSkillEffect {
+public final class ShiftTpEffect implements ChargingSkillEffect<Void> {
     private record Placement(BlockHitResult hit, BlockPos target, Vec3 lineEnd) {}
 
     @Override public String getId() { return "shift_tp"; }
@@ -50,29 +49,10 @@ public final class ShiftTpEffect implements ChargingSkillEffect {
         return DynamicSkillRules.enabled(getId()) && player.getMainHandItem().getItem() instanceof BlockItem;
     }
 
-    @Override public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {}
-
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return true;
-    }
-
-    @Override public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.CONTINUE;
-    }
-
-    @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float exp = skillExp(player, data);
-        float cp = lerpf(260, 320, exp), overload = lerpf(40, 30, exp);
-        Placement placement = placement(player, exp);
-        return placement != null && player.getMainHandItem().getItem() instanceof BlockItem
-                && DynamicSkillRules.canPay(data, getId(), cp, overload);
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
         float exp = skillExp(player, data);
         Placement placement = placement(player, exp);
         if (placement == null) return false;
@@ -146,11 +126,6 @@ public final class ShiftTpEffect implements ChargingSkillEffect {
         return true;
     }
 
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {}
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
     @Override public int getCooldownTicks(float proficiency) { return (int) lerpf(100, 60, proficiency); }
 
     /**
@@ -163,9 +138,9 @@ public final class ShiftTpEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public boolean shouldApplyCooldownAfterRelease(ServerPlayer player, PlayerAbilityData data, int chargedTicks) {
-        if (DynamicSkillRules.destroysBlocks(player.serverLevel(), getId())) return true;
-        data.setCooldown(getId(), getCooldownTicks(1.0f));
+    public boolean shouldApplyCooldownAfterRelease(SkillCast<Void> cast) {
+        if (DynamicSkillRules.destroysBlocks(cast.player().serverLevel(), getId())) return true;
+        cast.data().setCooldown(getId(), getCooldownTicks(1.0f));
         return false;
     }
 

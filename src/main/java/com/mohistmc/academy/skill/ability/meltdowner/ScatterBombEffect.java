@@ -4,7 +4,6 @@ import com.mohistmc.academy.skill.ability.LoadedRaycast;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
-import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.config.DynamicSkillRules;
@@ -12,16 +11,13 @@ import com.mohistmc.academy.entity.MdBallEntity;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.MobCast;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
-import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.effect.EffectHelper;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -33,32 +29,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /** Final 1.12.2 seven-orb scatter context, including mastery auto-aim and over-hold behavior. */
-@EventBusSubscriber(modid = AcademyCraft.MODID)
-public final class ScatterBombEffect implements ChargingSkillEffect, MobCastable {
+public final class ScatterBombEffect implements ChargingSkillEffect<MdBalls>, MobCastable {
     private static final int ACTIVE_TICKS = 80;
     private static final int OVERHOLD_TICKS = 200;
     private static final double RAY_RANGE = 15;
-
-    private static final class State {
-        final List<UUID> balls = new ArrayList<>();
-        final float overloadFloor;
-        final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension;
-        State(float overloadFloor, ServerPlayer player) {
-            this.overloadFloor = overloadFloor; dimension = player.level().dimension();
-        }
-    }
-
-    private static final Map<UUID, State> STATES = new HashMap<>();
-    /**
-     * Balls of a charging mob caster.  An entry exists only between charge start and release/abort;
-     * the mob charging manager aborts on death, unload or dimension change, which discards the balls.
-     */
-    private static final Map<UUID, List<MdBallEntity>> MOB_BALLS = new ConcurrentHashMap<>();
 
     @Override public String getId() { return "scatter_bomb"; }
     @Override public boolean appliesBaseResourceCost() { return false; }
@@ -76,86 +52,81 @@ public final class ScatterBombEffect implements ChargingSkillEffect, MobCastable
         return DynamicSkillRules.canPay(data, getId(), 0, startOverload(data));
     }
 
+    /** 状态是已经放出来的球。 */
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        if (!DynamicSkillRules.tryPay(data, getId(), 0, startOverload(data))) return;
-        STATES.put(player.getUUID(), new State(data.getCurrentOverload(), player));
+    public boolean start(SkillCast<MdBalls> cast) {
+        if (!DynamicSkillRules.tryPay(cast.data(), getId(), 0, startOverload(cast.data()))) return false;
+        cast.holdOverload();
+        cast.state(new MdBalls());
+        return true;
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        State state = STATES.get(player.getUUID());
-        if (state == null || !state.dimension.equals(player.level().dimension())) return false;
-        if (!data.isDevMode() && data.getCurrentOverload() < state.overloadFloor) {
-            data.setCurrentOverload(state.overloadFloor);
-        }
-
+    public TickResult tick(SkillCast<MdBalls> cast) {
+        ServerPlayer player = cast.player();
+        int ticks = cast.ticks();
         // The final 1.12.2 context stops consuming and spawning after tick 80, but it
         // remains armed until key-up. At tick 200 it hurts the caster, then
         // terminates and fires every ball accumulated so far.
         if (ticks <= ACTIVE_TICKS) {
             // SBContext spawned before attempting this tick's CP debit, so a
             // failed cadence tick still contributed and fired its new ball.
-            if (ticks >= 20 && ticks % 10 == 0) spawnBall(player, state);
-            float cp = lerpf(3, 6, data.getProficiency(getId()));
-            if (!DynamicSkillRules.tryPay(data, getId(), cp, 0)) return false;
+            grow(cast.state(), player, ticks);
+            // Context termination in final 1.12.2 still ran s_onEnd and fired all
+            // already-created balls when the just-attempted upkeep payment failed.
+            if (!DynamicSkillRules.tryPay(cast.data(), getId(), lerpf(3, 6, cast.proficiency()), 0))
+                return TickResult.RELEASE;
         }
         if (ticks == OVERHOLD_TICKS) {
             AcademyDamageHelper.hurtSelf(player, player, com.mohistmc.academy.skill.SkillDamageSource.attack(player), 6.0F);
         }
-        return true;
+        return TickResult.CONTINUE;
     }
 
-    private static void spawnBall(ServerPlayer player, State state) {
-        MdBallEntity ball = AcademyEntities.MD_BALL.get().create(player.serverLevel());
-        if (ball == null) return;
-        ball.bind(player.getUUID(), state.balls.size(), false);
-        // bind() already applies EntityMdBall's final-1.12.2 random orbit.
-        // Overwriting it with the caster's feet made an immediate key-up ray
-        // collide with the floor before it could reach an auto-target.
-        if (player.serverLevel().addFreshEntity(ball)) state.balls.add(ball.getUUID());
-    }
-
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!STATES.containsKey(player.getUUID())) return TickResult.ABORT_RESOURCE;
-        // Context termination in final 1.12.2 still ran s_onEnd and fired all
-        // already-created balls when the just-attempted upkeep payment failed.
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.RELEASE;
+    /**
+     * bind() already applies EntityMdBall's final-1.12.2 random orbit. Overwriting it with the
+     * caster's feet made an immediate key-up ray collide with the floor before it could reach an
+     * auto-target.
+     */
+    private static void grow(MdBalls balls, LivingEntity caster, int ticks) {
+        if (ticks >= 20 && ticks % 10 == 0) balls.spawn(caster, false);
     }
 
     @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        State state = STATES.remove(player.getUUID());
-        if (state == null) return false;
-        fire(player, data, state);
+    public boolean release(SkillCast<MdBalls> cast) {
+        fire(cast.player(), cast.data(), cast.state());
         return true;
     }
 
-    private void fire(ServerPlayer player, PlayerAbilityData data, State state) {
-        // Lifecycle aborts must never reinterpret an old dimension's orb positions in a new world.
-        if (!player.isAlive() || player.isRemoved() || !state.dimension.equals(player.level().dimension())) {
-            discard(player, state);
-            return;
-        }
+    /**
+     * Every final 1.12.2 context termination path invokes s_onEnd, including key-abort/interference,
+     * and therefore fires already-created balls. Leaving the world is different: old orb positions
+     * must never be reinterpreted in a new dimension.
+     */
+    @Override
+    public void abort(SkillCast<MdBalls> cast, EndReason reason) {
+        if (reason.lifecycle() || !cast.player().isAlive()) cast.state().discard();
+        else fire(cast.player(), cast.data(), cast.state());
+    }
+
+    private void fire(ServerPlayer player, PlayerAbilityData data, MdBalls balls) {
         float exp = data.getProficiency(getId());
         float damage = lerpf(5, 9, exp);
         int fired = 0;
-        int autoCount = exp > .5F ? (int) (state.balls.size() * exp) : 0;
+        int autoCount = exp > .5F ? (int) (balls.size() * exp) : 0;
         List<Mob> autoTargets = exp > .5F
                 ? player.serverLevel().getEntitiesOfClass(Mob.class,
                         player.getBoundingBox().inflate(5), Mob::isAlive)
                 : List.of();
 
-        for (UUID id : state.balls) {
+        for (MdBallEntity ball : balls.all()) {
             Vec3 destination = legacyRandomDestination(player);
             if (autoCount > 0 && !autoTargets.isEmpty()) {
                 Mob target = autoTargets.get(player.getRandom().nextInt(autoTargets.size()));
                 destination = target.position().add(0, target.getEyeHeight(), 0);
                 autoCount--;
             }
-            Entity raw = player.serverLevel().getEntity(id);
-            Vec3 from = raw == null ? player.getEyePosition() : raw.position();
+            Vec3 from = MdBalls.muzzle(ball, player);
             Entity target = nearestVisibleTarget(player, from, destination);
             if (target != null) {
                 int frames = target.invulnerableTime;
@@ -167,7 +138,7 @@ public final class ScatterBombEffect implements ChargingSkillEffect, MobCastable
             EffectHelper.mdRaySmall(player.serverLevel(), from, destination);
             player.serverLevel().playSound(null, from.x, from.y, from.z,
                     AcademySounds.MD_RAY_SMALL, SoundSource.PLAYERS, .5F, 1.0F);
-            if (raw != null) raw.discard();
+            ball.discard();
             fired++;
         }
         if (!data.isDevMode()) DynamicSkillRules.addExp(player, data, getId(), .001F * fired);
@@ -213,19 +184,6 @@ public final class ScatterBombEffect implements ChargingSkillEffect, MobCastable
         return best;
     }
 
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        State state = STATES.remove(player.getUUID());
-        if (state == null) return;
-        // Every final 1.12.2 context termination path invokes s_onEnd, including
-        // key-abort/interference, and therefore fires already-created balls.
-        fire(player, data, state);
-    }
-
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
     @Override public int getCooldownTicks(float proficiency) { return 0; }
 
     /** Mob cast: the player's full 80-tick spawn window (seven balls), released at its end. */
@@ -237,15 +195,15 @@ public final class ScatterBombEffect implements ChargingSkillEffect, MobCastable
     @Override
     public boolean mobChargeTick(MobCastContext context, int ticks) {
         LivingEntity caster = context.caster();
-        List<MdBallEntity> balls = MOB_BALLS.computeIfAbsent(caster.getUUID(), id -> new ArrayList<>());
-        if (ticks >= 20 && ticks % 10 == 0) {
-            MdBallEntity ball = AcademyEntities.MD_BALL.get().create(context.level());
-            if (ball != null) {
-                ball.bind(caster.getUUID(), balls.size(), false);
-                if (context.level().addFreshEntity(ball)) balls.add(ball);
-            }
-        }
+        if (ticks == 1) MobCast.state(caster, new MdBalls());
+        grow(MobCast.state(caster, MdBalls.class), caster, ticks);
         return true;
+    }
+
+    @Override
+    public void mobChargeAborted(MobCastContext context) {
+        MdBalls balls = MobCast.state(context.caster(), MdBalls.class);
+        if (balls != null) balls.discard();
     }
 
     /**
@@ -255,14 +213,14 @@ public final class ScatterBombEffect implements ChargingSkillEffect, MobCastable
      */
     @Override
     public boolean mobCast(MobCastContext context) {
-        List<MdBallEntity> balls = MOB_BALLS.remove(context.caster().getUUID());
+        MdBalls balls = MobCast.state(context.caster(), MdBalls.class);
         if (balls == null || balls.isEmpty()) return false;
         LivingEntity caster = context.caster();
         ServerLevel level = context.level();
         LivingEntity aimed = context.target();
         float damage = DynamicSkillRules.damage(getId(), lerpf(5, 9, context.proficiency()));
-        for (MdBallEntity ball : balls) {
-            Vec3 from = ball.isRemoved() ? caster.getEyePosition() : ball.position();
+        for (MdBallEntity ball : balls.all()) {
+            Vec3 from = MdBalls.muzzle(ball, caster);
             Vec3 destination = aimed != null ? aimed.position().add(0, aimed.getEyeHeight(), 0)
                     : legacyRandomDestination(caster, context.look());
             Entity target = nearestVisibleTarget(caster, from, destination);
@@ -277,29 +235,5 @@ public final class ScatterBombEffect implements ChargingSkillEffect, MobCastable
             ball.discard();
         }
         return true;
-    }
-
-    @Override
-    public void mobChargeAborted(MobCastContext context) {
-        List<MdBallEntity> balls = MOB_BALLS.remove(context.caster().getUUID());
-        if (balls != null) balls.forEach(Entity::discard);
-    }
-
-    @SubscribeEvent
-    public static void stopped(ServerStoppedEvent event) {
-        MOB_BALLS.clear();
-    }
-
-    /** Lifecycle cancellation is distinct from the legacy same-world release/upkeep termination. */
-    public static void discardOnLifecycle(ServerPlayer player) {
-        State state = STATES.remove(player.getUUID());
-        if (state != null) discard(player, state);
-    }
-    private static void discard(ServerPlayer player, State state) {
-        var original = player.server.getLevel(state.dimension);
-        if (original != null) for (UUID id : state.balls) {
-            Entity ball = original.getEntity(id);
-            if (ball != null) ball.discard();
-        }
     }
 }

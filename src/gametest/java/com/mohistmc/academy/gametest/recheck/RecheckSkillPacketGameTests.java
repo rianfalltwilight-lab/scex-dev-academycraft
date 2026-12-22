@@ -3,6 +3,9 @@ package com.mohistmc.academy.gametest.recheck;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.network.*;
 import com.mohistmc.academy.skill.*;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.SkillCast;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import java.lang.reflect.Proxy;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -29,10 +32,10 @@ public final class RecheckSkillPacketGameTests {
             var packet = down(p, 0, 8);
             SkillKeyDownPacket.handle(packet, context(p));
             var original = requireState(h, p);
-            SkillKeyUpPacket.handle(new SkillKeyUpPacket(0, "paper_drill", original.epoch), context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "valid key-up must end first intent");
+            SkillKeyUpPacket.handle(new SkillKeyUpPacket(0, "paper_drill", original.epoch()), context(p));
+            check(h, !SkillCasting.isCasting(p.getUUID()), "valid key-up must end first intent");
             SkillKeyDownPacket.handle(packet, context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "duplicate generation 8 restarted completed intent");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "duplicate generation 8 restarted completed intent");
         }
         h.succeed();
     }
@@ -43,9 +46,9 @@ public final class RecheckSkillPacketGameTests {
             var p = session.player(); preparePaper(p);
             SkillKeyDownPacket.handle(down(p, 0, 9), context(p));
             var state = requireState(h, p);
-            ChargingCancelPacket.handle(new ChargingCancelPacket(0, "paper_drill", state.epoch), context(p));
+            ChargingCancelPacket.handle(new ChargingCancelPacket(0, "paper_drill", state.epoch()), context(p));
             SkillKeyDownPacket.handle(down(p, 0, 8), context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "older generation 8 restarted after generation 9 was cancelled");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "older generation 8 restarted after generation 9 was cancelled");
         }
         h.succeed();
     }
@@ -58,7 +61,7 @@ public final class RecheckSkillPacketGameTests {
         try (var session = RecheckPlayers.connect(h)) {
             var p = session.player(); preparePaper(p);
             SkillKeyDownPacket.handle(down(p, 0, generation), context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "illegal generation " + generation + " started a charging intent");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "illegal generation " + generation + " started a charging intent");
         }
         h.succeed();
     }
@@ -68,7 +71,7 @@ public final class RecheckSkillPacketGameTests {
         try (var session = RecheckPlayers.connect(h)) {
             var p = session.player(); preparePaper(p); p.setHealth(0);
             SkillKeyDownPacket.handle(down(p, 0, 1), context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "dead player created a new charging state");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "dead player created a new charging state");
         }
         h.succeed();
     }
@@ -95,8 +98,8 @@ public final class RecheckSkillPacketGameTests {
             var p = session.player(); preparePaper(p);
             var queued = context(p); var packet = down(p, 0, 1); session.close();
             SkillKeyDownPacket.handle(packet, queued);
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "queued handler resurrected state after PlayerList.remove/logout");
-        } finally { SkillChargingManager.cancel(session.player()); session.close(); }
+            check(h, !SkillCasting.isCasting(p.getUUID()), "queued handler resurrected state after PlayerList.remove/logout");
+        } finally { CastFixture.abort(session.player()); session.close(); }
         h.succeed();
     }
 
@@ -110,9 +113,9 @@ public final class RecheckSkillPacketGameTests {
             check(h, destination != null, "nether fixture missing");
             p.teleportTo(destination, .5, 100, .5, Set.of(), 0, 0);
             check(h, p.level().dimension() == Level.NETHER, "actual dimension transition failed");
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "dimension lifecycle failed to cancel original state");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "dimension lifecycle failed to cancel original state");
             SkillKeyDownPacket.handle(packet, context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "old overworld key-down created nether charging state");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "old overworld key-down created nether charging state");
             SkillKeyDownPacket.handle(down(p, 0, 1), context(p)); requireState(h, p);
         }
         h.succeed();
@@ -125,13 +128,13 @@ public final class RecheckSkillPacketGameTests {
             SkillKeyDownPacket.handle(down(a.player(), 0, 1), context(a.player()));
             SkillKeyDownPacket.handle(down(b.player(), 0, 1), context(b.player()));
             var stateA = requireState(h, a.player()); var stateB = requireState(h, b.player());
-            SkillKeyUpPacket.handle(new SkillKeyUpPacket(0, "paper_drill", stateA.epoch), context(b.player()));
-            check(h, SkillChargingManager.getState(b.player().getUUID()) == stateB, "A release altered B charging state");
-            SkillKeyUpPacket.handle(new SkillKeyUpPacket(0, "paper_drill", stateA.epoch + 1), context(a.player()));
-            check(h, SkillChargingManager.getState(a.player().getUUID()) == stateA, "wrong epoch altered A charging state");
-            SkillKeyUpPacket.handle(new SkillKeyUpPacket(0, "paper_drill", stateA.epoch), context(a.player()));
-            check(h, !SkillChargingManager.isCharging(a.player().getUUID()), "matching key-up did not clear A");
-            check(h, SkillChargingManager.getState(b.player().getUUID()) == stateB, "matching A key-up touched B");
+            SkillKeyUpPacket.handle(new SkillKeyUpPacket(0, "paper_drill", stateA.epoch()), context(b.player()));
+            check(h, SkillCasting.current(b.player().getUUID()) == stateB, "A release altered B charging state");
+            SkillKeyUpPacket.handle(new SkillKeyUpPacket(0, "paper_drill", stateA.epoch() + 1), context(a.player()));
+            check(h, SkillCasting.current(a.player().getUUID()) == stateA, "wrong epoch altered A charging state");
+            SkillKeyUpPacket.handle(new SkillKeyUpPacket(0, "paper_drill", stateA.epoch()), context(a.player()));
+            check(h, !SkillCasting.isCasting(a.player().getUUID()), "matching key-up did not clear A");
+            check(h, SkillCasting.current(b.player().getUUID()) == stateB, "matching A key-up touched B");
         }
         h.succeed();
     }
@@ -147,7 +150,7 @@ public final class RecheckSkillPacketGameTests {
                 check(h, !packet.actionToken().session().equals(SkillInputSessionManager.sessionId(fresh.player())), "reconnect reused nonce");
                 SkillKeyDownPacket.handle(packet, oldContext);
                 SkillKeyDownPacket.handle(packet, context(fresh.player()));
-                check(h, !SkillChargingManager.isCharging(p.getUUID()), "old connection input recreated state on rejoin");
+                check(h, !SkillCasting.isCasting(p.getUUID()), "old connection input recreated state on rejoin");
                 SkillKeyDownPacket.handle(down(fresh.player(), 0, 1), context(fresh.player()));
                 requireState(h, fresh.player());
             }
@@ -197,9 +200,9 @@ public final class RecheckSkillPacketGameTests {
             var p = session.player(); preparePaper(p); var d = p.getData(AcademyAttachments.PLAYER_ABILITY);
             d.setCooldown("paper_drill", 100); var blocked = down(p, 0, 1);
             SkillKeyDownPacket.handle(blocked, context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "cooldown did not reject initial intent");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "cooldown did not reject initial intent");
             d.clearCooldowns(); SkillKeyDownPacket.handle(blocked, context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "rejected intent revived after cooldown cleared");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "rejected intent revived after cooldown cleared");
             SkillKeyDownPacket.handle(down(p, 0, 2), context(p)); requireState(h, p);
         }
         h.succeed();
@@ -211,9 +214,9 @@ public final class RecheckSkillPacketGameTests {
             var p = session.player(); preparePaper(p); var d = p.getData(AcademyAttachments.PLAYER_ABILITY);
             d.setCurrentCp(0); var blocked = down(p, 0, 1);
             SkillKeyDownPacket.handle(blocked, context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "zero CP started initial intent");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "zero CP started initial intent");
             d.recalculateMaxResources(true); SkillKeyDownPacket.handle(blocked, context(p));
-            check(h, !SkillChargingManager.isCharging(p.getUUID()), "rejected intent revived after refill");
+            check(h, !SkillCasting.isCasting(p.getUUID()), "rejected intent revived after refill");
             SkillKeyDownPacket.handle(down(p, 0, 2), context(p)); requireState(h, p);
         }
         h.succeed();
@@ -232,8 +235,8 @@ public final class RecheckSkillPacketGameTests {
         d.setCurrentPreset(0); d.setSlot(0, 0, "paper_drill"); d.setAbilityActive(true);
         d.recalculateMaxResources(true); p.getInventory().setItem(1, new ItemStack(Items.PAPER, 64));
     }
-    private static SkillChargingManager.ChargingState requireState(GameTestHelper h, ServerPlayer p) {
-        var state = SkillChargingManager.getState(p.getUUID());
+    private static SkillCast<?> requireState(GameTestHelper h, ServerPlayer p) {
+        var state = SkillCasting.current(p.getUUID());
         check(h, state != null, "fixture valid key-down was not accepted"); return state;
     }
     private static void check(GameTestHelper h, boolean condition, String message) { if (!condition) h.fail(message); }

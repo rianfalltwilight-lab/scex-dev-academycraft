@@ -7,6 +7,8 @@ import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.skill.ability.meltdowner.ElectronBombEffect;
 import com.mohistmc.academy.skill.ability.meltdowner.ScatterBombEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyEntities;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -50,9 +52,8 @@ public final class CoreSkillLifecycleGameTests {
                     "Positive control: a same-world mastered electron bomb must really fire");
             for (int i = 0; i < 2; i++) ElectronBombEffect.tick(new ServerTickEvent.Post(() -> true, player.server));
 
-            var scatter = new ScatterBombEffect(); scatter.onChargingStart(player, data);
-            scatter.onChargingTick(player, data, 20);
-            SkillChargingManager.startCharging(player.getUUID(), 0, "scatter_bomb", 1, original.getGameTime());
+            var scatter = new ScatterBombEffect(); CastFixture.start(scatter, player);
+            CastFixture.tick(player, 20);
             h.assertTrue(electron.executeAndReport(player, data), "Cross-world electron fixture rejected");
             var balls = original.getEntitiesOfClass(MdBallEntity.class, nearby,
                     ball -> player.getUUID().equals(ball.ownerId()));
@@ -63,7 +64,7 @@ public final class CoreSkillLifecycleGameTests {
             int destinationBeams = destination.getEntitiesOfClass(MeltdownBeamEntity.class, targetArea).size();
             float proficiency = data.getProficiency("scatter_bomb");
             player.teleportTo(destination, .5, 100, .5, Set.of(), 0, 0);
-            h.assertTrue(player.level() == destination && SkillChargingManager.getState(player.getUUID()) == null,
+            h.assertTrue(player.level() == destination && SkillCasting.current(player.getUUID()) == null,
                     "Real dimension transition failed to cancel charging");
             ElectronBombEffect.tick(new ServerTickEvent.Post(() -> true, player.server));
             h.assertTrue(balls.stream().allMatch(MdBallEntity::isRemoved), "Original-world balls survived cancellation");

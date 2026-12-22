@@ -4,6 +4,7 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.data.SkillTuningData;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.resources.ResourceLocation;
 
 public class Skill {
@@ -16,20 +17,27 @@ public class Skill {
     private final float baseOverload;
     private final double treeX;
     private final double treeY;
-    private SkillEffect effect;
+    private final SkillEffect effect;
+    private final boolean course;
+    private final Damage damage;
 
-    public Skill(String id, AbilityCategory category, int level, SkillType type,
-                 List<Prerequisite> prerequisites, float baseCpCost, float baseOverload,
-                 double treeX, double treeY) {
-        this.id = id;
-        this.category = category;
-        this.level = level;
-        this.type = type;
-        this.prerequisites = prerequisites;
-        this.baseCpCost = baseCpCost;
-        this.baseOverload = baseOverload;
-        this.treeX = treeX;
-        this.treeY = treeY;
+    private Skill(Builder builder) {
+        this.id = builder.id;
+        this.category = builder.category;
+        this.level = builder.level;
+        this.type = builder.type;
+        this.prerequisites = List.copyOf(builder.prerequisites);
+        this.baseCpCost = builder.baseCpCost;
+        this.baseOverload = builder.baseOverload;
+        this.treeX = builder.treeX;
+        this.treeY = builder.treeY;
+        this.course = builder.course;
+        this.damage = builder.damage;
+        this.effect = builder.effect == null ? null : builder.effect.get();
+        if (type == SkillType.ACTIVE && effect == null)
+            throw new IllegalStateException("Active AcademyCraft skill without behavior: " + id);
+        if (effect != null && !effect.getId().equals(id))
+            throw new IllegalStateException("Skill " + id + " uses the effect of " + effect.getId());
     }
 
     public String getId() {
@@ -80,19 +88,21 @@ public class Skill {
         return effect;
     }
 
-    public void setEffect(SkillEffect effect) {
-        this.effect = effect;
-    }
-
     public boolean hasEffect() {
         return effect != null;
     }
 
+    /** 每棵树都有的通用课程：id、名字和图标在各树之间共用。 */
+    public boolean isCourse() {
+        return course;
+    }
+
+    private String folder() {
+        return course ? "generic" : category.id();
+    }
+
     public String getTranslationKey() {
-        if (id.equals("brain_course") || id.equals("brain_course_advanced") || id.equals("mind_course")) {
-            return "item.academy.factor_generic." + id;
-        }
-        return "item.academy.factor_" + category.id() + "." + id;
+        return "item.academy.factor_" + folder() + "." + id;
     }
 
     public String getDescKey() {
@@ -100,13 +110,17 @@ public class Skill {
     }
 
     public ResourceLocation getIconLocation() {
-        String categoryId;
-        if (id.equals("brain_course") || id.equals("brain_course_advanced") || id.equals("mind_course")) {
-            categoryId = "generic";
-        } else {
-            categoryId = this.category.id();
-        }
-        return ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/abilities/" + categoryId + "/skills/" + id + ".png");
+        return ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "textures/abilities/" + folder() + "/skills/" + id + ".png");
+    }
+
+    /** 说明里显示的伤害，没写的技能返回 null。 */
+    public Damage getDamage() {
+        return damage;
+    }
+
+    /** 熟练度从 0 到满时的基础伤害，只用来显示；实际数值以效果类里的公式为准。 */
+    public record Damage(float min, float max, boolean perHit) {
+        public float at(float proficiency) { return min + (max - min) * Math.clamp(proficiency, 0, 1); }
     }
 
     public record Prerequisite(String skillId, float proficiencyRequired) {
@@ -127,11 +141,30 @@ public class Skill {
         private float baseOverload = 0;
         private double treeX = Double.NaN;
         private double treeY = Double.NaN;
+        private Supplier<? extends SkillEffect> effect;
+        private boolean course;
+        private Damage damage;
 
         public Builder(String id, AbilityCategory category, int level) {
             this.id = id;
             this.category = category;
             this.level = level;
+        }
+
+        public String id() { return id; }
+
+        public AbilityCategory category() { return category; }
+
+        /** 主动技能必须有，注册时才创建。 */
+        public Builder effect(Supplier<? extends SkillEffect> effect) {
+            this.effect = effect;
+            return this;
+        }
+
+        /** 通用课程：被动，达到所在等级就能学。 */
+        Builder course() {
+            this.course = true;
+            return type(SkillType.PASSIVE).anyLevelPrereq(level);
         }
 
         public Builder type(SkillType type) {
@@ -159,6 +192,16 @@ public class Skill {
             return this;
         }
 
+        public Builder damage(float min, float max) {
+            this.damage = new Damage(min, max, false);
+            return this;
+        }
+
+        public Builder damagePerHit(float min, float max) {
+            this.damage = new Damage(min, max, true);
+            return this;
+        }
+
         public Builder position(double x, double y) {
             this.treeX = x;
             this.treeY = y;
@@ -166,7 +209,7 @@ public class Skill {
         }
 
         public Skill build() {
-            return new Skill(id, category, level, type, prerequisites, baseCpCost, baseOverload, treeX, treeY);
+            return new Skill(this);
         }
     }
 }

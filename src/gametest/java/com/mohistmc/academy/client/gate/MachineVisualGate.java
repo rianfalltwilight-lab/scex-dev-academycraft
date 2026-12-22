@@ -23,7 +23,7 @@ import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
-import com.mohistmc.academy.skill.SkillChargingManager;
+import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.block.DevMachineBase;
@@ -45,7 +45,6 @@ import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.DevAdvancedBlockEntity;
 import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
 import com.mohistmc.academy.world.block.entity.EnergyBridgeBlockEntity;
-import com.mohistmc.academy.world.block.entity.EnergyBridgeInputBlockEntity;
 import com.mohistmc.academy.world.block.entity.ImagFusorBlockEntity;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.block.entity.MetalFomerBlockEntity;
@@ -55,7 +54,6 @@ import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
 import com.mohistmc.academy.world.block.entity.SolarGenBlockEntity;
 import com.mohistmc.academy.world.block.entity.WindGenBaseBlockEntity;
 import com.mohistmc.academy.world.block.entity.WindGenMainBlockEntity;
-import com.mohistmc.academy.world.item.EnergyUnit;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -1457,11 +1455,11 @@ public final class MachineVisualGate {
         operationPending = true;
         runServerUnchecked(mc, (level, player) -> {
             var data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-            if (!SkillChargingManager.isCharging(player.getUUID())
+            if (!SkillCasting.isCasting(player.getUUID())
                     || data.getCurrentCp() >= chargingStartCp) {
                 throw new IllegalStateException("mapped charging key did not create an authoritative session: cp="
                         + data.getCurrentCp() + "/" + chargingStartCp + ", charging="
-                        + SkillChargingManager.isCharging(player.getUUID()));
+                        + SkillCasting.isCasting(player.getUUID()));
             }
             serverAssertionComplete = true;
         });
@@ -1471,11 +1469,11 @@ public final class MachineVisualGate {
         operationPending = true;
         runServerUnchecked(mc, (level, player) -> {
             var data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-            if (SkillChargingManager.isCharging(player.getUUID())
+            if (SkillCasting.isCasting(player.getUUID())
                     || data.getCurrentCp() >= chargingStartCp) {
                 throw new IllegalStateException("charging key-up did not close the authoritative session: cp="
                         + data.getCurrentCp() + "/" + chargingStartCp + ", charging="
-                        + SkillChargingManager.isCharging(player.getUUID()));
+                        + SkillCasting.isCasting(player.getUUID()));
             }
             serverAssertionComplete = true;
         });

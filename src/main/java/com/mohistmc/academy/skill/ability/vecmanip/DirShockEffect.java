@@ -9,6 +9,7 @@ import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
@@ -27,7 +28,7 @@ import net.minecraft.world.phys.HitResult;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 定向冲击 —— 蓄力后向前猛击，击退目标并造成伤害 */
-public class DirShockEffect implements ChargingSkillEffect, MobCastable {
+public class DirShockEffect implements ChargingSkillEffect<Void>, MobCastable {
 
     private static final int MIN_TICKS = 7;
     private static final int MAX_TICKS = 49;
@@ -54,44 +55,28 @@ public class DirShockEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override public int getSessionTimeoutTicks(PlayerAbilityData data) { return MAX_TOLERANT_TICKS; }
-    @Override public TickResult getSessionTimeoutResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.ABORT_RESOURCE;
-    }
+    @Override public TickResult getSessionTimeoutResult() { return TickResult.ABORT_RESOURCE; }
 
     @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        float cp = lerpf(50, 100, data.getProficiency(getId()));
-        float overload = lerpf(18, 12, data.getProficiency(getId()));
+    public boolean canRelease(SkillCast<Void> cast) {
+        float exp = cast.proficiency();
         // 1.0.7 lost the strike after MAX_TICKS, the very moment the meter showed full. Damage does
         // not scale with the charge, so it stays armed until the session times out.
-        return ticks >= MIN_TICKS && ticks <= MAX_TOLERANT_TICKS
-                && DynamicSkillRules.canPay(data, getId(), cp, overload);
+        return cast.ticks() <= MAX_TOLERANT_TICKS
+                && DynamicSkillRules.canPay(cast.data(), getId(), lerpf(50, 100, exp), lerpf(18, 12, exp));
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        // 不预先消耗，释放时才消耗
+    public TickResult tick(SkillCast<Void> cast) {
+        return cast.ticks() <= MAX_TOLERANT_TICKS ? TickResult.CONTINUE : TickResult.RELEASE;
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return ticks <= MAX_TOLERANT_TICKS;
-    }
-
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.RELEASE;
-    }
-
-    @Override
-    public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (ticks < MIN_TICKS || ticks > MAX_TOLERANT_TICKS) return;
-
-        float exp = data.getProficiency(getId());
-        float cp = lerpf(50, 100, exp);
-        float overload = lerpf(18, 12, exp);
-
-        if (!DynamicSkillRules.tryPay(data,getId(),cp,overload)) return;
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float exp = cast.proficiency();
+        if (!DynamicSkillRules.tryPay(data, getId(), lerpf(50, 100, exp), lerpf(18, 12, exp))) return false;
 
         ServerLevel level = player.serverLevel();
         EntityHitResult hit = rayTraceEntities(player, player.getEyePosition(), player.getLookAngle(), RANGE);
@@ -103,6 +88,7 @@ public class DirShockEffect implements ChargingSkillEffect, MobCastable {
         } else {
             DynamicSkillRules.addExp(player,data, getId(), 0.0010f);
         }
+        return true;
     }
 
     /** Mob path: a fixed charge inside the legacy window, then a strike at whatever the aim meets in reach. */
@@ -140,21 +126,6 @@ public class DirShockEffect implements ChargingSkillEffect, MobCastable {
                 0.5f, 1.0f);
         com.mohistmc.academy.world.effect.EffectHelper.waveRings(level,
                 target.getEyePosition(), look, 1, .6);
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        onChargingRelease(player, data, ticks);
-        return true;
-    }
-
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
     }
 
     private void knockback(LivingEntity caster, Entity target, float exp) {
@@ -202,7 +173,7 @@ public class DirShockEffect implements ChargingSkillEffect, MobCastable {
     }
 
     @Override
-    public boolean shouldApplyCooldownAfterRelease(ServerPlayer player, PlayerAbilityData data, int chargedTicks) {
+    public boolean shouldApplyCooldownAfterRelease(SkillCast<Void> cast) {
         // 1.0.7 consumes CP/OL on a miss but only starts cooldown on a hit.
         return false;
     }

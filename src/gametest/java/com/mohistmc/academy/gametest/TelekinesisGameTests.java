@@ -9,12 +9,13 @@ import com.mohistmc.academy.skill.ability.telekinesis.PaperDrillEffect;
 import com.mohistmc.academy.skill.ability.telekinesis.PsychoTransmissionEffect;
 import com.mohistmc.academy.skill.ability.telekinesis.TelekinesisPassiveHandler;
 import com.mohistmc.academy.config.ACConfig;
+import com.mohistmc.academy.skill.cast.CastFixture;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import com.mohistmc.academy.skill.ability.telekinesis.LiquidShadowEntity;
 import net.minecraft.world.item.ItemStack;
@@ -24,7 +25,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 @GameTestHolder(AcademyCraft.MODID)
 @PrefixGameTestTemplate(false)
@@ -57,7 +57,7 @@ public final class TelekinesisGameTests {
             helper.fail("visible collectible item was not a valid transmission target"); return;
         }
         effect.execute(player, data);
-        PsychoTransmissionEffect.tick(new PlayerTickEvent.Post(player));
+        LiveSkills.tick(player);
         if (player.getInventory().countItem(Items.DIAMOND) != 1 || item.isAlive()) {
             helper.fail("transmission did not move the targeted item into inventory"); return;
         }
@@ -74,17 +74,17 @@ public final class TelekinesisGameTests {
         if (!effect.canStartCharging(player, data)) {
             helper.fail("paper drill rejected its exact 64-paper requirement"); return;
         }
-        effect.onChargingStart(player, data);
+        CastFixture.start(effect, player);
         if (player.getInventory().countItem(Items.PAPER) != 64) {
             helper.fail("paper drill consumed material before charging acknowledgement"); return;
         }
-        if (!effect.onChargingTick(player, data, 1)) {
+        if (!CastFixture.tick(player, 1)) {
             helper.fail("paper drill rejected its first acknowledged tick"); return;
         }
         if (player.getInventory().countItem(Items.PAPER) != 0) {
             helper.fail("paper drill did not consume exactly one full stack after acknowledgement"); return;
         }
-        effect.onChargingAbort(player, data);
+        CastFixture.abort(player);
         if (player.getInventory().countItem(Items.PAPER) != 64) {
             helper.fail("paper drill did not return its exact paper stack on abort"); return;
         }

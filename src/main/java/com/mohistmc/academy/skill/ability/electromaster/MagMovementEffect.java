@@ -1,46 +1,36 @@
 package com.mohistmc.academy.skill.ability.electromaster;
 
+import com.mohistmc.academy.skill.ChargeSound;
 import com.mohistmc.academy.skill.ability.LoadedRaycast;
 
-import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.DynamicSkillRules;
 
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** 电磁牵引 —— 将玩家拉向准星对准的金属方块或实体 */
-@EventBusSubscriber(modid = AcademyCraft.MODID)
-public class MagMovementEffect implements ChargingSkillEffect {
+public class MagMovementEffect implements ChargingSkillEffect<MagMovementEffect.Anchor> {
 
     private static final double ACCEL = 0.08;
     private static final double VELOCITY = 1.0;
-    private static final Map<UUID, Session> SESSIONS = new HashMap<>();
-
-    private record Session(Vec3 fixedTarget, UUID entityTarget, Vec3 start, String dimension,
-                           float overloadFloor) {
-        Vec3 resolve(ServerLevel level) {
+    /** 被吸住的点，或者会动的实体。 */
+    record Anchor(Vec3 fixedTarget, Entity entityTarget, Vec3 start) {
+        /** 目标没了就是 null。 */
+        Vec3 resolve() {
             if (entityTarget == null) return fixedTarget;
-            Entity entity = level.getEntity(entityTarget);
-            return entity != null && entity.isAlive() ? entity.getEyePosition() : null;
+            return entityTarget.isAlive() && !entityTarget.isRemoved() ? entityTarget.getEyePosition() : null;
         }
     }
 
@@ -48,16 +38,14 @@ public class MagMovementEffect implements ChargingSkillEffect {
     public String getId() {
         return "mag_movement";
     }
+    @Override public ChargeSound chargeSound() { return ChargeSound.loop(AcademySounds.EM_MOVE_LOOP, 1F); }
     @Override public boolean appliesBaseResourceCost(){return false;}
     @Override public boolean grantsActivationProficiency(){return false;}
 
     @Override public int getMinChargeTicks() { return 1; }
     @Override public int getMaxChargeTicks() { return 1; }
     @Override public int getSessionTimeoutTicks(PlayerAbilityData data) { return Integer.MAX_VALUE; }
-    @Override public TickResult getSessionTimeoutResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.ABORT_RESOURCE;
-    }
-    @Override public boolean canRelease(ServerPlayer player,PlayerAbilityData data,int ticks){return ticks>=1&&SESSIONS.containsKey(player.getUUID());}
+    @Override public TickResult getSessionTimeoutResult() { return TickResult.ABORT_RESOURCE; }
 
     @Override
     public boolean canStartCharging(ServerPlayer player, PlayerAbilityData data) {
@@ -67,74 +55,53 @@ public class MagMovementEffect implements ChargingSkillEffect {
     }
 
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        float exp = data.getProficiency(getId());
+    public boolean start(SkillCast<Anchor> cast) {
+        ServerPlayer player = cast.player();
+        float exp = cast.proficiency();
         HitResult hit = findTarget(player, 25.0, exp);
-        if (hit == null) return;
-        Vec3 target = hit instanceof BlockHitResult blockHit ? blockHit.getLocation() : null;
-        UUID entityTarget = hit instanceof EntityHitResult entityHit ? entityHit.getEntity().getUUID() : null;
-        if (!DynamicSkillRules.tryPay(data,getId(),0,lerpf(60,30,exp))) return;
-        SESSIONS.put(player.getUUID(), new Session(target, entityTarget, player.position(),
-                player.level().dimension().location().toString(), data.getCurrentOverload()));
+        if (hit == null || !DynamicSkillRules.tryPay(cast.data(), getId(), 0, lerpf(60, 30, exp))) return false;
+        cast.state(new Anchor(hit.getLocation(),
+                hit instanceof EntityHitResult entityHit ? entityHit.getEntity() : null, player.position()));
+        cast.holdOverload();
+        return true;
     }
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        Session session = SESSIONS.get(player.getUUID());
-        if (session == null || !session.dimension.equals(player.level().dimension().location().toString())) return false;
-        Vec3 target = session.resolve(player.serverLevel());
-        if (target == null) return false;
-        if (!data.isDevMode() && data.getCurrentOverload() < session.overloadFloor) {
-            data.setCurrentOverload(session.overloadFloor);
-        }
-        float cp = lerpf(15, 8, data.getProficiency(getId()));
-        if (!DynamicSkillRules.tryPay(data,getId(),cp,0)) return false;
+    public TickResult tick(SkillCast<Anchor> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float cp = lerpf(15, 8, cast.proficiency());
+        if (!DynamicSkillRules.canPay(data, getId(), cp, 0)) return TickResult.ABORT_RESOURCE;
+        Vec3 target = cast.state().resolve();
+        if (target == null || !DynamicSkillRules.tryPay(data, getId(), cp, 0)) return TickResult.RELEASE;
+
         moveTowards(player, target);
-        if (ticks % 3 == 0) {
+        if (cast.ticks() % 3 == 0) {
             com.mohistmc.academy.world.effect.ArcEffects.tether(player.serverLevel(), com.mohistmc.academy.world.effect.ArcStyle.CONTINUOUS, player, target, 6);
         }
+
         // MovementContext in 1.0.7 remains held after reaching the anchor and
         // continues paying CP until key-up or exhaustion. Reaching one block
         // from the target is not a synthetic successful release.
-        return true;
+        return TickResult.CONTINUE;
     }
 
     @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        Session s = SESSIONS.get(player.getUUID());
-        if (s == null) return TickResult.ABORT_RESOURCE;
-        float cp = lerpf(15, 8, data.getProficiency(getId()));
-        if (!DynamicSkillRules.canPay(data,getId(),cp,0)) return TickResult.ABORT_RESOURCE;
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.RELEASE;
-    }
-
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) { finish(player, data); }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        finish(player, data);
+    public boolean release(SkillCast<Anchor> cast) {
+        finish(cast);
         return true;
     }
 
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) { finish(player, data); }
+    @Override public void abort(SkillCast<Anchor> cast, EndReason reason) { finish(cast); }
 
-    private void finish(ServerPlayer player, PlayerAbilityData data) {
-        Session s = SESSIONS.remove(player.getUUID());
+    private void finish(SkillCast<Anchor> cast) {
+        ServerPlayer player = cast.player();
         player.fallDistance = 0;
-        if (s != null && !data.isDevMode()) {
-            double distance = s.start.distanceTo(player.position());
-            DynamicSkillRules.addExp(player,data, getId(), (float) Math.max(0.005, 0.0011 * distance));
+        if (!cast.data().isDevMode()) {
+            double distance = cast.state().start().distanceTo(player.position());
+            DynamicSkillRules.addExp(player, cast.data(), getId(), (float) Math.max(0.005, 0.0011 * distance));
         }
-        if (s != null) {
-            com.mohistmc.academy.advancement.LegacyAdvancementBridge.award(
-                    player, "electromaster/mag_movement");
-        }
-    }
-
-    @Override
-    public void execute(ServerPlayer player, PlayerAbilityData data) {
-        // Sustained skill: activation is handled through ChargingSkillEffect.
+        com.mohistmc.academy.advancement.LegacyAdvancementBridge.award(player, "electromaster/mag_movement");
     }
 
     private void moveTowards(ServerPlayer player, Vec3 targetPos) {
@@ -250,7 +217,4 @@ public class MagMovementEffect implements ChargingSkillEffect {
     }
 
     @Override public int getCooldownTicks(float proficiency) { return 0; }
-
-    @SubscribeEvent
-    public static void stopped(ServerStoppedEvent event) { SESSIONS.clear(); }
 }

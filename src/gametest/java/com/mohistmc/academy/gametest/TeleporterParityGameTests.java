@@ -5,6 +5,7 @@ import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.teleporter.ShiftTpEffect;
+import com.mohistmc.academy.skill.cast.CastFixture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -53,7 +54,7 @@ public final class TeleporterParityGameTests {
         data.learnSkill("shift_tp");
         player.setData(AcademyAttachments.PLAYER_ABILITY, data);
 
-        if (!new ShiftTpEffect().tryRelease(player, data, 1)) {
+        if (!CastFixture.release(new ShiftTpEffect(), player, 1)) {
             helper.fail("final 1.12.2 Shift Teleport rejected its remote-drop branch");
             return;
         }

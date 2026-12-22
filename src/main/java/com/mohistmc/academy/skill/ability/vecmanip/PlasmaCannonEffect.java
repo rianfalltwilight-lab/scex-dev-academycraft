@@ -10,11 +10,11 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.entity.PlasmaOrbEntity;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.MobCast;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -27,15 +27,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** 1.0.7 PlasmaCannonContext: a visible fixed overhead body while held, then a 1-block/tick projectile. */
-public final class PlasmaCannonEffect implements ChargingSkillEffect, MobCastable {
-    private record State(float overloadFloor, UUID orbId,
-            net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension) {}
-    private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
-    /** Mob casters' charging bodies, kept apart from the player sessions. */
-    private static final Map<UUID, State> MOB_STATES = new ConcurrentHashMap<>();
-    /** Server stop: forget mob charges (their orbs went with the world). */
-    public static void clearMobSessions() { MOB_STATES.clear(); }
-
+public final class PlasmaCannonEffect implements ChargingSkillEffect<PlasmaOrbEntity>, MobCastable {
     @Override public String getId() { return "plasma_cannon"; }
     @Override public boolean appliesBaseResourceCost() { return false; }
     @Override public boolean grantsActivationProficiency() { return false; }
@@ -51,88 +43,65 @@ public final class PlasmaCannonEffect implements ChargingSkillEffect, MobCastabl
         return DynamicSkillRules.canPay(data, getId(), 0, overloadToKeep(data));
     }
 
+    /** 状态是头顶那团等离子体。 */
     @Override
-    public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {
-        if (!DynamicSkillRules.tryPay(data, getId(), 0, overloadToKeep(data))) return;
-
-        State stale = STATES.remove(player.getUUID());
-        discard(player.serverLevel(), stale);
-
-        PlasmaOrbEntity orb = AcademyEntities.PLASMA_ORB.get().create(player.serverLevel());
-        if (orb == null) return;
-        Vec3 chargePosition = player.position().add(0, 15, 0);
-        orb.configureCharging(player, chargePosition);
-        if (!player.serverLevel().addFreshEntity(orb)) return;
-
-        STATES.put(player.getUUID(), new State(data.getCurrentOverload(), orb.getUUID(), player.level().dimension()));
+    public boolean start(SkillCast<PlasmaOrbEntity> cast) {
+        ServerPlayer player = cast.player();
+        PlasmaOrbEntity orb = overhead(player.serverLevel(), player);
+        if (orb == null) return false;
+        if (!DynamicSkillRules.tryPay(cast.data(), getId(), 0, overloadToKeep(cast.data()))) {
+            orb.discard();
+            return false;
+        }
+        cast.holdOverload();
+        cast.state(orb);
         // The legacy FollowEntitySound was attached to the caster, while the
         // visible plasma body was fifteen blocks overhead.
         AcademySounds.playSound(player.serverLevel(), player.getX(), player.getY(), player.getZ(),
                 AcademySounds.VM_PLASMA_CANNON, SoundSource.PLAYERS, .5f, 1f);
+        return true;
     }
 
+    /** 在施法者头顶放出蓄力中的等离子体；没能生成时返回 null。 */
+    private static PlasmaOrbEntity overhead(ServerLevel level, LivingEntity caster) {
+        PlasmaOrbEntity orb = AcademyEntities.PLASMA_ORB.get().create(level);
+        if (orb == null) return null;
+        orb.configureCharging(caster, caster.position().add(0, 15, 0));
+        return level.addFreshEntity(orb) ? orb : null;
+    }
+
+    private static boolean charging(PlasmaOrbEntity orb) { return orb != null && orb.isAlive() && !orb.isArmed(); }
+
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        State state = STATES.get(player.getUUID());
-        PlasmaOrbEntity orb = resolve(player.serverLevel(), state);
-        if (state == null || !state.dimension().equals(player.level().dimension())
-                || orb == null || orb.isArmed()) return false;
-
-        if (!data.isDevMode() && data.getCurrentOverload() < state.overloadFloor()) {
-            data.setCurrentOverload(state.overloadFloor());
-        }
-
-        if (ticks < chargeTime(data)
-                && !DynamicSkillRules.tryPay(data, getId(), lerpf(18, 25, data.getProficiency(getId())), 0)) {
-            return false;
-        }
-
-        if (ticks == chargeTime(data)) {
+    public TickResult tick(SkillCast<PlasmaOrbEntity> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        if (!charging(cast.state())) return TickResult.ABORT_RESOURCE;
+        if (cast.ticks() < chargeTime(data)
+                && !DynamicSkillRules.tryPay(data, getId(), lerpf(18, 25, cast.proficiency()), 0))
+            return TickResult.ABORT_RESOURCE;
+        if (cast.ticks() == chargeTime(data)) {
             AcademySounds.playSound(player.serverLevel(), player.getX(), player.getY(), player.getZ(),
                     AcademySounds.VM_PLASMA_CANNON_T, SoundSource.PLAYERS, .5f, 1f);
         }
-        return true;
+        return TickResult.CONTINUE;
     }
 
-    @Override
-    public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return onChargingTick(player, data, ticks) ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
-    }
+    @Override public boolean canRelease(SkillCast<PlasmaOrbEntity> cast) { return cast.state().isAlive(); }
 
     @Override
-    public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        State state = STATES.get(player.getUUID());
-        return ticks >= chargeTime(data) && state != null
-                && state.dimension().equals(player.level().dimension()) && resolve(player.serverLevel(), state) != null;
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        if (!canRelease(player, data, ticks)) return false;
-        State state = STATES.remove(player.getUUID());
-        PlasmaOrbEntity orb = resolve(player.serverLevel(), state);
-        if (orb == null) return false;
-
-        float exp = data.getProficiency(getId());
+    public boolean release(SkillCast<PlasmaOrbEntity> cast) {
+        ServerPlayer player = cast.player();
+        float exp = cast.proficiency();
         Vec3 destination = lookingDestination(player, player.getEyePosition(), player.getLookAngle(), 100);
-        if (!orb.arm(destination, DynamicSkillRules.damage(getId(), lerpf(80, 150, exp)), lerpf(12, 15, exp))) {
-            orb.discard();
+        if (!cast.state().arm(destination, DynamicSkillRules.damage(getId(), lerpf(80, 150, exp)), lerpf(12, 15, exp)))
             return false;
-        }
-        DynamicSkillRules.addExp(player, data, getId(), .008f);
+        DynamicSkillRules.addExp(player, cast.data(), getId(), .008f);
         return true;
     }
 
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
+    @Override public void abort(SkillCast<PlasmaOrbEntity> cast, EndReason reason) { cast.state().discard(); }
 
-    @Override
-    public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {
-        discard(player.serverLevel(), STATES.remove(player.getUUID()));
-    }
-
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
     @Override public int getCooldownTicks(float proficiency) { return (int) lerpf(1000, 600, proficiency); }
 
     /** Mob path: the player's full charge time, with the body overhead from the first charging tick. */
@@ -143,19 +112,14 @@ public final class PlasmaCannonEffect implements ChargingSkillEffect, MobCastabl
         LivingEntity caster = context.caster();
         ServerLevel level = context.level();
         if (tick == 1) {
-            discard(level, MOB_STATES.remove(caster.getUUID()));
-            PlasmaOrbEntity orb = AcademyEntities.PLASMA_ORB.get().create(level);
+            PlasmaOrbEntity orb = overhead(level, caster);
             if (orb == null) return false;
-            orb.configureCharging(caster, caster.position().add(0, 15, 0));
-            if (!level.addFreshEntity(orb)) return false;
-            MOB_STATES.put(caster.getUUID(), new State(0, orb.getUUID(), level.dimension()));
+            MobCast.state(caster, orb);
             AcademySounds.playSound(level, caster.getX(), caster.getY(), caster.getZ(),
                     AcademySounds.VM_PLASMA_CANNON, SoundSource.HOSTILE, .5f, 1f);
             return true;
         }
-        State state = MOB_STATES.get(caster.getUUID());
-        PlasmaOrbEntity orb = resolve(level, state);
-        if (state == null || !state.dimension().equals(level.dimension()) || orb == null || orb.isArmed()) return false;
+        if (!charging(MobCast.state(caster, PlasmaOrbEntity.class))) return false;
         if (tick == chargeTime(context.proficiency()))
             AcademySounds.playSound(level, caster.getX(), caster.getY(), caster.getZ(),
                     AcademySounds.VM_PLASMA_CANNON_T, SoundSource.HOSTILE, .5f, 1f);
@@ -164,15 +128,15 @@ public final class PlasmaCannonEffect implements ChargingSkillEffect, MobCastabl
 
     @Override
     public void mobChargeAborted(MobCastContext context) {
-        discard(context.level(), MOB_STATES.remove(context.caster().getUUID()));
+        PlasmaOrbEntity orb = MobCast.state(context.caster(), PlasmaOrbEntity.class);
+        if (orb != null) orb.discard();
     }
 
     @Override
     public boolean mobCast(MobCastContext context) {
         LivingEntity caster = context.caster();
-        State state = MOB_STATES.remove(caster.getUUID());
-        PlasmaOrbEntity orb = resolve(context.level(), state);
-        if (orb == null) return false;
+        PlasmaOrbEntity orb = MobCast.state(caster, PlasmaOrbEntity.class);
+        if (orb == null || !orb.isAlive()) return false;
         float exp = context.proficiency();
         Vec3 destination = lookingDestination(caster, context.eye(), context.look(), 100);
         orb.setMobBreaksBlocks(context.mayDestroyBlocks());
@@ -195,18 +159,6 @@ public final class PlasmaCannonEffect implements ChargingSkillEffect, MobCastabl
 
     private float overloadToKeep(PlayerAbilityData data) {
         return lerpf(500, 400, data.getProficiency(getId()));
-    }
-
-    private static PlasmaOrbEntity resolve(ServerLevel level, State state) {
-        if (state == null) return null;
-        ServerLevel original = level.getServer().getLevel(state.dimension());
-        Entity entity = original == null ? null : original.getEntity(state.orbId());
-        return entity instanceof PlasmaOrbEntity orb && orb.isAlive() ? orb : null;
-    }
-
-    private static void discard(ServerLevel level, State state) {
-        PlasmaOrbEntity orb = resolve(level, state);
-        if (orb != null) orb.discard();
     }
 
     /** Equivalent to Raytrace.getLookingPos(player, 100, EntitySelectors.living), along the given aim. */

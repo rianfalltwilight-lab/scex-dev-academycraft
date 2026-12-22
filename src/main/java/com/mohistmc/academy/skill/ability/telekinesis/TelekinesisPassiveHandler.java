@@ -2,19 +2,18 @@ package com.mohistmc.academy.skill.ability.telekinesis;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.DynamicSkillRules;
-import com.mohistmc.academy.skill.ability.SkillRaycast;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AbilityMutationService;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkill;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.effect.EffectHelper;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -25,7 +24,6 @@ import net.minecraft.world.entity.monster.Drowned;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -33,21 +31,12 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import com.mohistmc.academy.skill.AcceptedAbilityDamage;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /** Server-authoritative runtime for Telekinesis passives. */
 @EventBusSubscriber(modid = AcademyCraft.MODID)
 public final class TelekinesisPassiveHandler {
     private static final String SHADOW_TAG = "academy_liquid_shadow";
     private static final String OWNER_PREFIX = "academy_liquid_shadow_owner_";
-    private static final Map<UUID, Anchor> HARDENED = new HashMap<>();
-    private static final Map<UUID, ShadowSession> SHADOWS = new HashMap<>();
-
-    private record ShadowSession(ServerPlayer owner, LiquidShadowEntity shadow) {}
-
-    private record Anchor(ResourceKey<Level> dimension, Vec3 position) {}
     private TelekinesisPassiveHandler() {}
 
     private static boolean passive(ServerPlayer player, PlayerAbilityData data, String id) {
@@ -83,22 +72,12 @@ public final class TelekinesisPassiveHandler {
         return reduced;
     }
 
-    @SubscribeEvent
-    public static void playerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
-        Anchor anchor = HARDENED.get(player.getUUID());
-        if (anchor != null && (!passive(player, data, "psycho_harden")
-                || !anchor.dimension().equals(player.level().dimension()))) {
-            stopHarden(player, data, true);
-            anchor = null;
-        }
-        if (anchor != null) {
-            if (!DynamicSkillRules.tryPay(data, "psycho_harden", 2F, 0)) {
-                stopHarden(player, data, true);
-                tickShadow(player, data);
-                return;
-            }
+    private static final class Hardened implements LiveSkill<ServerPlayer> {
+        @Override
+        public boolean tick(ServerPlayer player) {
+            PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
+            if (!passive(player, data, "psycho_harden")
+                    || !DynamicSkillRules.tryPay(data, "psycho_harden", 2F, 0)) return false;
             player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 39, 9,
                     false, false, false));
             DynamicSkillRules.addExp(player, data, "psycho_harden", 0.00001F);
@@ -106,8 +85,59 @@ public final class TelekinesisPassiveHandler {
                 EffectHelper.psychoBurst(player.serverLevel(), player.getX(),
                         player.getY() + player.getBbHeight() * 0.5, player.getZ(), 2, 0.12);
             }
+            return true;
         }
-        tickShadow(player, data);
+
+        @Override
+        public void end(ServerPlayer player, EndReason reason) {
+            if (reason.lifecycle()) return;
+            PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
+            if (!data.isDevMode()) data.setCooldown("psycho_harden", 160); // ExtraAcC s_terminate always set 160
+            // ExtraAcC removed the hardening Slowness X first.  Without that, 1.21 keeps the
+            // stronger effect running and only stores Slowness V as hidden, freezing the player.
+            player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 4,
+                    false, false, false));
+        }
+
+        @Override public boolean endsOn(EndReason reason) { return reason != EndReason.OVERLOAD; }
+    }
+
+    private static final class Shadow implements LiveSkill<ServerPlayer> {
+        private final ServerPlayer owner;
+        private final LiquidShadowEntity entity;
+
+        private Shadow(ServerPlayer owner, LiquidShadowEntity entity) {
+            this.owner = owner;
+            this.entity = entity;
+        }
+
+        private boolean present(ServerPlayer player) { return entity.isAlive() && entity.level() == player.level(); }
+
+        @Override
+        public boolean tick(ServerPlayer player) {
+            PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
+            if (!present(player) || entity.isInWater() || !passive(player, data, "liquid_shadow")
+                    || !DynamicSkillRules.tryPay(data, "liquid_shadow", 1F, 0)) return false;
+            entity.setRemainingFireTicks(0);
+            if (player.tickCount % 2 == 0) {
+                player.serverLevel().sendParticles(ParticleTypes.SPLASH,
+                        entity.getX(), entity.getY() + 0.9, entity.getZ(),
+                        5, 0.32, 0.75, 0.32, 0.02);
+            }
+            DynamicSkillRules.addExp(player, data, "liquid_shadow", 0.0001F);
+            return true;
+        }
+
+        @Override
+        public void end(ServerPlayer player, EndReason reason) {
+            // 已经在死的影子让它播完死亡动画。
+            if (entity.isAlive()) entity.discard();
+            PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
+            if (!reason.lifecycle() && !data.isDevMode()) data.setCooldown("liquid_shadow", 100);
+        }
+
+        @Override public boolean endsOn(EndReason reason) { return reason != EndReason.OVERLOAD; }
     }
 
     /** Invoked only after the complete public damage-veto, shield and iframe stages. */
@@ -124,9 +154,9 @@ public final class TelekinesisPassiveHandler {
                 DynamicSkillRules.addExp(player, data, "insulation", original * 0.002F);
             }
         }
-        if (!HARDENED.containsKey(player.getUUID())) return;
+        if (!isHardened(player)) return;
         if (!passive(player, data, "psycho_harden")) {
-            stopHarden(player, data, true); // ExtraAcC s_terminate always set 160
+            LiveSkills.end(player, Hardened.class, EndReason.CANCELLED);
             return;
         }
         float blocked = event.getAmount();
@@ -134,7 +164,7 @@ public final class TelekinesisPassiveHandler {
         float costDamage = com.mohistmc.academy.skill.CombatRules.defenseDamage(blocked);
         if (!DynamicSkillRules.tryPay(data, "psycho_harden",
                 costDamage * (60F - 30F * p), costDamage * 0.1F)) {
-            stopHarden(player, data, true);
+            LiveSkills.end(player, Hardened.class, EndReason.RESOURCE);
             return;
         }
         event.setAmount(0);
@@ -144,35 +174,24 @@ public final class TelekinesisPassiveHandler {
     }
 
     public static boolean isHardened(ServerPlayer player) {
-        return HARDENED.containsKey(player.getUUID());
+        return LiveSkills.get(player, Hardened.class) != null;
     }
 
     public static boolean togglePsychoHarden(ServerPlayer player, PlayerAbilityData data) {
-        if (isHardened(player)) {
-            stopHarden(player, data, true);
-            return true;
-        }
+        if (LiveSkills.end(player, Hardened.class, EndReason.CANCELLED)) return true;
         float p = data.getProficiency("psycho_harden");
         if (!DynamicSkillRules.tryPay(data, "psycho_harden",
                 1500F - 500F * p, 100F - 50F * p)) return false;
-        HARDENED.put(player.getUUID(), new Anchor(player.level().dimension(), player.position()));
+        LiveSkills.start(player, new Hardened());
         EffectHelper.psychoBurst(player.serverLevel(), player.getX(), player.getY() + 0.9,
                 player.getZ(), 12, 0.45);
         return true;
     }
 
-    private static void stopHarden(ServerPlayer player, PlayerAbilityData data, boolean cooldown) {
-        if (!HARDENED.containsKey(player.getUUID())) return;
-        HARDENED.remove(player.getUUID());
-        if (cooldown && !data.isDevMode()) data.setCooldown("psycho_harden", 160);
-        // ExtraAcC removed the hardening Slowness X first.  Without that, 1.21 keeps the
-        // stronger effect running and only stores Slowness V as hidden, freezing the player.
-        player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 4,
-                false, false, false));
+    public static boolean hasLiquidShadow(ServerPlayer player) {
+        Shadow session = LiveSkills.get(player, Shadow.class);
+        return session != null && session.present(player);
     }
-
-    public static boolean hasLiquidShadow(ServerPlayer player) { return resolveShadow(player) != null; }
 
     public static boolean hasWaterBucket(ServerPlayer player) {
         if (player.getAbilities().instabuild) return true;
@@ -185,11 +204,7 @@ public final class TelekinesisPassiveHandler {
     public static boolean toggleLiquidShadow(ServerPlayer player) {
         PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
         if (!passive(player, data, "liquid_shadow")) return false;
-        LiquidShadowEntity existing = resolveShadow(player);
-        if (existing != null) {
-            stopShadow(player, data, true);
-            return true;
-        }
+        if (LiveSkills.end(player, Shadow.class, EndReason.CANCELLED)) return true;
         if (!hasWaterBucket(player)) return false;
         float p = data.getProficiency("liquid_shadow");
         float startCp = 2000F - 1000F * p;
@@ -212,15 +227,15 @@ public final class TelekinesisPassiveHandler {
         var maxHealth = shadow.getAttribute(Attributes.MAX_HEALTH);
         if (maxHealth != null) maxHealth.setBaseValue(100.0);
         shadow.setHealth(100.0F);
-        ShadowSession session = new ShadowSession(player, shadow);
-        SHADOWS.put(player.getUUID(), session);
+        Shadow session = new Shadow(player, shadow);
+        LiveSkills.start(player, session);
         // Entity insertion can be vetoed by another mod. Commit resources only after acceptance;
         // if a callback changes the owner's resources, remove the uncommitted follower.
         if (!level.addFreshEntity(shadow) || !shadow.isAlive()
-                || SHADOWS.get(player.getUUID()) != session || player.level() != level
+                || !LiveSkills.contains(player, session) || player.level() != level
                 || !passive(player, data, "liquid_shadow") || !hasWaterBucket(player)
                 || !DynamicSkillRules.tryPay(data, "liquid_shadow", startCp, startOverload)) {
-            SHADOWS.remove(player.getUUID(), session);
+            LiveSkills.remove(player, session);
             shadow.discard();
             return false;
         }
@@ -230,30 +245,6 @@ public final class TelekinesisPassiveHandler {
         EffectHelper.psychoBurst(level, spawn.x, spawn.y + 0.8, spawn.z, 16, 0.4);
         AbilityMutationService.addSkillExp(player, data, "liquid_shadow", 0.002f);
         return true;
-    }
-
-    private static void tickShadow(ServerPlayer player, PlayerAbilityData data) {
-        LiquidShadowEntity shadow = resolveShadow(player);
-        if (shadow == null) return;
-        if (shadow.isInWater()) {
-            stopShadow(player, data, true);
-            return;
-        }
-        if (!passive(player, data, "liquid_shadow")) {
-            stopShadow(player, data, true); // ExtraAcC s_terminate always set 100
-            return;
-        }
-        if (!DynamicSkillRules.tryPay(data, "liquid_shadow", 1F, 0)) {
-            stopShadow(player, data, true);
-            return;
-        }
-        shadow.setRemainingFireTicks(0);
-        if (player.tickCount % 2 == 0) {
-            player.serverLevel().sendParticles(ParticleTypes.SPLASH,
-                    shadow.getX(), shadow.getY() + 0.9, shadow.getZ(),
-                    5, 0.32, 0.75, 0.32, 0.02);
-        }
-        DynamicSkillRules.addExp(player, data, "liquid_shadow", 0.0001F);
     }
 
     static boolean validShadowVictim(LiquidShadowEntity shadow, LivingEntity victim) {
@@ -266,9 +257,13 @@ public final class TelekinesisPassiveHandler {
     }
 
     static ServerPlayer shadowOwner(LiquidShadowEntity shadow) {
-        ShadowSession session = SHADOWS.get(shadow.abilityOwner());
-        return session != null && session.shadow() == shadow && session.owner().isAlive()
-                && !session.owner().isRemoved() && session.owner().level() == shadow.level() ? session.owner() : null;
+        Shadow session = session(shadow);
+        return session != null && session.owner.isAlive() && session.owner.level() == shadow.level() ? session.owner : null;
+    }
+
+    private static Shadow session(LiquidShadowEntity shadow) {
+        Shadow session = LiveSkills.get(shadow.abilityOwner(), Shadow.class);
+        return session != null && session.entity == shadow ? session : null;
     }
 
     static boolean attackWithShadow(LiquidShadowEntity shadow, LivingEntity victim) {
@@ -278,7 +273,7 @@ public final class TelekinesisPassiveHandler {
         if (!passive(player, data, "liquid_shadow")) { endShadow(shadow); return false; }
         float rawDamage = 20F + 10F * data.getProficiency("liquid_shadow");
         if (!DynamicSkillRules.tryPay(data, "liquid_shadow", 5F * rawDamage, 0)) {
-            stopShadow(player, data, true);
+            LiveSkills.end(player, Shadow.class, EndReason.RESOURCE);
             return false;
         }
         boolean accepted = com.mohistmc.academy.skill.AcademyDamageHelper.hurt(player, victim,
@@ -289,24 +284,13 @@ public final class TelekinesisPassiveHandler {
 
     static void endShadow(LiquidShadowEntity shadow) {
         ServerPlayer owner = shadowOwner(shadow);
-        if (owner != null) stopShadow(owner, owner.getData(AcademyAttachments.PLAYER_ABILITY), true);
+        if (owner != null) LiveSkills.end(owner, Shadow.class, EndReason.FINISHED);
         else shadow.discard();
     }
 
     static boolean isCurrentShadow(LiquidShadowEntity shadow) {
         ServerPlayer owner = shadowOwner(shadow);
         return owner != null && passive(owner, owner.getData(AcademyAttachments.PLAYER_ABILITY), "liquid_shadow");
-    }
-
-    private static LiquidShadowEntity resolveShadow(ServerPlayer player) {
-        ShadowSession session = SHADOWS.get(player.getUUID());
-        if (session == null) return null;
-        LiquidShadowEntity shadow = session.shadow();
-        if (session.owner() == player && shadow.isAlive() && !shadow.isRemoved()
-                && shadow.level() == player.level()) return shadow;
-        SHADOWS.remove(player.getUUID(), session);
-        shadow.discard();
-        return null;
     }
 
     private static Vec3 shadowTarget(ServerPlayer player) {
@@ -332,20 +316,6 @@ public final class TelekinesisPassiveHandler {
                 return;
             }
         }
-    }
-
-    private static void stopShadow(ServerPlayer player, PlayerAbilityData data, boolean cooldown) {
-        ShadowSession session = SHADOWS.remove(player.getUUID());
-        if (session == null) return;
-        session.shadow().discard();
-        if (cooldown && !data.isDevMode()) data.setCooldown("liquid_shadow", 100);
-    }
-
-    private static void clearPlayer(Entity entity) {
-        HARDENED.remove(entity.getUUID());
-        ShadowSession session = SHADOWS.remove(entity.getUUID());
-        // A direct session reference still identifies the old-dimension entity after transfer.
-        if (session != null) session.shadow().discard();
     }
 
     private static UUID legacyShadowOwner(Entity entity) {
@@ -374,33 +344,15 @@ public final class TelekinesisPassiveHandler {
     }
 
     @SubscribeEvent public static void leave(EntityLeaveLevelEvent event) {
-        if (!(event.getEntity() instanceof LiquidShadowEntity shadow)) return;
-        ShadowSession session = SHADOWS.get(shadow.abilityOwner());
-        if (session == null || session.shadow() != shadow) return;
-        SHADOWS.remove(shadow.abilityOwner(), session);
-        var data = session.owner().getData(AcademyAttachments.PLAYER_ABILITY);
-        if (!data.isDevMode()) data.setCooldown("liquid_shadow", 100);
+        if (!event.getLevel().isClientSide() && event.getEntity() instanceof LiquidShadowEntity shadow) shadowGone(shadow);
     }
 
     @SubscribeEvent public static void drops(LivingDropsEvent event) {
         if (event.getEntity() instanceof LiquidShadowEntity) event.setCanceled(true);
     }
-    public static void onConfirmedDeath(net.minecraft.world.entity.LivingEntity entity) {
-        if (entity instanceof LiquidShadowEntity shadow) {
-            ShadowSession session = SHADOWS.get(shadow.abilityOwner());
-            if (session != null && session.shadow() == shadow) {
-                SHADOWS.remove(shadow.abilityOwner(), session);
-                var data = session.owner().getData(AcademyAttachments.PLAYER_ABILITY);
-                if (!data.isDevMode()) data.setCooldown("liquid_shadow", 100);
-            }
-        } else if (entity instanceof ServerPlayer) clearPlayer(entity);
-    }
-    @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) { clearPlayer(event.getEntity()); }
-    @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent event) { clearPlayer(event.getEntity()); }
-    @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent event) { clearPlayer(event.getEntity()); }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
-        HARDENED.clear();
-        // Level teardown owns entity removal; forget the bounded owner sessions.
-        SHADOWS.clear();
+    /** 影子被打死或离开了世界。 */
+    public static void shadowGone(LiquidShadowEntity shadow) {
+        Shadow session = session(shadow);
+        if (session != null) LiveSkills.end(session.owner, session, EndReason.FINISHED);
     }
 }

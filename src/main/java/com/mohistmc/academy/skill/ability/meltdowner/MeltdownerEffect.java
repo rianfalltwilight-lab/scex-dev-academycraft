@@ -1,5 +1,6 @@
 package com.mohistmc.academy.skill.ability.meltdowner;
 
+import com.mohistmc.academy.skill.ChargeSound;
 import com.mohistmc.academy.skill.ability.LoadedRaycast;
 
 import com.mohistmc.academy.config.DynamicSkillRules;
@@ -9,7 +10,8 @@ import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.entity.MeltdownBeamEntity;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
-import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
+import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
@@ -17,10 +19,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -32,7 +31,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -43,23 +41,35 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** Legacy charged, widening and block-destructive Meltdowner ray. */
-public final class MeltdownerEffect implements ChargingSkillEffect, MobCastable {
- private static final Map<UUID,Float> OVERLOAD_FLOORS=new ConcurrentHashMap<>();
+public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCastable {
  private static final ResourceLocation CHARGE_SLOW=ResourceLocation.fromNamespaceAndPath("academy","meltdowner_charge_slow");
- @Override public String getId(){return "meltdowner";} @Override public boolean appliesBaseResourceCost(){return false;}
+ @Override public String getId(){return "meltdowner";}
+ @Override public ChargeSound chargeSound(){return new ChargeSound(AcademySounds.MD_MD_CHARGE,1f,false);}
+ @Override public boolean appliesBaseResourceCost(){return false;}
  @Override public boolean grantsActivationProficiency(){return false;}
  @Override public int getMinChargeTicks(){return 20;} @Override public int getMaxChargeTicks(){return 40;}
  @Override public int getSessionTimeoutTicks(PlayerAbilityData d){return 101;}
- @Override public TickResult getSessionTimeoutResult(ServerPlayer p,PlayerAbilityData d,int t){return TickResult.ABORT_RESOURCE;}
+ @Override public TickResult getSessionTimeoutResult(){return TickResult.ABORT_RESOURCE;}
  private float startOl(PlayerAbilityData d){return lerpf(200,170,d.getProficiency(getId()));}
  @Override public boolean canStartCharging(ServerPlayer p,PlayerAbilityData d){return DynamicSkillRules.canPay(d,getId(),0,startOl(d));}
- @Override public void onChargingStart(ServerPlayer p,PlayerAbilityData d){if(DynamicSkillRules.tryPay(d,getId(),0,startOl(d)))OVERLOAD_FLOORS.put(p.getUUID(),d.getCurrentOverload());}
- @Override public boolean onChargingTick(ServerPlayer p,PlayerAbilityData d,int t){Float floor=OVERLOAD_FLOORS.get(p.getUUID());if(floor==null)return false;if(!d.isDevMode()&&d.getCurrentOverload()<floor)d.setCurrentOverload(floor);float cp=lerpf(10,15,d.getProficiency(getId()));if(!DynamicSkillRules.tryPay(d,getId(),cp,0))return false;applyChargeSlow(p,t);if((t&1)==0)com.mohistmc.academy.world.effect.EffectHelper.meltdownBurst(p.serverLevel(),p.getX(),p.getY()+.8,p.getZ(),3,.7);return true;}
- @Override public TickResult getTickResult(ServerPlayer p,PlayerAbilityData d,int t){return onChargingTick(p,d,t)?TickResult.CONTINUE:TickResult.ABORT_RESOURCE;}
- @Override public boolean canRelease(ServerPlayer p,PlayerAbilityData d,int t){return t>=20&&t<=100;}
- @Override public void onChargingRelease(ServerPlayer p,PlayerAbilityData d,int ticks){OVERLOAD_FLOORS.remove(p.getUUID());clearChargeSlow(p);fire(p,d,Math.min(40,ticks));}
- @Override public boolean tryRelease(ServerPlayer p,PlayerAbilityData d,int t){if(!canRelease(p,d,t))return false;onChargingRelease(p,d,t);return true;}
- @Override public void onChargingAbort(ServerPlayer p,PlayerAbilityData d){OVERLOAD_FLOORS.remove(p.getUUID());clearChargeSlow(p);} @Override public void execute(ServerPlayer p,PlayerAbilityData d){}
+ @Override public boolean start(SkillCast<Void> cast){
+  if(!DynamicSkillRules.tryPay(cast.data(),getId(),0,startOl(cast.data())))return false;
+  cast.holdOverload();return true;
+ }
+ @Override public TickResult tick(SkillCast<Void> cast){
+  if(!DynamicSkillRules.tryPay(cast.data(),getId(),lerpf(10,15,cast.proficiency()),0))return TickResult.ABORT_RESOURCE;
+  charging(cast.player().serverLevel(),cast.player(),cast.ticks());return TickResult.CONTINUE;
+ }
+ @Override public boolean canRelease(SkillCast<Void> cast){return cast.ticks()<=100;}
+ @Override public boolean release(SkillCast<Void> cast){
+  clearChargeSlow(cast.player());fire(cast.player(),cast.data(),Math.min(40,cast.ticks()));return true;
+ }
+ @Override public void abort(SkillCast<Void> cast,EndReason reason){clearChargeSlow(cast.player());}
+ /** 蓄力时减速并冒出粒子；玩家和怪物共用。 */
+ private static void charging(ServerLevel level,LivingEntity caster,int ticks){
+  applyChargeSlow(caster,ticks);
+  if((ticks&1)==0)com.mohistmc.academy.world.effect.EffectHelper.meltdownBurst(level,caster.getX(),caster.getY()+.8,caster.getZ(),3,.7);
+ }
  private void fire(ServerPlayer player,PlayerAbilityData data,int charge){
   float exp=data.getProficiency(getId()),rate=lerpf(.8f,1.2f,(charge-20)/20f);
   ServerLevel level=player.serverLevel();
@@ -71,8 +81,7 @@ public final class MeltdownerEffect implements ChargingSkillEffect, MobCastable 
  @Override public boolean mobCast(MobCastContext c){clearChargeSlow(c.caster());
   ray(c.caster(),c.level(),c.proficiency(),Math.clamp(c.chargeTicks(),20,40),c.eye(),c.look(),c.mayDestroyBlocks());return true;}
  @Override public int mobChargeTicks(float p){return 40;}
- @Override public boolean mobChargeTick(MobCastContext c,int t){LivingEntity m=c.caster();applyChargeSlow(m,t);
-  if((t&1)==0)com.mohistmc.academy.world.effect.EffectHelper.meltdownBurst(c.level(),m.getX(),m.getY()+.8,m.getZ(),3,.7);return true;}
+ @Override public boolean mobChargeTick(MobCastContext c,int t){charging(c.level(),c.caster(),t);return true;}
  @Override public void mobChargeAborted(MobCastContext c){clearChargeSlow(c.caster());}
  /** The player's cooldown formula at the full 40-tick charge mobs use. */
  @Override public int mobCooldownTicks(float p){return (int)(lerpf(.8f,1.2f,1f)*20*lerpf(15,7,p));}

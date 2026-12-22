@@ -5,7 +5,6 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -18,25 +17,6 @@ import net.minecraft.world.entity.player.Player;
  */
 public final class SkillStats {
     private SkillStats() {}
-
-    private record Damage(float min, float max, boolean perHit) {
-        float at(float proficiency) { return min + (max - min) * Math.clamp(proficiency, 0, 1); }
-    }
-
-    /** Raw 1.0.7 damage formulas (lerp from proficiency 0 to 1), copied from the skill effects. */
-    private static final Map<String, Damage> DAMAGE = Map.ofEntries(
-            Map.entry("arc_gen", new Damage(5, 9, false)),
-            Map.entry("thunder_bolt", new Damage(10, 25, false)),
-            Map.entry("railgun", new Damage(60, 110, false)),
-            Map.entry("scatter_bomb", new Damage(5, 9, true)),
-            Map.entry("electron_missile", new Damage(10, 18, true)),
-            Map.entry("meltdowner", new Damage(18, 50, false)),
-            Map.entry("plasma_cannon", new Damage(80, 150, false)),
-            Map.entry("blood_retro", new Damage(30, 60, false)),
-            Map.entry("dir_blast", new Damage(10, 25, false)),
-            Map.entry("dir_shock", new Damage(7, 15, false)),
-            Map.entry("ground_shock", new Damage(4, 6, false)),
-            Map.entry("threatening_teleport", new Damage(3, 6, true)));
 
     public static List<Component> lines(Player player, PlayerAbilityData data, Skill skill) {
         List<Component> out = new ArrayList<>();
@@ -58,11 +38,11 @@ public final class SkillStats {
             if (now > 0 || best > 0) out.add(withMax("ac.skill_stats.cooldown", seconds(now), seconds(best))
                     .withStyle(ChatFormatting.GRAY));
         }
-        Damage damage = DAMAGE.get(id);
+        Skill.Damage damage = skill.getDamage();
         if (damage != null) {
             float now = shownDamage(player, id, damage.at(proficiency));
             float best = shownDamage(player, id, damage.at(1));
-            out.add(withMax(damage.perHit ? "ac.skill_stats.damage_per_hit" : "ac.skill_stats.damage",
+            out.add(withMax(damage.perHit() ? "ac.skill_stats.damage_per_hit" : "ac.skill_stats.damage",
                     whole(now), whole(best)).withStyle(ChatFormatting.GOLD));
         }
         return out;

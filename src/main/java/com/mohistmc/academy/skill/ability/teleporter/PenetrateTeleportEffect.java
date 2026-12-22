@@ -1,11 +1,13 @@
 package com.mohistmc.academy.skill.ability.teleporter;
 
+import com.mohistmc.academy.skill.ScrollRange;
 import com.mohistmc.academy.skill.ability.LoadedRaycast;
 
 import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.teleporter.PenetrateTargeting.Destination;
+import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.world.AcademySounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -15,9 +17,13 @@ import net.minecraft.sounds.SoundSource;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 /** Final 1.12.2 wall scanner: hold a marker, tune distance with the wheel, then release. */
-public final class PenetrateTeleportEffect implements ChargingSkillEffect {
+public final class PenetrateTeleportEffect implements ChargingSkillEffect<Void> {
 
     @Override public String getId() { return "penetrate_teleport"; }
+    /** 滚轮调传送距离。 */
+    @Override public ScrollRange scrollRange(PlayerAbilityData data) {
+        return new ScrollRange(.5F, lerpf(10, 35, data.getProficiency(getId())));
+    }
     @Override public boolean appliesBaseResourceCost() { return false; }
     @Override public boolean grantsActivationProficiency() { return false; }
     @Override public int getMinChargeTicks() { return 0; }
@@ -27,32 +33,13 @@ public final class PenetrateTeleportEffect implements ChargingSkillEffect {
     @Override public boolean canStartCharging(ServerPlayer player, PlayerAbilityData data) {
         return DynamicSkillRules.enabled(getId());
     }
-    @Override public void onChargingStart(ServerPlayer player, PlayerAbilityData data) {}
 
     @Override
-    public boolean onChargingTick(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return true;
-    }
-
-    @Override public TickResult getTickResult(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return TickResult.CONTINUE;
-    }
-    @Override public boolean canRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        Destination destination = destination(player, data);
-        BlockPos pos = BlockPos.containing(destination.position());
-        return destination.available() && LoadedRaycast.isLoaded(player.serverLevel(), pos)
-                && TeleportDestinations.isSafe(player, player.serverLevel(), destination.position());
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        return tryRelease(player, data, ticks, Float.NaN);
-    }
-
-    @Override
-    public boolean tryRelease(ServerPlayer player, PlayerAbilityData data, int ticks, float releaseValue) {
-        float exp = data.getProficiency(getId());
-        Destination destination = destination(player, data, releaseValue);
+    public boolean release(SkillCast<Void> cast) {
+        ServerPlayer player = cast.player();
+        PlayerAbilityData data = cast.data();
+        float exp = cast.proficiency();
+        Destination destination = PenetrateTargeting.destination(player, data, cast.releaseValue());
         if (!destination.available()) return false;
         BlockPos pos = BlockPos.containing(destination.position());
         if (!LoadedRaycast.isLoaded(player.serverLevel(), pos)
@@ -69,18 +56,5 @@ public final class PenetrateTeleportEffect implements ChargingSkillEffect {
         return true;
     }
 
-    @Override public void onChargingRelease(ServerPlayer player, PlayerAbilityData data, int ticks) {
-        tryRelease(player, data, ticks);
-    }
-    @Override public void onChargingAbort(ServerPlayer player, PlayerAbilityData data) {}
-    @Override public void execute(ServerPlayer player, PlayerAbilityData data) {}
     @Override public int getCooldownTicks(float proficiency) { return (int) lerpf(50, 30, proficiency); }
-
-    private Destination destination(ServerPlayer player, PlayerAbilityData data) {
-        return destination(player, data, Float.NaN);
-    }
-
-    private Destination destination(ServerPlayer player, PlayerAbilityData data, float requestedDistance) {
-        return PenetrateTargeting.destination(player, data, requestedDistance);
-    }
 }
