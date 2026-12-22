@@ -4,11 +4,13 @@ import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 import com.mohistmc.academy.skill.ChargeSound;
 import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.entity.PresentationEntity;
 import com.mohistmc.academy.entity.ShieldEffectEntity;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.cast.EndReason;
+import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
@@ -98,15 +100,20 @@ public final class LightShieldEffect implements ChargingSkillEffect<LightShieldE
         }
         DynamicSkillRules.addExp(player, data, getId(), 1e-6F);
 
+        // 护盾自己的特效一直贴在正前方。1.12.2 里它只存在于客户端，这里要排除，否则每 tick 都当成碰到目标收一次钱。
         for (Entity entity : player.serverLevel().getEntities(player,
                 player.getBoundingBox().inflate(3), candidate -> candidate != player
-                        && candidate.distanceToSqr(player) <= 9 && frontal(player, candidate))) {
+                        && !(candidate instanceof PresentationEntity) && candidate.distanceToSqr(player) <= 9 && frontal(player, candidate))) {
             if (entity.invulnerableTime > 0) continue;
             float touchCp = lerpf(50, 30, state.exp);
             float touchOverload = lerpf(5, 3, state.exp);
-            if (!pay(data, touchCp, touchOverload)) continue;
-            PassiveDamageHelper.meltdownerAttack(player, data, entity, getId(), lerpf(2, 6, state.exp));
-            DynamicSkillRules.addExp(player, data, getId(), .001F);
+            if (!DynamicSkillRules.canPay(data, getId(), touchCp, touchOverload)) continue;
+            // 和纸钻一样，只有真正打中才收费、涨熟练度。插在地上的箭这类打不动的东西没有无敌帧，
+            // 否则站在它前面每 tick 都会收一次。
+            boolean hit = PassiveDamageHelper.meltdownerAttack(player, data, entity, getId(), lerpf(2, 6, state.exp));
+            // 伤害被反弹回来打死了自己，这次施法已经收尾。
+            if (!LiveSkills.contains(player, cast)) return TickResult.CONTINUE;
+            if (hit && pay(data, touchCp, touchOverload)) DynamicSkillRules.addExp(player, data, getId(), .001F);
         }
         return maintained ? TickResult.CONTINUE : TickResult.ABORT_RESOURCE;
     }

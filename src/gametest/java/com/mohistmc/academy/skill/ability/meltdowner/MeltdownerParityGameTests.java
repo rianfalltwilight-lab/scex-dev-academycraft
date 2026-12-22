@@ -239,6 +239,56 @@ public final class MeltdownerParityGameTests {
         helper.succeed();
     }
 
+    /** 护盾特效是跟着玩家走的实体，光盾不能把它、别的技能的特效或打不动的东西当成碰到的目标收钱。 */
+    @GameTest(template = EMPTY)
+    public static void lightShieldOnlyChargesForRealTargets(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        PlayerAbilityData data = meltdowner(player, "light_shield");
+        data.setProficiency("light_shield", .5F);
+        // 默认位置在出生点，别的测试的玩家也站在那里。
+        player.setPos(helper.absoluteVec(new Vec3(1.5, 30, 1.5)));
+        data.recoverAll();
+        player.setYRot(0);
+        player.setYHeadRot(0);
+        MeltdownBeamEntity otherVisual = new MeltdownBeamEntity(AcademyEntities.MELTDOWN_BEAM.get(), helper.getLevel());
+        otherVisual.setPos(player.position().add(0, 1, 2));
+        helper.getLevel().addFreshEntity(otherVisual);
+        // 插在面前地上的箭：打不动，也没有无敌帧。
+        var arrow = EntityType.ARROW.create(helper.getLevel());
+        arrow.setNoGravity(true);
+        arrow.setPos(player.position().add(0, 0, 1));
+        helper.getLevel().addFreshEntity(arrow);
+        Zombie zombie = EntityType.ZOMBIE.create(helper.getLevel());
+        zombie.setNoAi(true);
+        zombie.setPos(player.position().add(0, 0, 2));
+        try {
+            helper.assertTrue(CastFixture.start(new LightShieldEffect(), player), "Light Shield did not start");
+            float cp = data.getCurrentCp(), overload = data.getCurrentOverload();
+            for (int i = 1; i <= 10; i++) CastFixture.tick(player, i);
+            near(helper, cp - data.getCurrentCp(), 65, "CP for ten ticks of upkeep");
+            near(helper, data.getCurrentOverload() - overload, 0, "overload while touching nothing");
+            near(helper, data.getProficiency("light_shield"), .5F, "proficiency while touching nothing");
+
+            helper.getLevel().addFreshEntity(zombie);
+            cp = data.getCurrentCp();
+            CastFixture.tick(player, 11);
+            near(helper, cp - data.getCurrentCp(), 46.5F, "CP for upkeep and one touch");
+            near(helper, data.getCurrentOverload() - overload, 4, "overload for one touch");
+            helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "Light Shield did not hurt the zombie it touched");
+            helper.succeed();
+        } finally {
+            CastFixture.abort(player);
+            otherVisual.discard();
+            arrow.discard();
+            zombie.discard();
+            player.server.getPlayerList().remove(player);
+        }
+    }
+
+    private static void near(GameTestHelper helper, float actual, float expected, String what) {
+        helper.assertTrue(Math.abs(actual - expected) < .02F, what + ": expected " + expected + ", got " + actual);
+    }
+
     @GameTest(template = EMPTY)
     public static void mineRayCompletesItsFinalProgressTickAfterCpFailure(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
