@@ -13,6 +13,7 @@ import com.mohistmc.academy.skill.SkillDamageSource;
 import com.mohistmc.academy.skill.SkillEffect;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
 import com.mohistmc.academy.world.AcademySounds;
+import com.mohistmc.academy.world.effect.BeamStyle;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.world.entity.EntitySilbarn;
 import net.minecraft.server.level.ServerLevel;
@@ -114,7 +115,7 @@ public final class RayBarrageEffect implements SkillEffect, MobCastable {
             }
         }
 
-        EffectHelper.barragePreRay(level, aim.preRayFrom, point, silbarn == null ? 30 : 50);
+        EffectHelper.beam(level, BeamStyle.BARRAGE_PRE, aim.preRayFrom, point, silbarn == null ? 30 : 50);
         level.playSound(null, caster.getX(), caster.getEyeY(), caster.getZ(),
                 AcademySounds.MD_RAY_SMALL, sounds, 0.8F, 1.0F);
     }

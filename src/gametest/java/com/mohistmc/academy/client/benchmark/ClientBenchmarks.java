@@ -4,15 +4,15 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.benchmark.Bench;
 import com.mohistmc.academy.client.ChargingHudOverlay;
 import com.mohistmc.academy.client.effect.FieldEffectRenderer;
+import com.mohistmc.academy.client.effect.WorldEffectRenderer;
 import com.mohistmc.academy.client.effect.arc.ArcEffectRenderer;
 import com.mohistmc.academy.client.gate.GateWorld;
 import com.mohistmc.academy.client.gui.AbilityHudOverlay;
 import com.mohistmc.academy.client.gui.CPBarOverlay;
 import com.mohistmc.academy.client.skill.ClientSkills;
 import com.mohistmc.academy.config.ACConfig;
-import com.mohistmc.academy.entity.LegacyFieldEffectEntity;
-import com.mohistmc.academy.entity.MeltdownBeamEntity;
 import com.mohistmc.academy.network.ArcEffectPacket;
+import com.mohistmc.academy.network.BeamEffectPacket;
 import com.mohistmc.academy.network.FieldEffectPacket;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
@@ -20,14 +20,15 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.Skill;
 import com.mohistmc.academy.skill.SkillPreset;
 import com.mohistmc.academy.skill.SkillRegistry;
-import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.effect.ArcStyle;
+import com.mohistmc.academy.world.effect.BeamStyle;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -74,7 +75,7 @@ public final class ClientBenchmarks {
             new Scene("150 arcs", ClientBenchmarks::arcs).world(ArcEffectRenderer::render),
             new Scene("150 field effects", age -> fields(age, 8)).world(FieldEffectRenderer::render),
             new Scene("150 field effects behind the camera", age -> fields(age, -8)).world(FieldEffectRenderer::render),
-            new Scene("100 meltdowner beam entities", ClientBenchmarks::beams),
+            new Scene("100 meltdowner beams", ClientBenchmarks::beams),
             new Scene("mod HUD hidden, again", age -> { }).withoutHud());
     /** {@code -PbenchOnly=<文字>} 只运行名字里包含这段文字的场景。 */
     private static final List<Scene> SCENES = ALL_SCENES.stream()
@@ -114,6 +115,7 @@ public final class ClientBenchmarks {
             }
             ACConfig.Client.SHOW_HUD.set(SCENES.get(scene).showHud);
             mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.options.particles().set(ParticleStatus.ALL);
         }
         SCENES.get(scene).tick.accept(age);
         // 在计时之前截图：计时阶段会把同一效果重复画好几遍。
@@ -206,7 +208,7 @@ public final class ClientBenchmarks {
 
     private static void fields(int age, double distance) {
         if (age != 1) return;
-        int[] kinds = {LegacyFieldEffectEntity.SHOCKWAVE, LegacyFieldEffectEntity.WIND, LegacyFieldEffectEntity.PSYCHO};
+        int[] kinds = {FieldEffectPacket.SHOCKWAVE, FieldEffectPacket.WIND, FieldEffectPacket.PSYCHO};
         for (int i = 0; i < 150; i++)
             FieldEffectRenderer.accept(new FieldEffectPacket(kinds[i % 3], grid(i, distance), new Vec3(0, 1, 0), 1.5F,
                     0xFFFFFF, FieldEffectPacket.MAX_LIFE));
@@ -214,13 +216,11 @@ public final class ClientBenchmarks {
 
     private static void beams(int age) {
         if (age % 15 != 1) return;
-        Minecraft mc = Minecraft.getInstance();
+        // 只量光束本身，不算它飘出的粒子。
+        Minecraft.getInstance().options.particles().set(ParticleStatus.MINIMAL);
         for (int i = 0; i < 100; i++) {
-            MeltdownBeamEntity beam = new MeltdownBeamEntity(AcademyEntities.MELTDOWN_BEAM.get(), mc.level);
             Vec3 start = grid(i, 6);
-            beam.setPos(start.x, start.y, start.z);
-            beam.setBeam(start, new Vec3(.2, 0, 1), 30, 18);
-            mc.level.addEntity(beam);
+            WorldEffectRenderer.accept(new BeamEffectPacket(BeamStyle.MELTDOWN, start, start.add(6, 0, 30), 18));
         }
     }
 }

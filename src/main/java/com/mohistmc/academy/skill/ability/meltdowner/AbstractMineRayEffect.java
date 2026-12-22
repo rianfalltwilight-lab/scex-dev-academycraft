@@ -4,12 +4,14 @@ import com.mohistmc.academy.skill.cast.EndReason;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.core.Holder;
-import com.mohistmc.academy.entity.MeltdownBeamEntity;
 import com.mohistmc.academy.skill.ChargeSound;
 import com.mohistmc.academy.skill.ability.LoadedRaycast;
 
 import com.mohistmc.academy.config.DynamicSkillRules;
 
+import com.mohistmc.academy.world.effect.AttachedEffect;
+import com.mohistmc.academy.world.effect.AttachedEffects;
+import com.mohistmc.academy.world.effect.BeamStyle;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
@@ -32,21 +34,18 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 abstract class AbstractMineRayEffect implements ChargingSkillEffect<AbstractMineRayEffect.Drill> {
     /** 正在挖的方块和还剩多少硬度；{@code pos} 为 null 表示没对着能挖的方块。 */
     static final class Drill {
-        private final MeltdownBeamEntity beam;
+        private final AttachedEffects.Handle beam;
         private BlockPos pos;
         private BlockState state;
         private float left;
 
-        private Drill(MeltdownBeamEntity beam) { this.beam = beam; }
-
-        private void discardBeam() { if (beam != null) beam.discard(); }
+        private Drill(AttachedEffects.Handle beam) { this.beam = beam; }
     }
     protected abstract float range(); protected abstract int harvestLevel();
     protected abstract float speed(float exp); protected abstract float cpPerTick(float exp);
     protected abstract float startOverload(float exp); protected int fortuneLevel(){return 0;}
     protected abstract Holder<SoundEvent> startupSound();
-    /** {@link MeltdownBeamEntity} 的光束样式。 */
-    protected int beamStyle(){return MeltdownBeamEntity.SMALL;}
+    protected BeamStyle beamStyle(){return BeamStyle.SMALL;}
     @Override public ChargeSound chargeSound() { return ChargeSound.loop(AcademySounds.MD_MINE_LOOP, .3F); }
     @Override public boolean appliesBaseResourceCost(){return false;}
     @Override public boolean grantsActivationProficiency(){return false;}
@@ -58,9 +57,7 @@ abstract class AbstractMineRayEffect implements ChargingSkillEffect<AbstractMine
         ServerPlayer p=cast.player();
         if(!DynamicSkillRules.tryPay(cast.data(),getId(),0,startOverload(cast.proficiency())))return false;
         cast.holdOverload();
-        // Presentation is one persistent owner-following entity, matching the
-        // old client context instead of spawning overlapping network entities.
-        cast.state(new Drill(EffectHelper.startFollowingMineRay(p,beamStyle())));
+        cast.state(new Drill(AttachedEffects.start(p,new AttachedEffect.MineRay(beamStyle()))));
         p.serverLevel().playSound(null,p.getX(),p.getY(),p.getZ(),startupSound(),SoundSource.PLAYERS,.4f,1f);
         return true;
     }
@@ -112,9 +109,9 @@ abstract class AbstractMineRayEffect implements ChargingSkillEffect<AbstractMine
         if(DynamicSkillRules.destroysBlocks(level,getId())&&breakBlock(level,p,pos,state)&&!d.isDevMode())
             DynamicSkillRules.addExp(p,d,getId(),getId().endsWith("basic")?.0005f:.0003f);
     }
-    @Override public boolean release(SkillCast<Drill> cast){cast.state().discardBeam();return true;}
+    @Override public boolean release(SkillCast<Drill> cast){cast.state().beam.stop();return true;}
     @Override public void abort(SkillCast<Drill> cast,EndReason reason){
-        cast.state().discardBeam();
+        cast.state().beam.stop();
         if(!cast.data().isDevMode())cast.data().setCooldown(getId(),getCooldownTicks(cast.proficiency()));
     }
 }

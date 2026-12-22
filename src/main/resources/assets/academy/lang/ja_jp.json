@@ -315,7 +315,6 @@
   "ac.gui.loctele.err_exp": "熟練度が不足しているため、ディメンション間を転移できません。",
   "ac.gui.loctele.err_cp": "CPが不足しているため、転移できません。",
   "gui.academy.wireless.unnamed": "名称未設定",
-  "entity.academy.legacy_field_effect": "能力場エフェクト",
   "item.academy.app_about": "この端末について",
   "key.categories.academy": "AcademyCraft",
   "key.academy.skill_slot": "スキルスロット画面を開く",

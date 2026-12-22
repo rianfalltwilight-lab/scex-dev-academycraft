@@ -10,6 +10,9 @@ import net.minecraft.world.entity.LivingEntity;
  * 到时间就放，中途死亡、离开世界或技能自己放弃就取消。
  */
 public final class MobCast implements LiveSkill<LivingEntity> {
+    /** 正在收尾的那一次。这时它已经移出 {@link LiveSkills}，但技能还要取回自己存的东西。 */
+    private static MobCast ending;
+
     private final MobCastContext start;
     private final MobCastable castable;
     private final int charge;
@@ -42,7 +45,7 @@ public final class MobCast implements LiveSkill<LivingEntity> {
 
     /** 技能为这次蓄力存的东西；没有就是 null。 */
     public static <S> S state(LivingEntity caster, Class<S> type) {
-        MobCast cast = LiveSkills.get(caster, MobCast.class);
+        MobCast cast = ending != null && ending.start.caster() == caster ? ending : LiveSkills.get(caster, MobCast.class);
         return cast != null && type.isInstance(cast.state) ? type.cast(cast.state) : null;
     }
 
@@ -64,6 +67,13 @@ public final class MobCast implements LiveSkill<LivingEntity> {
 
     @Override
     public void end(LivingEntity caster, EndReason reason) {
-        if (!released) castable.mobChargeAborted(start.at(ticks));
+        if (released) return;
+        MobCast outer = ending;
+        ending = this;
+        try {
+            castable.mobChargeAborted(start.at(ticks));
+        } finally {
+            ending = outer;
+        }
     }
 }

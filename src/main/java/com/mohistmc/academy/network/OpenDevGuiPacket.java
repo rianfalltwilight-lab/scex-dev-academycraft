@@ -9,7 +9,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * 服务端→客户端：打开开发机技能树界面。
@@ -41,11 +40,5 @@ public record OpenDevGuiPacket(int typeOrdinal, int energy, int maxEnergy, Optio
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handle(OpenDevGuiPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (context.player().level().isClientSide()) com.mohistmc.academy.client.ClientPacketBridge.openDev(packet);
-        });
     }
 }

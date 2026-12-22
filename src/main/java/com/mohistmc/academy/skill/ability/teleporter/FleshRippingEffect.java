@@ -12,7 +12,9 @@ import com.mohistmc.academy.skill.cast.MobCast;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
 import com.mohistmc.academy.world.AcademySounds;
+import com.mohistmc.academy.network.BloodEffectPacket;
 import com.mohistmc.academy.world.effect.EffectHelper;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -119,15 +121,15 @@ public final class FleshRippingEffect implements ChargingSkillEffect<FleshRippin
         AcademyDamageHelper.hurt(caster, target,
                 com.mohistmc.academy.skill.SkillDamageSource.magic(caster), damage);
         int splashes = 5 + level.random.nextInt(2);
+        var drops = new ArrayList<BloodEffectPacket.Splash>();
         for (int i = 0; i < splashes; i++) {
             double theta = level.random.nextDouble() * Math.PI * 2;
             double radius = target.getBbWidth() * (.4 + level.random.nextDouble() * .1);
-            EffectHelper.bloodSplash(level,
-                    target.getX() + radius * Math.sin(theta),
-                    target.getY() + level.random.nextDouble() * target.getBbHeight(),
-                    target.getZ() + radius * Math.cos(theta),
-                    .8f + level.random.nextFloat() * .5f);
+            drops.add(new BloodEffectPacket.Splash(new Vec3(radius * Math.sin(theta),
+                    level.random.nextDouble() * target.getBbHeight(), radius * Math.cos(theta)),
+                    .8f + level.random.nextFloat() * .5f));
         }
+        EffectHelper.blood(level, target.position(), drops, List.of());
         level.playSound(null, target.getX(), target.getY(), target.getZ(),
                 AcademySounds.TP_GUTS, caster instanceof Player ? SoundSource.PLAYERS : SoundSource.HOSTILE, .6f, 1f);
     }

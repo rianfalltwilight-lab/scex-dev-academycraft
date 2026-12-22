@@ -1,6 +1,8 @@
 package com.mohistmc.academy.gametest;
 
 import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
+import com.mohistmc.academy.network.WaveRingsPacket;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -93,39 +95,31 @@ public final class VecDefenseGameTests {
     }
 
     @GameTest(template = EMPTY)
-    public static void reflectionDoesNotTargetItsOwnWaveCue(GameTestHelper helper) {
-        assertCueIsNotATarget(helper, "vec_reflection", new VecReflectionEffect());
+    public static void reflectionShowsItsWaveCue(GameTestHelper helper) {
+        assertCueIsShown(helper, "vec_reflection", new VecReflectionEffect());
     }
 
     @GameTest(template = EMPTY)
-    public static void deviationDoesNotTargetItsOwnWaveCue(GameTestHelper helper) {
-        assertCueIsNotATarget(helper, "vec_deviation", new VecDeviationEffect());
+    public static void deviationShowsItsWaveCue(GameTestHelper helper) {
+        assertCueIsShown(helper, "vec_deviation", new VecDeviationEffect());
     }
 
-    /** A cue spawns an entity beside the defender; treating it as a target would chain forever. */
-    private static void assertCueIsNotATarget(GameTestHelper helper, String skill,
-                                              com.mohistmc.academy.skill.ChargingSkillEffect effect) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
-        PlayerAbilityData data = vector(player, skill, 1, 8_000);
-        Snowball snowball = new Snowball(helper.getLevel(), player);
-        snowball.setPos(player.getX() + 1, player.getEyeY(), player.getZ());
-        helper.getLevel().addFreshEntity(snowball);
+    private static void assertCueIsShown(GameTestHelper helper, String skill,
+                                         com.mohistmc.academy.skill.ChargingSkillEffect effect) {
+        try (var session = RecheckPlayers.connect(helper)) {
+            ServerPlayer player = session.player();
+            vector(player, skill, 1, 8_000);
+            Snowball snowball = new Snowball(helper.getLevel(), player);
+            snowball.setPos(player.getX() + 1, player.getEyeY(), player.getZ());
+            helper.getLevel().addFreshEntity(snowball);
+            session.listen(WaveRingsPacket.TYPE);
 
-        CastFixture.start(effect, player);
-        for (int i = 0; i < 3; i++) CastFixture.step(player);
-
-        var cues = helper.getLevel().getEntitiesOfClass(
-                com.mohistmc.academy.entity.LegacyFieldEffectEntity.class, player.getBoundingBox().inflate(3));
-        boolean targeted = cues.stream().anyMatch(cue -> cue.getPersistentData().getBoolean(VECTOR_MARK));
-        CastFixture.abort(player);
-        if (cues.isEmpty()) {
-            helper.fail("the projectile produced no wave cue, so nothing was exercised"); return;
+            CastFixture.start(effect, player);
+            for (int i = 0; i < 3; i++) CastFixture.step(player);
+            CastFixture.abort(player);
+            helper.assertFalse(session.received(WaveRingsPacket.class).isEmpty(), skill + " showed no wave cue");
+            helper.succeed();
         }
-        if (targeted) {
-            helper.fail(skill + " took its own wave cue as a new target: cues=" + cues.size()); return;
-        }
-        helper.succeed();
     }
 
     @GameTest(template = EMPTY)

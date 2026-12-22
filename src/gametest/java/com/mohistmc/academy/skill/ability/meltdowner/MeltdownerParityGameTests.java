@@ -1,14 +1,17 @@
 package com.mohistmc.academy.skill.ability.meltdowner;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.entity.MdBallEntity;
-import com.mohistmc.academy.entity.MeltdownBeamEntity;
+import com.mohistmc.academy.entity.PlasmaOrbEntity;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.world.AcademyEntities;
+import com.mohistmc.academy.world.effect.AttachedEffect;
+import com.mohistmc.academy.world.effect.AttachedEffects;
+import com.mohistmc.academy.world.effect.BeamStyle;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -95,26 +98,22 @@ public final class MeltdownerParityGameTests {
     }
 
     @GameTest(template = EMPTY)
-    public static void mdBallKeepsItsSpawnOffsetInsteadOfOrbiting(GameTestHelper helper) {
+    public static void electronBallsAppearWithinTheLegacySpawnRange(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        MdBallEntity ball = new MdBallEntity(AcademyEntities.MD_BALL.get(), helper.getLevel())
-                .bind(player.getUUID(), 4, false);
-        if (!helper.getLevel().addFreshEntity(ball)) {
-            helper.fail("could not spawn MD ball");
-            return;
+        PlayerAbilityData data = meltdowner(player, "electron_bomb");
+        data.setDevMode(true);
+        ElectronBombEffect effect = new ElectronBombEffect();
+        for (int i = 0; i < 20; i++) helper.assertTrue(effect.executeAndReport(player, data), "Electron Bomb was rejected");
+        var balls = AttachedEffects.of(player);
+        helper.assertValueEqual(balls.size(), 20, "balls on the caster");
+        for (AttachedEffect visual : balls) {
+            Vec3 offset = ((AttachedEffect.ElectronBall) visual).offset();
+            double horizontal = offset.horizontalDistance();
+            helper.assertTrue(horizontal >= .79 && horizontal <= 1.31 && offset.y >= .39 && offset.y <= 1.81,
+                    "ball offset left the final 1.12.2 spawn range: " + offset);
         }
-        Vec3 initialOffset = ball.position().subtract(player.position());
-        for (int i = 0; i < 12; i++) ball.tick();
-        Vec3 finalOffset = ball.position().subtract(player.position());
-        if (initialOffset.distanceToSqr(finalOffset) > 1.0e-8) {
-            helper.fail("MD ball still orbits instead of retaining EntityMdBall's fixed offset");
-            return;
-        }
-        double horizontal = Math.sqrt(initialOffset.x * initialOffset.x + initialOffset.z * initialOffset.z);
-        if (horizontal < .8 || horizontal > 1.3 || initialOffset.y < .4 || initialOffset.y > 1.8) {
-            helper.fail("MD ball display offset left the final 1.12.2 spawn ranges");
-            return;
-        }
+        player.server.getPlayerList().remove(player);
+        helper.assertTrue(AttachedEffects.of(player).isEmpty(), "balls outlived their caster");
         helper.succeed();
     }
 
@@ -165,13 +164,13 @@ public final class MeltdownerParityGameTests {
                 helper.fail("Scatter Bomb could not reach its first ball cadence");
                 return;
             }
-            var balls = helper.getLevel().getEntitiesOfClass(MdBallEntity.class,
-                    player.getBoundingBox().inflate(4));
+            var balls = AttachedEffects.of(player);
             if (balls.size() != 1) {
                 helper.fail("Scatter Bomb created " + balls.size() + " balls at its first cadence, expected 1");
                 return;
             }
-            var traced = ScatterBombEffect.nearestVisibleTarget(player, balls.getFirst().position(),
+            var traced = ScatterBombEffect.nearestVisibleTarget(player,
+                    player.position().add(((AttachedEffect.ElectronBall) balls.getFirst()).offset()),
                     target.position().add(0, target.getEyeHeight(), 0));
             if (traced != target) {
                 helper.fail("Scatter Bomb auto-target ray selected "
@@ -239,7 +238,7 @@ public final class MeltdownerParityGameTests {
         helper.succeed();
     }
 
-    /** 护盾特效是跟着玩家走的实体，光盾不能把它、别的技能的特效或打不动的东西当成碰到的目标收钱。 */
+    /** 光盾不能把别的技能的光球或打不动的东西当成碰到的目标收钱。 */
     @GameTest(template = EMPTY)
     public static void lightShieldOnlyChargesForRealTargets(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -250,7 +249,7 @@ public final class MeltdownerParityGameTests {
         data.recoverAll();
         player.setYRot(0);
         player.setYHeadRot(0);
-        MeltdownBeamEntity otherVisual = new MeltdownBeamEntity(AcademyEntities.MELTDOWN_BEAM.get(), helper.getLevel());
+        PlasmaOrbEntity otherVisual = new PlasmaOrbEntity(AcademyEntities.PLASMA_ORB.get(), helper.getLevel());
         otherVisual.setPos(player.position().add(0, 1, 2));
         helper.getLevel().addFreshEntity(otherVisual);
         // 插在面前地上的箭：打不动，也没有无敌帧。
@@ -350,25 +349,12 @@ public final class MeltdownerParityGameTests {
         data.setDevMode(true);
         MineRayBasicEffect effect = new MineRayBasicEffect();
         CastFixture.start(effect, player);
-        var box = player.getBoundingBox().inflate(20);
-        var beams = helper.getLevel().getEntitiesOfClass(MeltdownBeamEntity.class, box,
-                MeltdownBeamEntity::followsPlayer);
-        if (beams.size() != 1) {
-            helper.fail("Mine Ray did not create exactly one persistent owner-following beam");
-            return;
-        }
-        MeltdownBeamEntity beam = beams.getFirst();
+        List<AttachedEffect> beam = List.of(new AttachedEffect.MineRay(BeamStyle.SMALL));
+        helper.assertValueEqual(AttachedEffects.of(player), beam, "beam after key-down");
         for (int tick = 1; tick <= 5; tick++) CastFixture.tick(player, tick);
-        if (helper.getLevel().getEntitiesOfClass(MeltdownBeamEntity.class, box,
-                MeltdownBeamEntity::followsPlayer).size() != 1) {
-            helper.fail("Mine Ray recreated/stacked its visual beam during upkeep");
-            return;
-        }
+        helper.assertValueEqual(AttachedEffects.of(player), beam, "beam during upkeep");
         CastFixture.release(effect, player, 5);
-        if (!beam.isRemoved()) {
-            helper.fail("Mine Ray left its persistent beam behind after release");
-            return;
-        }
+        helper.assertValueEqual(AttachedEffects.of(player), List.of(), "beam after release");
         helper.succeed();
     }
 }

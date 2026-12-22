@@ -4,8 +4,7 @@ import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 import com.mohistmc.academy.skill.ChargeSound;
 import com.mohistmc.academy.config.DynamicSkillRules;
-import com.mohistmc.academy.entity.PresentationEntity;
-import com.mohistmc.academy.entity.ShieldEffectEntity;
+import com.mohistmc.academy.entity.PlasmaOrbEntity;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -14,9 +13,9 @@ import com.mohistmc.academy.skill.cast.LiveSkills;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
-import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
-import com.mohistmc.academy.world.effect.EffectHelper;
+import com.mohistmc.academy.world.effect.AttachedEffect;
+import com.mohistmc.academy.world.effect.AttachedEffects;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
@@ -25,17 +24,17 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import com.mohistmc.academy.skill.AcceptedAbilityDamage;
 
-/** Server-authoritative final 1.12.2 shield surface; the entity is visual-only. */
+/** Server-authoritative final 1.12.2 shield surface. */
 public final class LightShieldEffect implements ChargingSkillEffect<LightShieldEffect.State> {
     private static final int ACTION_INTERVAL = 18;
 
     static final class State {
         final float exp;
-        final ShieldEffectEntity visual;
+        final AttachedEffects.Handle visual;
         int ticks;
         int lastAbsorb = -1000;
 
-        State(float exp, ShieldEffectEntity visual) {
+        State(float exp, AttachedEffects.Handle visual) {
             this.exp = exp;
             this.visual = visual;
         }
@@ -70,12 +69,9 @@ public final class LightShieldEffect implements ChargingSkillEffect<LightShieldE
         ServerPlayer player = cast.player();
         if (!DynamicSkillRules.tryPay(cast.data(), getId(), 0, startOverload(cast.data()))) return false;
         cast.holdOverload();
-        ShieldEffectEntity visual = new ShieldEffectEntity(
-                AcademyEntities.SHIELD_EFFECT.get(), player.serverLevel()).bind(player.getUUID());
-        player.serverLevel().addFreshEntity(visual);
         player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
                 AcademySounds.MD_SHIELD_STARTUP, SoundSource.PLAYERS, .5F, 1F);
-        cast.state(new State(cast.proficiency(), visual));
+        cast.state(new State(cast.proficiency(), AttachedEffects.start(player, new AttachedEffect.Shield())));
         return true;
     }
 
@@ -87,23 +83,11 @@ public final class LightShieldEffect implements ChargingSkillEffect<LightShieldE
         state.ticks = cast.ticks();
         float cp = lerpf(9, 4, state.exp);
         boolean maintained = pay(data, cp, 0);
-        if (player.getRandom().nextFloat() < .3F) {
-            var position = player.getEyePosition().add(player.getLookAngle()).add(
-                    player.getRandom().nextDouble() - .5,
-                    player.getRandom().nextDouble() - .5,
-                    player.getRandom().nextDouble() - .5);
-            var velocity = new net.minecraft.world.phys.Vec3(
-                    (player.getRandom().nextDouble() * 2 - 1) * .02,
-                    player.getRandom().nextDouble() * .06 - .01,
-                    (player.getRandom().nextDouble() * 2 - 1) * .02);
-            EffectHelper.meltdownMovingParticle(player.serverLevel(), position, velocity);
-        }
         DynamicSkillRules.addExp(player, data, getId(), 1e-6F);
 
-        // 护盾自己的特效一直贴在正前方。1.12.2 里它只存在于客户端，这里要排除，否则每 tick 都当成碰到目标收一次钱。
         for (Entity entity : player.serverLevel().getEntities(player,
                 player.getBoundingBox().inflate(3), candidate -> candidate != player
-                        && !(candidate instanceof PresentationEntity) && candidate.distanceToSqr(player) <= 9 && frontal(player, candidate))) {
+                        && !(candidate instanceof PlasmaOrbEntity) && candidate.distanceToSqr(player) <= 9 && frontal(player, candidate))) {
             if (entity.invulnerableTime > 0) continue;
             float touchCp = lerpf(50, 30, state.exp);
             float touchOverload = lerpf(5, 3, state.exp);
@@ -127,7 +111,7 @@ public final class LightShieldEffect implements ChargingSkillEffect<LightShieldE
     @Override public void abort(SkillCast<State> cast, EndReason reason) { finishAndCooldown(cast); }
 
     private static void finishAndCooldown(SkillCast<State> cast) {
-        cast.state().visual.discard();
+        cast.state().visual.stop();
         cast.player().addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
         if (!cast.data().isDevMode()) {
             cast.data().setCooldown("light_shield", (int) lerpf(2 * cast.ticks(), cast.ticks(), cast.state().exp));

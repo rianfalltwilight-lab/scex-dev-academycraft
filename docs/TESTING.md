@@ -47,6 +47,14 @@ written back and compared with `src/test/resources/golden/player_saves.txt`. Tha
 change together with `PlayerAbilityDataCodec.DATA_VERSION` and a migration
 (`ACADEMY_SAVES_OUT=<file>` writes a new one).
 
+## Looking at effects
+
+`./gradlew runClientVfxGate` creates a world, plays every effect preview and every effect that follows
+a caster, saves five frames of each and exits (`-PvfxOnly=<prefix>` narrows the run). To compare two
+builds, run both with their own `-PacceptanceRunRoot=<folder>` and look at the frames side by side:
+a saved file proves nothing by itself. Randomly placed parts (arcs, rays of a barrage, particles)
+differ between runs. In game, `/academy debug vfx <name>` plays one preview.
+
 ## Benchmarks
 
 `./gradlew runServerBenchmark` and `./gradlew runClientBenchmark` create their own worlds, append
@@ -58,6 +66,7 @@ Timings vary between runs and machines, so compare two builds on the same machin
 `.java` 源码的文字，应当测行为，或在 `ArchitectureRulesTest` 里加一条规则。GameTest 必须全部通过。
 持续技能的收尾结果和 `skill_lifecycle.txt` 逐行比较，有意改动时用 `ACADEMY_GOLDEN_OUT` 重新生成并逐条说明差别。
 玩家存档同样和 `player_saves.txt` 逐行比较；只有提高存档版本并写好迁移时才能改它。
+特效改动用 `runClientVfxGate` 给新旧两版各截一套图，再并排看；存下了图片不代表画面正确。
 正式 JAR 不含测试代码，需要自动操作游戏的打包验收改用 `acceptanceJar` 生成的 `-acceptance` JAR，
 该文件不得发布。性能基准只在同一台机器上前后对比。
 发布记录必须分别标注单元测试、GameTest、开发客户端门禁、正式 JAR 门禁和外部黑盒验收，

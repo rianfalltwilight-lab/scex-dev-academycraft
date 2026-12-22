@@ -6,7 +6,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Caster-only 1.0.7 coordinate-projection trail. */
 public record TeleporterTrailPacket(double startX, double startY, double startZ,
@@ -25,21 +24,11 @@ public record TeleporterTrailPacket(double startX, double startY, double startZ,
 
     @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 
-    public static void handle(TeleporterTrailPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if ((packet.kind == THREATENING || packet.kind == SHIFT) && packet.finite()
-                    && packet.distanceSqr() <= 128 * 128) {
-                com.mohistmc.academy.client.ClientPacketBridge.teleporterTrail(packet);
-            }
-        });
-    }
 
-    private boolean finite() {
-        return Double.isFinite(startX) && Double.isFinite(startY) && Double.isFinite(startZ)
-                && Double.isFinite(endX) && Double.isFinite(endY) && Double.isFinite(endZ);
-    }
-
-    private double distanceSqr() {
-        double x=endX-startX,y=endY-startY,z=endZ-startZ;return x*x+y*y+z*z;
+    /** 坐标都是正常数字，而且不超过 128 格。 */
+    public boolean valid() {
+        double x = endX - startX, y = endY - startY, z = endZ - startZ, lengthSqr = x * x + y * y + z * z;
+        return (kind == THREATENING || kind == SHIFT) && Double.isFinite(startX + startY + startZ)
+                && Double.isFinite(lengthSqr) && lengthSqr <= 128 * 128;
     }
 }

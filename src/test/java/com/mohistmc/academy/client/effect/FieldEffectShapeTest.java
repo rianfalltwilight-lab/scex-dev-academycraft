@@ -1,11 +1,11 @@
 package com.mohistmc.academy.client.effect;
 
-import static com.mohistmc.academy.entity.LegacyFieldEffectEntity.JET;
-import static com.mohistmc.academy.entity.LegacyFieldEffectEntity.PSYCHO;
-import static com.mohistmc.academy.entity.LegacyFieldEffectEntity.SHOCKWAVE;
-import static com.mohistmc.academy.entity.LegacyFieldEffectEntity.TETHER;
-import static com.mohistmc.academy.entity.LegacyFieldEffectEntity.WAVE;
-import static com.mohistmc.academy.entity.LegacyFieldEffectEntity.WIND;
+import static com.mohistmc.academy.network.FieldEffectPacket.JET;
+import static com.mohistmc.academy.network.FieldEffectPacket.PSYCHO;
+import static com.mohistmc.academy.network.FieldEffectPacket.SHOCKWAVE;
+import static com.mohistmc.academy.network.FieldEffectPacket.TETHER;
+import static com.mohistmc.academy.network.FieldEffectPacket.WAVE;
+import static com.mohistmc.academy.network.FieldEffectPacket.WIND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

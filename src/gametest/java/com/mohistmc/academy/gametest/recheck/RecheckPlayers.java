@@ -7,10 +7,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 /** A real ServerPlayer with the production login/remove event path; never overrides hurt/die/tick. */
 public final class RecheckPlayers {
@@ -51,9 +54,24 @@ public final class RecheckPlayers {
         public Connection connection() { return connection; }
         /** 取走并返回到目前为止发给这个玩家的所有包。 */
         public java.util.List<Object> drainPackets() {
+            // 服务端把一个 tick 里的包攒到最后才写出去。
+            connection.flushChannel();
             var sent = new java.util.ArrayList<Object>();
             for (Object message; (message = channel.readOutbound()) != null; ) sent.add(message);
             return sent;
+        }
+        /** 从现在起记录这几种消息，并让玩家的视野移到当前位置，和真正走过来一样。 */
+        public void listen(CustomPacketPayload.Type<?>... types) {
+            var channels = ChannelAttributes.getOrCreateAdHocChannels(connection);
+            for (var type : types) channels.add(type.id());
+            player.serverLevel().getChunkSource().move(player);
+            drainPackets();
+        }
+        /** 取走到目前为止收到的消息，只返回这一种。 */
+        public <T extends CustomPacketPayload> java.util.List<T> received(Class<T> type) {
+            return drainPackets().stream().filter(ClientboundCustomPayloadPacket.class::isInstance)
+                    .map(packet -> ((ClientboundCustomPayloadPacket) packet).payload())
+                    .filter(type::isInstance).map(type::cast).toList();
         }
         @Override public void close() {
             if (closed) return;

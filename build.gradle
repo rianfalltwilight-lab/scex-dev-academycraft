@@ -45,12 +45,17 @@ base {
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-// GameTest、客户端自动检查和性能基准。开发运行时它们和主代码合为同一个模组，
-// 发布 JAR 里不包含。
+// client：渲染、界面、音效和按键。它能用主代码，主代码编译时看不到它，专用服务端也就不会误加载。
+// gametest：GameTest、客户端自动检查和性能基准，发布 JAR 里不包含。
+// 开发运行时三者合为同一个模组。
 sourceSets {
-    gametest {
+    client {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+    gametest {
+        compileClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.client.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.main.runtimeClasspath
     }
 }
 
@@ -183,6 +188,7 @@ neoForge {
         // multi mod projects should define one per mod
         "${mod_id}" {
             sourceSet(sourceSets.main)
+            sourceSet(sourceSets.client)
             sourceSet(sourceSets.gametest)
         }
     }
@@ -238,6 +244,7 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+neoForge.addModdingDependenciesTo(sourceSets.client)
 neoForge.addModdingDependenciesTo(sourceSets.gametest)
 
 dependencies {
@@ -247,8 +254,8 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
-    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    clientCompileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    clientCompileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
     // Opt in for client integration gates with -PwithJei=true. Keeping JEI off
     // the default runtime also proves dedicated servers can load AcademyCraft
     // without this optional client mod.
@@ -297,8 +304,8 @@ tasks.named('test', Test).configure {
 // Opt-in adversarial runtime probes. These classes never enter the release JAR.
 sourceSets {
     auditTest {
-        compileClasspath += sourceSets.main.output + sourceSets.gametest.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.gametest.output + sourceSets.main.runtimeClasspath
+        compileClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.gametest.output + sourceSets.client.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.client.output + sourceSets.gametest.output + sourceSets.main.runtimeClasspath
     }
 }
 // 发布 JAR 加上 GameTest 和自动检查，只用于打包后的客户端/服务端验收，不发布。
@@ -345,10 +352,10 @@ tasks.register('auditTestJar', Jar) {
 
 // NeoForge loads each mod as a Java module: a probe cannot share a package with the release mod.
 tasks.register('verifyAuditPackageIsolation') {
-    dependsOn tasks.named('classes'), tasks.named('auditTestClasses')
+    dependsOn tasks.named('classes'), tasks.named('clientClasses'), tasks.named('auditTestClasses')
     // Resolve the class dirs at configuration time: the configuration cache forbids touching
     // `sourceSets` (a project property) from inside doLast.
-    def mainClassDirs = sourceSets.main.output.classesDirs
+    def mainClassDirs = files(sourceSets.main.output.classesDirs, sourceSets.client.output.classesDirs)
     def auditClassDirs = sourceSets.auditTest.output.classesDirs
     inputs.files(mainClassDirs, auditClassDirs)
     doLast {
@@ -457,6 +464,7 @@ tasks.named('processResources').configure { dependsOn tasks.named('generateLegac
 
 // License and provenance must travel with the binary, not only the source tree.
 tasks.named('jar', Jar).configure {
+    from sourceSets.client.output
     from('LICENSE') { into '' }
     from('NOTICE') { into '' }
     from('README.md') { into '' }
@@ -537,5 +545,5 @@ idea {
 }
 
 // Matrix transform regression compares the real Minecraft baked-model transform.
-sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
-sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+sourceSets.test.compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.client.output + sourceSets.main.runtimeClasspath

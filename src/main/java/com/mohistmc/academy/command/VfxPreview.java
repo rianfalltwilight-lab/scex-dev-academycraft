@@ -1,7 +1,9 @@
 package com.mohistmc.academy.command;
 
+import com.mohistmc.academy.network.BloodEffectPacket;
 import com.mohistmc.academy.world.effect.ArcEffects;
 import com.mohistmc.academy.world.effect.ArcStyle;
+import com.mohistmc.academy.world.effect.BeamStyle;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +14,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Plays one effect side-on in front of a player, for looking at presentation without casting.
  * The {@code field_} entries are the wind, mind-force, ring, jet and intensify effects.
+ * Effects that follow a caster until told to stop are not here; cast the skill instead.
  */
 public final class VfxPreview {
     public static final int LIFE = 60;
@@ -43,6 +46,17 @@ public final class VfxPreview {
                 EffectHelper.jetMesh(viewer.serverLevel(), centre, to));
         EFFECTS.put("field_intensify", (viewer, centre, from, to) ->
                 ArcEffects.intensify(viewer.serverLevel(), centre.subtract(0, 1, 0), null));
+        for (BeamStyle style : BeamStyle.values())
+            EFFECTS.put("beam_" + style.name().toLowerCase(java.util.Locale.ROOT), (viewer, centre, from, to) ->
+                    EffectHelper.beam(viewer.serverLevel(), style, from, to, BeamStyle.LIFE));
+        EFFECTS.put("beam_barrage", (viewer, centre, from, to) ->
+                EffectHelper.barrageFan(viewer.serverLevel(), centre.subtract(0, 1, 0), 0, 0));
+        EFFECTS.put("blood_splash", (viewer, centre, from, to) -> EffectHelper.blood(viewer.serverLevel(), centre,
+                List.of(new BloodEffectPacket.Splash(Vec3.ZERO, 1.5F)), List.of()));
+        EFFECTS.put("blood_spray", (viewer, centre, from, to) -> EffectHelper.blood(viewer.serverLevel(), centre, List.of(),
+                List.of(new BloodEffectPacket.Stain(Vec3.ZERO, viewer.getDirection().getOpposite(), 0))));
+        EFFECTS.put("wave_rings", (viewer, centre, from, to) ->
+                EffectHelper.waveRings(viewer.serverLevel(), centre, viewer.getLookAngle(), 3, 1.5));
     }
 
     private VfxPreview() {}

@@ -7,14 +7,14 @@ import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 
-import com.mohistmc.academy.entity.MeltdownBeamEntity;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.cast.EndReason;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
-import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
+import com.mohistmc.academy.world.effect.BeamStyle;
+import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -68,7 +68,7 @@ public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCas
  /** 蓄力时减速并冒出粒子；玩家和怪物共用。 */
  private static void charging(ServerLevel level,LivingEntity caster,int ticks){
   applyChargeSlow(caster,ticks);
-  if((ticks&1)==0)com.mohistmc.academy.world.effect.EffectHelper.meltdownBurst(level,caster.getX(),caster.getY()+.8,caster.getZ(),3,.7);
+  if((ticks&1)==0)EffectHelper.meltdownBurst(level,caster.getX(),caster.getY()+.8,caster.getZ(),3,.7);
  }
  private void fire(ServerPlayer player,PlayerAbilityData data,int charge){
   float exp=data.getProficiency(getId()),rate=lerpf(.8f,1.2f,(charge-20)/20f);
@@ -112,8 +112,7 @@ public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCas
   }
 
   double visualLength=Math.min(30,stopDistance);
-  MeltdownBeamEntity beam=new MeltdownBeamEntity(AcademyEntities.MELTDOWN_BEAM.get(),level);
-  beam.setPos(start.x,start.y,start.z);beam.setBeam(start,dir,visualLength);level.addFreshEntity(beam);
+  EffectHelper.beam(level,BeamStyle.MELTDOWN,start,start.add(dir.scale(visualLength)),BeamStyle.LIFE);
   level.playSound(null,caster.getX(),caster.getY(),caster.getZ(),AcademySounds.MD_MELTDOWNER,
           caster instanceof Player?SoundSource.PLAYERS:SoundSource.HOSTILE,.5f,1f);
   if(mayDestroyBlocks)destroyCylinder(level,caster,start,dir,radius,energy,stopDistance);
@@ -166,8 +165,7 @@ public final class MeltdownerEffect implements ChargingSkillEffect<Void>, MobCas
   // from the reflection point, even when it did not acquire a living target.
   double distance=attacker.getEyePosition().distanceTo(reflector.getEyePosition());
   Vec3 visualStart=attacker.getEyePosition().add(attackerLook.normalize().scale(distance));
-  MeltdownBeamEntity reflectedBeam=new MeltdownBeamEntity(AcademyEntities.MELTDOWN_BEAM.get(),level);
-  reflectedBeam.setPos(visualStart.x,visualStart.y,visualStart.z);reflectedBeam.setBeam(visualStart,direction,10);level.addFreshEntity(reflectedBeam);
+  EffectHelper.beam(level,BeamStyle.MELTDOWN,visualStart,visualStart.add(direction.scale(10)),BeamStyle.LIFE);
  }
  private static void applyChargeSlow(LivingEntity player,int ticks){var movement=player.getAttribute(Attributes.MOVEMENT_SPEED);if(movement==null)return;movement.removeModifier(CHARGE_SLOW);double scale=Math.clamp((100-ticks)/100d,0d,1d);movement.addTransientModifier(new AttributeModifier(CHARGE_SLOW,scale-1d,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));}
  private static void clearChargeSlow(LivingEntity player){var movement=player.getAttribute(Attributes.MOVEMENT_SPEED);if(movement!=null)movement.removeModifier(CHARGE_SLOW);}

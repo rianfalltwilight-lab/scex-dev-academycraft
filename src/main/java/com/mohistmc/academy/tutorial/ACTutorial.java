@@ -1,25 +1,16 @@
 package com.mohistmc.academy.tutorial;
 
 import com.mohistmc.academy.AcademyCraft;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * 教程条目 —— 内容从 assets/academy/tutorials/{lang}/{id}.md 加载。
+ * 教程条目。标题和正文在 assets/academy/tutorials/{lang}/{id}.md，只有客户端会读。
  */
 public class ACTutorial {
-
-    private static final Map<String, String> CONTENT_CACHE = new ConcurrentHashMap<>();
 
     public enum Tag {
         CRAFT, SMELT, VIEW;
@@ -58,66 +49,6 @@ public class ACTutorial {
 
     public List<ViewGroup> getPreview() {
         return previewHandlers;
-    }
-
-    public String getContent() {
-        String lang = Minecraft.getInstance().getLanguageManager().getSelected();
-        return CONTENT_CACHE.computeIfAbsent(lang + "\u0000" + id, ignored -> loadContent(lang));
-    }
-
-    public static void clearContentCache() {
-        CONTENT_CACHE.clear();
-    }
-
-    private String loadContent(String lang) {
-        final String unknown = "![title]\n" + id + "\n![brief]\nTutorial resource unavailable\n![content]\n"
-                + "## Tutorial unavailable\nThe tutorial resource could not be loaded. Try reloading resources or reinstalling the mod.";
-        try {
-            String s = readMd(lang);
-            // Traditional Chinese reads the Simplified pages before falling back to English.
-            if (s == null && ("zh_tw".equals(lang) || "zh_hk".equals(lang))) s = readMd("zh_cn");
-            if (s == null) s = readMd("en_us");
-            return s == null ? unknown : s;
-        } catch (Exception e) {
-            return unknown;
-        }
-    }
-
-    private String readMd(String lang) {
-        try {
-            Optional<Resource> opt = Minecraft.getInstance().getResourceManager()
-                    .getResource(ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "tutorials/" + lang + "/" + id + ".md"));
-            if (opt.isEmpty()) return null;
-            try (InputStream in = opt.get().open()) {
-                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            }
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /** 解析 ![title] 段 */
-    public String getTitle() {
-        String raw = getContent();
-        int i1 = raw.indexOf("![title]"), i2 = raw.indexOf("![brief]");
-        if (i1 == -1 || i2 == -1 || i1 >= i2) return id;
-        return raw.substring(i1 + 8, i2).trim();
-    }
-
-    /** 解析 ![brief] 段 */
-    public String getBrief() {
-        String raw = getContent();
-        int i1 = raw.indexOf("![brief]"), i2 = raw.indexOf("![content]");
-        if (i1 == -1 || i2 == -1 || i1 >= i2) return "";
-        return raw.substring(i1 + 8, i2).trim();
-    }
-
-    /** 解析 ![content] 段 */
-    public String getContentText() {
-        String raw = getContent();
-        int i = raw.indexOf("![content]");
-        if (i == -1) return raw;
-        return raw.substring(i + 10);
     }
 
     public boolean isActivated(Player player) {

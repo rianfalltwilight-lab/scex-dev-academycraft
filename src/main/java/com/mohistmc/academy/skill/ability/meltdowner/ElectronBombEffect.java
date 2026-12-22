@@ -8,7 +8,6 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
 import com.mohistmc.academy.config.DynamicSkillRules;
-import com.mohistmc.academy.entity.MdBallEntity;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
@@ -17,7 +16,6 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
 import com.mohistmc.academy.skill.cast.ServerScoped;
 import com.mohistmc.academy.skill.passive.PassiveDamageHelper;
-import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.AcademySounds;
 import com.mohistmc.academy.world.effect.EffectHelper;
 import java.util.ArrayList;
@@ -43,28 +41,29 @@ import org.jetbrains.annotations.Nullable;
 public final class ElectronBombEffect implements SkillEffect, MobCastable {
     private static final double RANGE = 15;
 
-    private static final class Ball {
+    /** 放出去还没射完的一颗。 */
+    private static final class Shot {
         final UUID owner;
         /** Non-null for a mob caster; the entry lives at most 20 ticks and leaves with its owner. */
         final @Nullable LivingEntity mob;
         /** The mob's aim target, re-aimed at fire time like the player's recomputed look. */
         final @Nullable LivingEntity target;
-        final MdBallEntity visual;
+        final MdBalls.Ball ball;
         final float proficiency;
         int remaining;
         boolean fired;
 
-        Ball(LivingEntity caster, @Nullable LivingEntity target, int life, float proficiency, MdBallEntity visual) {
+        Shot(LivingEntity caster, @Nullable LivingEntity target, float proficiency) {
             owner = caster.getUUID();
             mob = caster instanceof ServerPlayer ? null : caster;
             this.target = target;
-            remaining = life;
             this.proficiency = proficiency;
-            this.visual = visual;
+            remaining = proficiency >= .8f ? 5 : 20;
+            ball = new MdBalls.Ball(caster, remaining, false);
         }
     }
 
-    private static final List<Ball> BALLS = ServerScoped.track(new ArrayList<>());
+    private static final List<Shot> SHOTS = ServerScoped.track(new ArrayList<>());
 
     @Override public String getId() { return "electron_bomb"; }
     @Override public boolean appliesBaseResourceCost() { return false; }
@@ -83,87 +82,69 @@ public final class ElectronBombEffect implements SkillEffect, MobCastable {
     public boolean executeAndReport(ServerPlayer player, PlayerAbilityData data) {
         if (!canActivate(player, data)) return false;
         float proficiency = data.getProficiency(getId());
-        MdBallEntity visual = spawnBall(player, player.serverLevel(), proficiency);
-        if (visual == null) return false;
-        if (!DynamicSkillRules.tryPay(data, getId(), cp(data), overload(data))) {
-            visual.discard();
-            return false;
-        }
+        if (!DynamicSkillRules.tryPay(data, getId(), cp(data), overload(data))) return false;
         DynamicSkillRules.addExp(player, data, getId(), .005f);
-        BALLS.add(new Ball(player, null, visual.lifetime(), proficiency, visual));
+        SHOTS.add(new Shot(player, null, proficiency));
         return true;
     }
 
     /** Mob cast: same ball and delayed ray, no CP or exp; damage goes through AcademyDamageHelper. */
     @Override
     public boolean mobCast(MobCastContext context) {
-        MdBallEntity visual = spawnBall(context.caster(), context.level(), context.proficiency());
-        if (visual == null) return false;
-        BALLS.add(new Ball(context.caster(), context.target(), visual.lifetime(), context.proficiency(), visual));
+        SHOTS.add(new Shot(context.caster(), context.target(), context.proficiency()));
         return true;
     }
 
     @Override public int mobCooldownTicks(float proficiency) { return getCooldownTicks(proficiency); }
 
-    private static @Nullable MdBallEntity spawnBall(LivingEntity caster, ServerLevel level, float proficiency) {
-        int life = proficiency >= .8f ? 5 : 20;
-        MdBallEntity visual = new MdBallEntity(AcademyEntities.MD_BALL.get(), level)
-                .bind(caster.getUUID(), 0, false, life);
-        return level.addFreshEntity(visual) ? visual : null;
-    }
-
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post event) {
-        Iterator<Ball> iterator = BALLS.iterator();
+        Iterator<Shot> iterator = SHOTS.iterator();
         while (iterator.hasNext()) {
-            Ball ball = iterator.next();
-            LivingEntity caster = ball.mob != null ? ball.mob
-                    : event.getServer().getPlayerList().getPlayer(ball.owner);
-            if (caster == null || !caster.isAlive() || caster.level() != ball.visual.level()
-                    || (ball.mob != null && ball.mob.isRemoved())
+            Shot shot = iterator.next();
+            LivingEntity caster = shot.mob != null ? shot.mob
+                    : event.getServer().getPlayerList().getPlayer(shot.owner);
+            if (caster == null || !caster.isAlive() || caster.level() != shot.ball.level()
+                    || (shot.mob != null && shot.mob.isRemoved())
                     || (caster instanceof ServerPlayer player && AbilityInterferenceService.isInterfered(player))) {
-                ball.visual.discard();
-                iterator.remove();
-                continue;
-            }
-            if (ball.visual.isRemoved()) {
+                shot.ball.discard();
                 iterator.remove();
                 continue;
             }
 
-            ball.remaining--;
+            shot.remaining--;
             // EntityMdBall invoked its callback at life - 2, then remained for
             // the final two ticks. The five-tick mastery variant fires at 3.
-            if (!ball.fired && ball.remaining == 2) {
-                fire(caster, ball);
-                ball.fired = true;
+            if (!shot.fired && shot.remaining == 2) {
+                fire(caster, shot);
+                shot.fired = true;
             }
-            if (ball.remaining <= 0) {
-                ball.visual.discard();
+            if (shot.remaining <= 0) {
+                shot.ball.discard();
                 iterator.remove();
             }
         }
     }
 
-    private static void fire(LivingEntity caster, Ball ball) {
-        ServerLevel level = (ServerLevel) ball.visual.level();
-        Vec3 from = ball.visual.position();
-        Vec3 destination = lookingDestination(caster, level, aim(caster, ball.target), RANGE);
+    private static void fire(LivingEntity caster, Shot shot) {
+        ServerLevel level = (ServerLevel) shot.ball.level();
+        Vec3 from = shot.ball.position();
+        Vec3 destination = lookingDestination(caster, level, aim(caster, shot.target), RANGE);
         Entity hit = firstEntity(caster, level, from, destination);
         if (hit != null) {
             if (caster instanceof ServerPlayer player) {
                 PlayerAbilityData data = player.getData(AcademyAttachments.PLAYER_ABILITY);
                 PassiveDamageHelper.meltdownerAttack(player, data, hit, "electron_bomb",
-                        lerpf(6, 12, ball.proficiency));
+                        lerpf(6, 12, shot.proficiency));
             } else {
                 AcademyDamageHelper.hurt(caster, hit, SkillDamageSource.attack(caster),
-                        DynamicSkillRules.damage("electron_bomb", lerpf(6, 12, ball.proficiency)));
+                        DynamicSkillRules.damage("electron_bomb", lerpf(6, 12, shot.proficiency)));
             }
         }
 
         // EBContextC recomputed the player's looking destination and did not
         // shorten the client ray to the server-side ball obstruction.
-        EffectHelper.mdRaySmall(level, from, destination, 14);
+        EffectHelper.mdRaySmall(level, from, destination);
         level.playSound(null, from.x, from.y, from.z, AcademySounds.MD_RAY_SMALL,
                 caster instanceof ServerPlayer ? SoundSource.PLAYERS : SoundSource.HOSTILE, .5f, 1f);
     }
@@ -211,7 +192,6 @@ public final class ElectronBombEffect implements SkillEffect, MobCastable {
         Entity nearest = null;
         for (Entity candidate : level.getEntities(caster,
                 new AABB(from, destination).inflate(1), candidate -> candidate != caster
-                        && !(candidate instanceof MdBallEntity)
                         && candidate.isAlive() && candidate.isPickable())) {
             var intercept = candidate.getBoundingBox().inflate(.3).clip(from, destination);
             if (intercept.isEmpty()) continue;

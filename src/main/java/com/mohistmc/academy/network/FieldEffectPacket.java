@@ -7,11 +7,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** One glowing-ribbon shape (ring, gust, tether, jet) for the client to draw while it fades. */
 public record FieldEffectPacket(int kind, Vec3 position, Vec3 direction, float size, int color, int life)
         implements CustomPacketPayload {
+    public static final int SHOCKWAVE = 1, WAVE = 2, WIND = 3, PSYCHO = 4, TETHER = 5, JET = 6;
     public static final int MAX_LIFE = 100;
     public static final float MIN_SIZE = .05F, MAX_SIZE = 32F;
 
@@ -20,29 +20,18 @@ public record FieldEffectPacket(int kind, Vec3 position, Vec3 direction, float s
     public static final StreamCodec<ByteBuf, FieldEffectPacket> STREAM_CODEC = StreamCodec.ofMember(
             (p, b) -> {
                 b.writeByte(p.kind);
-                b.writeDouble(p.position.x).writeDouble(p.position.y).writeDouble(p.position.z);
-                b.writeFloat((float) p.direction.x).writeFloat((float) p.direction.y).writeFloat((float) p.direction.z);
+                WireVec3.writePosition(b, p.position);
+                WireVec3.writeOffset(b, p.direction);
                 b.writeFloat(p.size);
                 b.writeInt(p.color);
                 b.writeByte(p.life);
             },
-            b -> {
-                int kind = b.readUnsignedByte();
-                Vec3 position = new Vec3(b.readDouble(), b.readDouble(), b.readDouble());
-                Vec3 direction = new Vec3(b.readFloat(), b.readFloat(), b.readFloat());
-                float size = b.readFloat();
-                if (!Double.isFinite(position.lengthSqr() + direction.lengthSqr()) || !Float.isFinite(size))
-                    throw new IllegalArgumentException("Non-finite field effect");
-                return new FieldEffectPacket(kind, position, direction, Mth.clamp(size, MIN_SIZE, MAX_SIZE),
-                        b.readInt(), Mth.clamp(b.readUnsignedByte(), 1, MAX_LIFE));
-            });
+            b -> new FieldEffectPacket(b.readUnsignedByte(), WireVec3.readPosition(b), WireVec3.readOffset(b),
+                    Mth.clamp(WireVec3.readFinite(b), MIN_SIZE, MAX_SIZE), b.readInt(),
+                    Mth.clamp(b.readUnsignedByte(), 1, MAX_LIFE)));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handle(FieldEffectPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> com.mohistmc.academy.client.ClientPacketBridge.field(packet));
     }
 }
