@@ -1,18 +1,12 @@
 package com.mohistmc.academy.world.block;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.capabilities.Capabilities;
-
-/** Comparator output of a machine: its stored energy (through its FE face), 0..15 like a container. */
+/** 比较器读机器时的输出：蓄能比例换成 0–15，和箱子一样，只要不是空的就至少是 1。 */
 public final class MachineComparator {
     private MachineComparator() {}
 
-    public static int signal(Level level, BlockPos pos) {
-        var energy = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, null);
-        if (energy == null) return 0;
-        int max = energy.getMaxEnergyStored(), stored = energy.getEnergyStored();
-        if (max <= 0 || stored <= 0) return 0;
-        return 1 + (int) Math.floor(14.0 * Math.min(stored, max) / max);
+    public static int signal(double stored, double max) {
+        double energy = Math.floor(stored), full = Math.floor(max);
+        if (!(energy > 0) || !(full > 0)) return 0;
+        return energy >= full ? 15 : 1 + (int) (14 * energy / full);
     }
 }

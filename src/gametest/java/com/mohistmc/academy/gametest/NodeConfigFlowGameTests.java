@@ -1,14 +1,15 @@
 package com.mohistmc.academy.gametest;
 
+import com.mohistmc.academy.world.block.NodeType;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.network.*;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.entity.NodeBasicBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
-import com.mohistmc.academy.world.menu.NodeBasicMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import com.mohistmc.academy.world.menu.PhaseGenMenu;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Proxy;
@@ -50,14 +51,14 @@ public final class NodeConfigFlowGameTests {
         require("密钥-Alpha42".equals(f.node.getPassword()), "password was not committed");
         CompoundTag saved = new CompoundTag();
         f.node.saveAdditional(saved, h.getLevel().registryAccess());
-        var restored = new NodeBasicBlockEntity(f.node.getBlockPos(), f.node.getBlockState());
+        var restored = new NodeBlockEntity(f.node.getBlockPos(), f.node.getBlockState());
         restored.loadAdditional(saved, h.getLevel().registryAccess());
         require(name.equals(restored.getNodeName()) && "密钥-Alpha42".equals(restored.getPassword()),
                 "name/password changed at disk NBT boundary");
         CompoundTag publicTag = f.node.getUpdateTag(h.getLevel().registryAccess());
         require(name.equals(publicTag.getString("node_name")), "public update did not carry accepted name");
         require(!publicTag.contains("node_pass") && !publicTag.contains("password"), "public update leaked password");
-        var mirror = new NodeBasicBlockEntity(f.node.getBlockPos(), f.node.getBlockState());
+        var mirror = new NodeBlockEntity(f.node.getBlockPos(), f.node.getBlockState());
         mirror.loadAdditional(publicTag, h.getLevel().registryAccess());
         require(name.equals(mirror.getNodeName()), "public update receiver reverted accepted name to Unnamed");
         var reopened = nodeMenu(f.player, f.node.getBlockPos(), 52);
@@ -84,7 +85,7 @@ public final class NodeConfigFlowGameTests {
         f.node.setPassword("Alpha");
         BlockPos otherPos = f.node.getBlockPos().west(2);
         h.getLevel().setBlock(otherPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        var original = (NodeBasicBlockEntity) h.getLevel().getBlockEntity(otherPos);
+        var original = (NodeBlockEntity) h.getLevel().getBlockEntity(otherPos);
         require(WirelessSystem.linkGenerator(h.getLevel(), original, f.generator, false, ""), "original link fixture failed");
         var menu = phaseMenu(f.player, f.generator.getBlockPos(), 61);
         f.player.containerMenu = menu;
@@ -150,13 +151,13 @@ public final class NodeConfigFlowGameTests {
         h.succeed();
     }
 
-    private record Fixture(ServerPlayer player, NodeBasicBlockEntity node, PhaseGenBlockEntity generator) {}
+    private record Fixture(ServerPlayer player, NodeBlockEntity node, PhaseGenBlockEntity generator) {}
     private static Fixture fixture(GameTestHelper h) {
         var level = h.getLevel();
         BlockPos pos = h.absolutePos(new BlockPos(3, 1, 3));
         level.setBlock(pos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(pos.east(2), AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        var node = (NodeBasicBlockEntity) level.getBlockEntity(pos);
+        var node = (NodeBlockEntity) level.getBlockEntity(pos);
         var player = h.makeMockServerPlayerInLevel();
         player.setPos(pos.getX()+.5, pos.getY()+.5, pos.getZ()+.5);
         node.setOwnerUUID(player.getUUID());
@@ -166,9 +167,9 @@ public final class NodeConfigFlowGameTests {
         ConnectToNodePacket.handle(new ConnectToNodePacket(menu.nextActionToken(), f.generator.getBlockPos(),
                 f.node.getBlockPos(), Optional.of(password)), context(f.player));
     }
-    private static NodeBasicMenu nodeMenu(ServerPlayer p, BlockPos pos, int id) {
+    private static NodeMenu nodeMenu(ServerPlayer p, BlockPos pos, int id) {
         var buf = new FriendlyByteBuf(Unpooled.buffer()).writeBlockPos(pos);
-        try { return new NodeBasicMenu(id, p.getInventory(), buf); } finally { buf.release(); }
+        try { return new NodeMenu(NodeType.BASIC, id, p.getInventory(), buf); } finally { buf.release(); }
     }
     private static PhaseGenMenu phaseMenu(ServerPlayer p, BlockPos pos, int id) {
         var buf = new FriendlyByteBuf(Unpooled.buffer()).writeBlockPos(pos);

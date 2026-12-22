@@ -11,7 +11,7 @@ import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyFluids;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.DevMachineBase;
+import com.mohistmc.academy.world.block.DevMachineBlock;
 import com.mohistmc.academy.world.block.entity.*;
 import java.util.Map;
 import java.util.UUID;
@@ -56,7 +56,7 @@ public final class MachineDeepAuditGameTests {
             solar.setEnergy(420);
             ItemStack battery = battery(0);
             solar.getItems().set(0, battery);
-            solar.tick(level, solar.getBlockPos(), solar.getBlockState());
+            solar.serverTick();
             check(solar.getStatus() == SolarGenBlockEntity.SolarStatus.STOPPED,
                     "covered panel still advertises generation");
             check(solar.getEnergyStored() == 400 && EnergyItemHelper.getEnergy(battery) == 20,
@@ -211,12 +211,12 @@ public final class MachineDeepAuditGameTests {
 
     @GameTest(template = "empty")
     public static void developerProxyInvalidatesCachedNullAndRejectsStaleViews(GameTestHelper h) {
-        var main = place(h, 2, AcademyBlocks.DEV_NORMAL.get(), DevNormalBlockEntity.class);
-        var block = (DevMachineBase) main.getBlockState().getBlock();
-        var offset = block.getRotatedSubBlocks(main.getBlockState().getValue(DevMachineBase.FACING).getOpposite()).getFirst();
+        var main = place(h, 2, AcademyBlocks.DEV_NORMAL.get(), DevMachineBlockEntity.class);
+        var block = (DevMachineBlock) main.getBlockState().getBlock();
+        var offset = block.getRotatedSubBlocks(main.getBlockState().getValue(DevMachineBlock.FACING).getOpposite()).getFirst();
         BlockPos subPos = main.getBlockPos().offset(offset.dx(), offset.dy(), offset.dz());
         h.getLevel().setBlock(subPos, AcademyBlocks.DEV_NORMAL_SUB.get().defaultBlockState(), 3);
-        var sub = (DevNormalSubBlockEntity) h.getLevel().getBlockEntity(subPos);
+        var sub = (DevMachineSubBlockEntity) h.getLevel().getBlockEntity(subPos);
         var cache = BlockCapabilityCache.create(Capabilities.EnergyStorage.BLOCK, h.getLevel(), subPos, Direction.UP);
         check(cache.getCapability() == null, "unconfigured proxy exposed energy");
         UUID id = UUID.randomUUID();
@@ -254,7 +254,7 @@ public final class MachineDeepAuditGameTests {
 
     @GameTest(template = "empty")
     public static void wirelessChunkLifecycleSuspendsAndResumesRealTransfers(GameTestHelper h) {
-        var node = place(h, 2, AcademyBlocks.NODE_BASIC.get(), NodeBasicBlockEntity.class);
+        var node = place(h, 2, AcademyBlocks.NODE_BASIC.get(), NodeBlockEntity.class);
         var solar = place(h, 3, AcademyBlocks.SOLAR_GEN.get(), SolarGenBlockEntity.class);
         var level = h.getLevel();
         check(WirelessSystem.linkGenerator(level, node, solar, false, ""), "real wireless link fixture failed");
@@ -282,7 +282,7 @@ public final class MachineDeepAuditGameTests {
 
     @GameTest(template = "empty")
     public static void energyMutationsStayOutOfFullBlockBroadcastQueue(GameTestHelper h) throws Exception {
-        var dev = place(h, 2, AcademyBlocks.DEV_NORMAL.get(), DevNormalBlockEntity.class);
+        var dev = place(h, 2, AcademyBlocks.DEV_NORMAL.get(), DevMachineBlockEntity.class);
         var level = h.getLevel();
         var chunk = level.getChunkAt(dev.getBlockPos());
         var holder = level.getChunkSource().chunkMap.getVisibleChunkIfPresent(chunk.getPos().toLong());
@@ -299,7 +299,7 @@ public final class MachineDeepAuditGameTests {
         check(chunk.isUnsaved(), "real energy mutation was not marked for persistence");
         check(!queued(changed, holder, dev.getBlockPos(), chunk.getSectionIndex(dev.getBlockPos().getY())),
                 "200 energy mutations queued full block-entity broadcasts");
-        var restored = new DevNormalBlockEntity(dev.getBlockPos(), dev.getBlockState());
+        var restored = new DevMachineBlockEntity(dev.getBlockPos(), dev.getBlockState());
         restored.loadWithComponents(dev.saveWithoutMetadata(level.registryAccess()), level.registryAccess());
         check(restored.getEnergyStored() == 200, "coalesced dirty state lost final energy on save");
         chunk.setUnsaved(false);
@@ -311,7 +311,7 @@ public final class MachineDeepAuditGameTests {
 
     @GameTest(template = "empty")
     public static void persistedWirelessIndexRebuildsWithDormantOwners(GameTestHelper h) throws Exception {
-        var node = place(h, 2, AcademyBlocks.NODE_BASIC.get(), NodeBasicBlockEntity.class);
+        var node = place(h, 2, AcademyBlocks.NODE_BASIC.get(), NodeBlockEntity.class);
         var solar = place(h, 3, AcademyBlocks.SOLAR_GEN.get(), SolarGenBlockEntity.class);
         check(WirelessSystem.linkGenerator(h.getLevel(), node, solar, false, ""), "saved graph fixture link failed");
         var live = WiWorldData.get(h.getLevel());

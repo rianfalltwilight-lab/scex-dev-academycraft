@@ -1,22 +1,23 @@
 package com.mohistmc.academy.network;
 
 import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.api.event.AbilityEvents;
 import com.mohistmc.academy.capability.EnergyItemHelper;
 import com.mohistmc.academy.capability.IFEnergyStorage;
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.data.ProgressionData;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.Skill;
 import com.mohistmc.academy.skill.SkillRegistry;
-import com.mohistmc.academy.world.block.DevMachineType;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.entity.DevAdvancedBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
-import com.mohistmc.academy.world.menu.DevAdvancedMenu;
-import com.mohistmc.academy.world.menu.DevNormalMenu;
-import com.mohistmc.academy.world.item.DeveloperPortable;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
 import com.mohistmc.academy.world.item.BaseFactor;
+import com.mohistmc.academy.world.item.DeveloperPortable;
+import com.mohistmc.academy.world.menu.DevMachineMenu;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,10 +32,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.common.NeoForge;
-import com.mohistmc.academy.api.event.AbilityEvents;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record LearnSkillPacket(String skillId, int typeOrdinal, Optional<BlockPos> devPos, UUID nonce) implements CustomPacketPayload {
 
@@ -262,32 +261,20 @@ public record LearnSkillPacket(String skillId, int typeOrdinal, Optional<BlockPo
         } else {
             if (devPos == null) return false;
             Level level = player.level();
-            if (!com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, devPos)
+            if (!com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, devPos)
                     || player.distanceToSqr(devPos.getX() + 0.5, devPos.getY() + 0.5, devPos.getZ() + 0.5) > 64.0
                     || !level.mayInteract(player, devPos)) {
                 return false;
             }
 
-            boolean validMenu = switch (devType) {
-                case NORMAL -> player.containerMenu instanceof DevNormalMenu menu && devPos.equals(menu.pos);
-                case ADVANCED -> player.containerMenu instanceof DevAdvancedMenu menu && devPos.equals(menu.pos);
-                case PORTABLE -> false;
-            };
             // Existing normal/advanced skill-tree screens are not container screens. A
             // matching live menu is accepted as defense-in-depth but the nonce is the authority.
-            if (validMenu && !player.containerMenu.stillValid(player)) return false;
-            BlockEntity be = level.getBlockEntity(devPos);
-            boolean expectedMachine = switch (devType) {
-                case NORMAL -> be instanceof DevNormalBlockEntity;
-                case ADVANCED -> be instanceof DevAdvancedBlockEntity;
-                case PORTABLE -> false;
-            };
-            if (!expectedMachine || !(be instanceof IFEnergyStorage storage)) {
-                return false;
-            }
+            if (player.containerMenu instanceof DevMachineMenu menu && menu.type() == devType
+                    && devPos.equals(menu.pos) && !menu.stillValid(player)) return false;
             // All payload handlers run on the server thread. Checking the exact return
             // value makes the debit atomic with respect to other packet handlers/ticks.
-            return storage.extractEnergy(cost, false) == cost;
+            return level.getBlockEntity(devPos) instanceof DevMachineBlockEntity machine && machine.type() == devType
+                    && machine.extractEnergy(cost, false) == cost;
         }
     }
 
@@ -299,15 +286,11 @@ public record LearnSkillPacket(String skillId, int typeOrdinal, Optional<BlockPo
         }
         if (devPos == null) return false;
         Level level = player.level();
-        if (!com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, devPos)
+        if (!com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, devPos)
                 || player.distanceToSqr(devPos.getX() + 0.5, devPos.getY() + 0.5, devPos.getZ() + 0.5) > 64.0
                 || !level.mayInteract(player, devPos)) return false;
-        BlockEntity be = level.getBlockEntity(devPos);
-        return switch (devType) {
-            case NORMAL -> be instanceof DevNormalBlockEntity normal && normal.getEnergyStored() >= cost;
-            case ADVANCED -> be instanceof DevAdvancedBlockEntity advanced && advanced.getEnergyStored() >= cost;
-            case PORTABLE -> false;
-        };
+        return level.getBlockEntity(devPos) instanceof DevMachineBlockEntity machine && machine.type() == devType
+                && machine.getEnergyStored() >= cost;
     }
 
     static void progress(ServerPlayer player, UUID nonce, DevMachineType type, Optional<BlockPos> pos,
@@ -326,7 +309,7 @@ public record LearnSkillPacket(String skillId, int typeOrdinal, Optional<BlockPo
         }
         data.learnSkill(skillId);
         NeoForge.EVENT_BUS.post(new AbilityEvents.SkillLearned(player, skill));
-        com.mohistmc.academy.advancement.LegacyAdvancementBridge.learned(player,data,skill);
+        com.mohistmc.academy.skill.LegacyAdvancementBridge.learned(player,data,skill);
         data.syncTo(player);
         player.sendSystemMessage(Component.translatable("ac.skill_tree.msg.learn_done",
                 Component.translatable(skill.getTranslationKey())).withStyle(ChatFormatting.GREEN));
@@ -345,7 +328,7 @@ public record LearnSkillPacket(String skillId, int typeOrdinal, Optional<BlockPo
         int next = expectedLevel + 1;
         data.setPlayerLevel(next);
         NeoForge.EVENT_BUS.post(new AbilityEvents.LevelChanged(player, expectedLevel, next));
-        com.mohistmc.academy.advancement.LegacyAdvancementBridge.levels(player, data);
+        com.mohistmc.academy.skill.LegacyAdvancementBridge.levels(player, data);
         data.syncTo(player);
         player.sendSystemMessage(Component.translatable("ac.skill_tree.msg.level_done", next).withStyle(ChatFormatting.GREEN));
         result(player, packet, type, true, Component.translatable("ac.skill_tree.result.level_done", next));
@@ -374,7 +357,7 @@ public record LearnSkillPacket(String skillId, int typeOrdinal, Optional<BlockPo
         NeoForge.EVENT_BUS.post(new AbilityEvents.CategoryChanged(player, oldCategory,
                 selection.newCategory()));
         NeoForge.EVENT_BUS.post(new AbilityEvents.LevelChanged(player, oldLevel, newLevel));
-        com.mohistmc.academy.advancement.LegacyAdvancementBridge.levels(player, data);
+        com.mohistmc.academy.skill.LegacyAdvancementBridge.levels(player, data);
         data.syncTo(player);
         player.sendSystemMessage(Component.translatable("ac.skill_tree.msg.reset_done",
                 Component.translatable(selection.newCategory().getTranslationKey()), newLevel)
@@ -404,7 +387,7 @@ public record LearnSkillPacket(String skillId, int typeOrdinal, Optional<BlockPo
         data.setPlayerLevel(1);
         NeoForge.EVENT_BUS.post(new AbilityEvents.CategoryChanged(player, oldCategory, selection.category()));
         NeoForge.EVENT_BUS.post(new AbilityEvents.LevelChanged(player, oldLevel, 1));
-        com.mohistmc.academy.advancement.LegacyAdvancementBridge.levels(player, data);
+        com.mohistmc.academy.skill.LegacyAdvancementBridge.levels(player, data);
         data.syncTo(player);
         player.sendSystemMessage(Component.translatable("ac.skill_tree.msg.induct_done",
                 Component.translatable(selection.category().getTranslationKey())).withStyle(ChatFormatting.GREEN));

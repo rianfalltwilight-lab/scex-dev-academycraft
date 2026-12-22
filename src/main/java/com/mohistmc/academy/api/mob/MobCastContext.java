@@ -1,7 +1,7 @@
 package com.mohistmc.academy.api.mob;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.config.MobCastConfig;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;

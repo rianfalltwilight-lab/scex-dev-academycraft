@@ -1,23 +1,28 @@
 package com.mohistmc.academy.world.block.entity;
 
+import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.energy.api.block.IWirelessMatrix;
+import com.mohistmc.academy.energy.impl.StoredMatrix;
 import com.mohistmc.academy.world.AcademyBlockEntities;
+import com.mohistmc.academy.world.AcademyItems;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.NonNullList;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * 无线矩阵方块实体 —— 无线能源网络的核心,实现 IWirelessMatrix 接口以参与 IF 能源系统。
  * @author Mgazul
  */
-public class MatrixBlockEntity extends AcademyContainerBlockEntity implements IWirelessMatrix {
+public class MatrixBlockEntity extends AcademyContainerBlockEntity implements StoredMatrix, OwnedMachine {
 
     /** Final 1.12.2 {@code ContainerMatrix}/{@code TileMatrix} slot order. */
     public static final int PLATE_SLOT_0 = 0;
@@ -51,17 +56,18 @@ public class MatrixBlockEntity extends AcademyContainerBlockEntity implements IW
         if (level != null && level.isClientSide()) return syncedCoreLevel;
         if (getItems().size() != 4) return -1;
         ItemStack core = getItems().get(CORE_SLOT);
-        if (core.is(com.mohistmc.academy.world.AcademyItems.MAT_CORE_0.get())) return 0;
-        if (core.is(com.mohistmc.academy.world.AcademyItems.MAT_CORE_1.get())) return 1;
-        if (core.is(com.mohistmc.academy.world.AcademyItems.MAT_CORE_2.get())) return 2;
+        if (core.is(AcademyItems.MAT_CORE_0.get())) return 0;
+        if (core.is(AcademyItems.MAT_CORE_1.get())) return 1;
+        if (core.is(AcademyItems.MAT_CORE_2.get())) return 2;
         return -1;
     }
+    @Override
     public boolean hasInitializationMaterials() {
         if (level != null && level.isClientSide()) return syncedHasMaterials;
         return initializationCoreLevel() >= 0
-                && getItems().get(PLATE_SLOT_0).is(com.mohistmc.academy.world.AcademyItems.CONSTRAINT_PLATE.get())
-                && getItems().get(PLATE_SLOT_1).is(com.mohistmc.academy.world.AcademyItems.CONSTRAINT_PLATE.get())
-                && getItems().get(PLATE_SLOT_2).is(com.mohistmc.academy.world.AcademyItems.CONSTRAINT_PLATE.get());
+                && getItems().get(PLATE_SLOT_0).is(AcademyItems.CONSTRAINT_PLATE.get())
+                && getItems().get(PLATE_SLOT_1).is(AcademyItems.CONSTRAINT_PLATE.get())
+                && getItems().get(PLATE_SLOT_2).is(AcademyItems.CONSTRAINT_PLATE.get());
     }
 
     /** Item identity/count/components remain private to the menu. Only the
@@ -73,7 +79,7 @@ public class MatrixBlockEntity extends AcademyContainerBlockEntity implements IW
         if (visualState != lastInventoryVisualState) {
             lastInventoryVisualState = visualState;
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(),
-                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+                    Block.UPDATE_CLIENTS);
         }
     }
 
@@ -103,18 +109,18 @@ public class MatrixBlockEntity extends AcademyContainerBlockEntity implements IW
 
     /** 1.0.7: {@code 8 * L}; coefficient is {@code machines.matrix.capacityPerLevel}. */
     public static int capacityFor(int level) {
-        double value = com.mohistmc.academy.config.MachineConfig.MATRIX_CAPACITY_PER_LEVEL.get() * level;
+        double value = MachineConfig.MATRIX_CAPACITY_PER_LEVEL.get() * level;
         return (int) Math.clamp(Math.floor(value + 1.0e-9), 0, 1024);
     }
 
     /** 1.0.7: {@code 60 * L^2}; coefficient is {@code machines.matrix.bandwidthPerLevelSquared}. */
     public static double bandwidthFor(int level) {
-        return com.mohistmc.academy.config.MachineConfig.MATRIX_BANDWIDTH_PER_LEVEL_SQUARED.get() * level * level;
+        return MachineConfig.MATRIX_BANDWIDTH_PER_LEVEL_SQUARED.get() * level * level;
     }
 
     /** 1.0.7: {@code 24 * sqrt(L)}; coefficient is {@code machines.matrix.rangePerSqrtLevel}. */
     public static double rangeFor(int level) {
-        return Math.min(256.0, com.mohistmc.academy.config.MachineConfig.MATRIX_RANGE_PER_SQRT_LEVEL.get() * Math.sqrt(level));
+        return Math.min(256.0, MachineConfig.MATRIX_RANGE_PER_SQRT_LEVEL.get() * Math.sqrt(level));
     }
 
     /** Legacy core metadata 0..2 maps to operational levels 1..3. */
@@ -125,10 +131,10 @@ public class MatrixBlockEntity extends AcademyContainerBlockEntity implements IW
 
     // ==================== 自定义属性 ====================
 
-    public String getSSID() { return ssid; }
-    public void setSSID(String ssid) { if (ssid == null || ssid.length() > 64) return; this.ssid = ssid; setChanged(); }
-    public String getPassword() { return password; }
-    public void setPassword(String password) { if (password == null || password.length() > 64) return; this.password = password; this.syncedHasPassword = !password.isEmpty(); setChanged(); }
+    @Override public String getSSID() { return ssid; }
+    @Override public void setSSID(String ssid) { if (ssid == null || ssid.length() > 64) return; this.ssid = ssid; setChanged(); }
+    @Override public String getPassword() { return password; }
+    @Override public void setPassword(String password) { if (password == null || password.length() > 64) return; this.password = password; this.syncedHasPassword = !password.isEmpty(); setChanged(); }
     public boolean hasPasswordConfigured() { return !password.isEmpty() || syncedHasPassword; }
 
     public void setCapacity(int capacity) { this.capacity = Math.clamp(capacity, 1, 1024); setChanged(); }
@@ -137,35 +143,14 @@ public class MatrixBlockEntity extends AcademyContainerBlockEntity implements IW
 
     // ==================== Owner ====================
 
-    public UUID getOwnerUUID() { return ownerUUID; }
+    @Override public UUID getOwnerUUID() { return ownerUUID; }
     public void setOwnerUUID(UUID uuid) { this.ownerUUID = uuid; setChanged(); }
-
-    /** Migrate a command-placed or pre-owner matrix only through an administrator interaction. */
-    public boolean claimLegacyOwnerIfAbsent(net.minecraft.world.entity.player.Player player) {
-        if (MachineOwnership.canClaimLegacy(ownerUUID, player)) {
-            ownerUUID = player.getUUID();
-            setChanged();
-            if (level != null && !level.isClientSide) {
-                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(),
-                        net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
-            }
-            return true;
-        }
-        return false;
-    }
-
-    public boolean isOwner(net.minecraft.world.entity.player.Player player) {
-        return ownerUUID != null && player != null && player.getUUID().equals(ownerUUID);
-    }
-
-    public boolean canManage(net.minecraft.world.entity.player.Player player) {
-        return MachineOwnership.canManage(ownerUUID, player);
-    }
+    @Override public void assignOwner(Player player) { setOwnerUUID(player.getUUID()); }
 
     // ==================== Initialization ====================
 
-    public boolean isInitialized() { return initialized; }
-    public void setInitialized(boolean init) { this.initialized = init; setChanged(); }
+    @Override public boolean isInitialized() { return initialized; }
+    @Override public void setInitialized(boolean init) { this.initialized = init; setChanged(); }
     public boolean isOperational() { return initialized && hasInitializationMaterials(); }
 
     /**
@@ -218,9 +203,9 @@ public class MatrixBlockEntity extends AcademyContainerBlockEntity implements IW
     }
 
     private static boolean isMatrixCore(ItemStack stack) {
-        return stack.is(com.mohistmc.academy.world.AcademyItems.MAT_CORE_0.get())
-                || stack.is(com.mohistmc.academy.world.AcademyItems.MAT_CORE_1.get())
-                || stack.is(com.mohistmc.academy.world.AcademyItems.MAT_CORE_2.get());
+        return stack.is(AcademyItems.MAT_CORE_0.get())
+                || stack.is(AcademyItems.MAT_CORE_1.get())
+                || stack.is(AcademyItems.MAT_CORE_2.get());
     }
 
     private static String bounded(String value, int max) { return value == null ? "" : value.substring(0, Math.min(value.length(), max)); }

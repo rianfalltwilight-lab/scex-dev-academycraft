@@ -106,10 +106,10 @@ final class ClientSecondaryAuditChecks {
         int[] displayed = {37, capacity, 8};
         for (int i = 0; i < incoming.length; i++) {
             int energy = incoming[i];
-            // The balance travels as two 16-bit words, slots 0 and 4 of the menu's own data.
+            // 操作令牌后面依次是能量和上限。
             int first = com.mohistmc.academy.network.MenuActionToken.Session.WORD_COUNT;
-            menu.setData(first, energy & 0xFFFF);
-            menu.setData(first + 4, energy >>> 16);
+            menu.setData(first, energy);
+            menu.setData(first + 1, capacity);
             // The second value is an over-cap negative control: the menu must clamp it
             // to the configured capacity, then accept the next lower update.
             require(menu.getEnergy() == displayed[i],
@@ -351,13 +351,13 @@ final class ClientSecondaryAuditChecks {
         BlockPos position = mc.player.blockPosition().offset(1, 3, 1);
         var blockEntities = mc.level.getChunkAt(position).getBlockEntities();
         var previousEntity = blockEntities.get(position);
-        var stale = new com.mohistmc.academy.world.block.entity.DevNormalBlockEntity(position,
+        var stale = new com.mohistmc.academy.world.block.entity.DevMachineBlockEntity(position,
                 AcademyBlocks.DEV_NORMAL.get().defaultBlockState());
         CompoundTag saved = new CompoundTag(); saved.putInt("energy", 3);
         stale.loadAdditional(saved, mc.level.registryAccess());
         UUID nonce = UUID.randomUUID();
         var gui = new com.mohistmc.academy.client.gui.SkillTreeGui(false, false,
-                com.mohistmc.academy.world.block.DevMachineType.NORMAL, 10, 50000, position, nonce);
+                com.mohistmc.academy.data.DevMachineType.NORMAL, 10, 50000, position, nonce);
         Field energy = gui.getClass().getDeclaredField("energy"), spent = gui.getClass().getDeclaredField("sessionSpent");
         energy.setAccessible(true); spent.setAccessible(true);
         try {

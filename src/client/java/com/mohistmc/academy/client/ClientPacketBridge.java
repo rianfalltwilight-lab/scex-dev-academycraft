@@ -7,7 +7,7 @@ import com.mohistmc.academy.client.gui.FreqTransmitterGui;
 import com.mohistmc.academy.client.gui.SkillTreeGui;
 import com.mohistmc.academy.client.gui.TutorialAppGui;
 import com.mohistmc.academy.network.*;
-import com.mohistmc.academy.world.block.DevMachineType;
+import com.mohistmc.academy.data.DevMachineType;
 import net.minecraft.client.Minecraft;
 
 /** 服务端发来的包在这里处理。{@link #register} 由客户端入口在注册网络包之前调用。 */
@@ -71,9 +71,7 @@ public final class ClientPacketBridge {
             p.nonce(), p.nodeName())); }
     public static void openDevNetworkPage(OpenDevNetworkPagePacket p) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen instanceof com.mohistmc.academy.client.block.gui.DevNormalGui gui) {
-            gui.openNetworkPage(p.pos(), p.containerId());
-        } else if (mc.screen instanceof com.mohistmc.academy.client.block.gui.DevAdvancedGui gui) {
+        if (mc.screen instanceof com.mohistmc.academy.client.block.gui.DevMachineGui gui) {
             gui.openNetworkPage(p.pos(), p.containerId());
         }
     }
@@ -107,7 +105,7 @@ public final class ClientPacketBridge {
         Minecraft mc = Minecraft.getInstance();
         if (mc.getConnection() == null || mc.getConnection().getConnection() != sourceConnection
                 || mc.player == null) return;
-        if (mc.screen instanceof com.mohistmc.academy.client.block.gui.BaseNodeGui<?> gui
+        if (mc.screen instanceof com.mohistmc.academy.client.block.gui.NodeGui gui
                 && mc.player.containerMenu == gui.getMenu()) gui.acceptNodeConfigResult(packet);
     }
     public static void mineDetect(MineDetectResultPacket p) {

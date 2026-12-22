@@ -47,6 +47,23 @@ written back and compared with `src/test/resources/golden/player_saves.txt`. Tha
 change together with `PlayerAbilityDataCodec.DATA_VERSION` and a migration
 (`ACADEMY_SAVES_OUT=<file>` writes a new one).
 
+`MachineGoldenGameTests` does it for machines: placement, saves, menus, automation handlers and
+generation rates of every machine are compared with `src/gametest/resources/golden/machines.txt`
+(`ACADEMY_MACHINE_GOLDEN_OUT=<file>` writes a new one).
+
+`WirelessSleepGameTests` replays the same random operations with sleeping wireless networks on and
+off; the energy of every machine must match on every tick. A missing wake-up shows up there.
+
+`ArchitectureRulesTest` lists the packages from the bottom layer to the top. Code may only use lower
+layers. The remaining exceptions are counted in `UPWARD`; lower a number when you remove some, never
+raise it.
+
+## Clicking through the machine screens
+
+`./gradlew runClientMachineGate` starts a real client, places every machine, opens and uses each screen
+and saves screenshots. It needs any flat singleplayer world as `run/saves/JEIGate` and a
+`run/options.txt`. Keep the game window focused: the mod ignores keys while it is not.
+
 ## Looking at effects
 
 `./gradlew runClientVfxGate` creates a world, plays every effect preview and every effect that follows
@@ -66,6 +83,8 @@ Timings vary between runs and machines, so compare two builds on the same machin
 `.java` 源码的文字，应当测行为，或在 `ArchitectureRulesTest` 里加一条规则。GameTest 必须全部通过。
 持续技能的收尾结果和 `skill_lifecycle.txt` 逐行比较，有意改动时用 `ACADEMY_GOLDEN_OUT` 重新生成并逐条说明差别。
 玩家存档同样和 `player_saves.txt` 逐行比较；只有提高存档版本并写好迁移时才能改它。
+机器的放置、存档、菜单和自动化接口和 `machines.txt` 逐行比较（用 `ACADEMY_MACHINE_GOLDEN_OUT` 重新生成）。
+无线网络休眠由 `WirelessSleepGameTests` 对照检查，比较器跟随能量由 `MachineComparatorGameTests` 检查。包只能依赖下层，例外列在 `UPWARD` 里，只许减少。
 特效改动用 `runClientVfxGate` 给新旧两版各截一套图，再并排看；存下了图片不代表画面正确。
 正式 JAR 不含测试代码，需要自动操作游戏的打包验收改用 `acceptanceJar` 生成的 `-acceptance` JAR，
 该文件不得发布。性能基准只在同一台机器上前后对比。

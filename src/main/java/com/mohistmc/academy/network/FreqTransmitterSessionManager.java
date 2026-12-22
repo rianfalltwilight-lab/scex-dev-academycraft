@@ -8,6 +8,8 @@ import com.mohistmc.academy.energy.api.block.IWirelessReceiver;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.terminal.AppRegistry;
+import com.mohistmc.academy.utils.NetworkInputLimits;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.world.block.IDevStructure;
 import com.mohistmc.academy.world.block.IDevSubStructure;
 import com.mohistmc.academy.world.block.Matrix;
@@ -294,7 +296,7 @@ public final class FreqTransmitterSessionManager {
         boolean linked = false;
         if (session.kind == SourceKind.MATRIX && target.blockEntity instanceof IWirelessNode node) {
             MatrixBlockEntity matrix = (MatrixBlockEntity) source.blockEntity;
-            if (target.blockEntity instanceof com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity owned
+            if (target.blockEntity instanceof com.mohistmc.academy.world.block.entity.NodeBlockEntity owned
                     && !owned.canManage(player)) {
                 terminate(player, session, Component.translatable("ac.freq_transmitter.own_nodes_only"));
                 return SelectionResult.INVALID_TARGET;
@@ -356,7 +358,7 @@ public final class FreqTransmitterSessionManager {
     private static boolean canPlayerSelect(ServerPlayer player, BlockPos pos,
                                            boolean interactionDistanceValidated) {
         ServerLevel level = player.serverLevel();
-        return pos != null && com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, pos)
+        return pos != null && com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, pos)
                 && (interactionDistanceValidated
                     || eyeToBlockDistanceSqr(player, pos) <= MAX_PLAYER_SELECT_DISTANCE_SQR)
                 && level.mayInteract(player, pos);
@@ -373,7 +375,7 @@ public final class FreqTransmitterSessionManager {
 
     private static boolean canPlayerOperateCanonical(ServerPlayer player, BlockPos pos) {
         ServerLevel level = player.serverLevel();
-        return pos != null && com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, pos)
+        return pos != null && com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, pos)
                 && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)
                 <= MAX_CANONICAL_REVALIDATE_DISTANCE_SQR
                 && level.mayInteract(player, pos);
@@ -409,7 +411,7 @@ public final class FreqTransmitterSessionManager {
 
     /** Resolves the multiblock proxies that can represent logical wireless machines. */
     private static Resolved resolveCanonical(ServerLevel level, BlockPos clicked) {
-        if (level == null || clicked == null || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, clicked)) return null;
+        if (level == null || clicked == null || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, clicked)) return null;
         BlockEntity direct = level.getBlockEntity(clicked);
         if (direct instanceof IWirelessMatrix || direct instanceof IWirelessNode
                 || direct instanceof IWirelessGenerator || direct instanceof IWirelessReceiver) {
@@ -418,7 +420,7 @@ public final class FreqTransmitterSessionManager {
 
         if (direct instanceof IDevSubStructure sub) {
             BlockPos mainPos = sub.getMainPos();
-            if (mainPos != null && com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, mainPos)) {
+            if (mainPos != null && com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, mainPos)) {
                 BlockEntity main = level.getBlockEntity(mainPos);
                 if (main instanceof IDevStructure mainStructure
                         && sub.getStructureId() != null
@@ -433,7 +435,7 @@ public final class FreqTransmitterSessionManager {
         if (state.getBlock() instanceof MatrixSubBlock) {
             for (BlockPos candidate : BlockPos.betweenClosed(
                     clicked.offset(-1, -1, -1), clicked.offset(1, 0, 1))) {
-                if (!com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, candidate)) continue;
+                if (!com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, candidate)) continue;
                 BlockState candidateState = level.getBlockState(candidate);
                 if (candidateState.getBlock() instanceof Matrix
                         && Matrix.structurePositions(candidate, candidateState).contains(clicked)

@@ -1,7 +1,7 @@
 package com.mohistmc.academy.skill.ability.telekinesis;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AbilityMutationService;
 import com.mohistmc.academy.skill.AcademyAttachments;

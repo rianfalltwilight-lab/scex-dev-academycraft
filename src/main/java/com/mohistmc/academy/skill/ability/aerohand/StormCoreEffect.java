@@ -3,8 +3,8 @@ package com.mohistmc.academy.skill.ability.aerohand;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.DynamicOneShotSkillEffect;
 import com.mohistmc.academy.skill.cast.ServerScoped;
@@ -77,7 +77,7 @@ public final class StormCoreEffect implements DynamicOneShotSkillEffect, MobCast
     /** Places the core six blocks along {@code look} (or on the first block) after payment. */
     private static void place(LivingEntity caster, ServerLevel level, float p, Vec3 from, Vec3 look) {
         Vec3 intended = from.add(look.normalize().scale(6));
-        var hit = com.mohistmc.academy.skill.ability.LoadedRaycast.clip(level, new ClipContext(from, intended, ClipContext.Block.COLLIDER,
+        var hit = com.mohistmc.academy.utils.LoadedRaycast.clip(level, new ClipContext(from, intended, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, caster));
         Vec3 position = hit.getType() == HitResult.Type.BLOCK ? hit.getLocation() : intended;
         CORES.add(new Core(level, caster, position, p));

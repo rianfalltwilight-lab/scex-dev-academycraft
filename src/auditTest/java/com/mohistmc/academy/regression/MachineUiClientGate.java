@@ -1,8 +1,7 @@
 package com.mohistmc.academy.regression;
 
-import com.mohistmc.academy.client.block.gui.DevAdvancedGui;
-import com.mohistmc.academy.client.block.gui.DevNormalGui;
-import com.mohistmc.academy.client.block.gui.BaseNodeGui;
+import com.mohistmc.academy.client.block.gui.DevMachineGui;
+import com.mohistmc.academy.client.block.gui.NodeGui;
 import com.mohistmc.academy.client.gate.MachineVisualGate;
 import com.mohistmc.academy.client.gui.AcademyBaseUI;
 import com.mohistmc.academy.client.gui.SkillTreeGui;
@@ -13,9 +12,8 @@ import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevAdvancedBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -90,10 +88,10 @@ public final class MachineUiClientGate {
                     enter(6);
                 }
                 case 6 -> {
-                    if (!(mc.screen instanceof BaseNodeGui<?> gui) || ticks < 12
+                    if (!(mc.screen instanceof NodeGui gui) || ticks < 12
                             || !gui.getMenu().actionSessionReady()) return;
                     if (caseIndex == 1 && previousNodeSnapshot != null) {
-                        var clientNode = (BaseNodeBlockEntity) mc.level.getBlockEntity(nodePos);
+                        var clientNode = (NodeBlockEntity) mc.level.getBlockEntity(nodePos);
                         var currentSnapshot = clientNode.getUpdateTag(mc.level.registryAccess());
                         clientNode.loadAdditional(previousNodeSnapshot, mc.level.registryAccess());
                         require("Unnamed".equals(gui.getMenu().getCurrentNodeName()),
@@ -117,7 +115,7 @@ public final class MachineUiClientGate {
                 }
                 case 7 -> {
                     if (ticks == 60) {
-                        if (mc.screen instanceof BaseNodeGui<?> stalled) {
+                        if (mc.screen instanceof NodeGui stalled) {
                             EVIDENCE.add("rename client: initial=" + stalled.getMenu().getInitialNodeName()
                                     + " current=" + stalled.getMenu().getCurrentNodeName()
                                     + " revision=" + stalled.getMenu().getCurrentConfigRevision()
@@ -129,18 +127,18 @@ public final class MachineUiClientGate {
                         Screenshot.grab(mc.gameDirectory, "machineui-" + caseIndex + "-rename-diagnostic.png",
                                 mc.getMainRenderTarget(), message -> {});
                         runServer(mc, (level, player) -> {
-                            var node = (BaseNodeBlockEntity) level.getBlockEntity(nodePos);
+                            var node = (NodeBlockEntity) level.getBlockEntity(nodePos);
                             EVIDENCE.add("rename server: name=" + node.getNodeName() + " revision=" + node.getConfigRevision()
                                     + " menu=" + player.containerMenu.getClass().getSimpleName()
                                     + " id=" + player.containerMenu.containerId);
                         });
                         return;
                     }
-                    if (!(mc.screen instanceof BaseNodeGui<?> gui) || ticks < 12
+                    if (!(mc.screen instanceof NodeGui gui) || ticks < 12
                             || !gui.getMenu().getCurrentNodeName().equals(nodeName())
                             || (boolean) field(gui, "nodeNameEdited")) return;
                     runServer(mc, (level, player) -> {
-                        BaseNodeBlockEntity node = (BaseNodeBlockEntity) level.getBlockEntity(nodePos);
+                        NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodePos);
                         require(nodeName().equals(node.getNodeName()), "real UI rename acknowledged by server");
                         player.closeContainer();
                         interact(level, player, nodePos);
@@ -148,7 +146,7 @@ public final class MachineUiClientGate {
                     enter(8);
                 }
                 case 8 -> {
-                    if (!(mc.screen instanceof BaseNodeGui<?> gui) || ticks < 12
+                    if (!(mc.screen instanceof NodeGui gui) || ticks < 12
                             || !gui.getMenu().actionSessionReady()) return;
                     require(nodeName().equals(gui.getMenu().getCurrentNodeName()), "renamed node survives reopening");
                     runServer(mc, (level, player) -> interact(level, player, developerPos));
@@ -171,7 +169,7 @@ public final class MachineUiClientGate {
                 case 2 -> {
                     if (!(mc.screen instanceof AcademyBaseUI<?> gui) || ticks < 15
                             || !developerPos.equals(gui.getMenu().pos)) return;
-                    if (caseIndex < 6) require(caseIndex % 2 == 0 ? gui instanceof DevNormalGui : gui instanceof DevAdvancedGui,
+                    if (caseIndex < 6) require(caseIndex % 2 == 0 ? gui instanceof DevMachineGui : gui instanceof DevMachineGui,
                             "registered developer tier");
                     if (!(boolean) field(gui, "panelActive")) {
                         gui.mouseClicked(gui.getGuiLeft() - 11, gui.getGuiTop() + 29, 0);
@@ -204,7 +202,7 @@ public final class MachineUiClientGate {
                     if (!(mc.screen instanceof AcademyBaseUI<?> gui) || gui.activeNode < 0 || ticks < 12) return;
                     if (!capture(mc, "connected")) return;
                     runServer(mc, (level, player) -> {
-                        BaseNodeBlockEntity node = (BaseNodeBlockEntity) level.getBlockEntity(nodePos);
+                        NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodePos);
                         require(nodeName().equals(node.getNodeName()), "server name unchanged by display");
                         require(nodeName().equals(node.saveWithFullMetadata(level.registryAccess()).getString("node_name")),
                                 "serialized name remains literal");
@@ -271,7 +269,7 @@ public final class MachineUiClientGate {
             case 1 -> AcademyBlocks.NODE_STANDARD.get().defaultBlockState();
             default -> AcademyBlocks.NODE_ADVANCED.get().defaultBlockState();
         }, 3);
-        BaseNodeBlockEntity node = (BaseNodeBlockEntity) level.getBlockEntity(nodePos);
+        NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodePos);
         require("Unnamed".equals(node.getNodeName()), "new node default");
         node.setOwnerUUID(player.getUUID());
         player.setNoGravity(true);
@@ -284,8 +282,8 @@ public final class MachineUiClientGate {
         BlockHitResult placement = new BlockHitResult(Vec3.atCenterOf(origin.below()), Direction.UP, origin.below(), false);
         require(held.getItem().useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, placement)).consumesAction(),
                 "developer item placement");
-        if (level.getBlockEntity(origin) instanceof DevNormalBlockEntity dev) dev.setEnergy(10000);
-        if (level.getBlockEntity(origin) instanceof DevAdvancedBlockEntity dev) dev.setEnergy(10000);
+        if (level.getBlockEntity(origin) instanceof DevMachineBlockEntity dev) dev.setEnergy(10000);
+        if (level.getBlockEntity(origin) instanceof DevMachineBlockEntity dev) dev.setEnergy(10000);
         } else {
             var block = switch (caseIndex) {
                 case 6 -> AcademyBlocks.PHASE_GEN.get();
@@ -299,7 +297,7 @@ public final class MachineUiClientGate {
             };
             level.setBlock(origin, block.defaultBlockState(), 3);
             if (level.getBlockEntity(origin) instanceof com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity interferer) {
-                interferer.assignOwnerOnPlacement(player);
+                interferer.assignOwner(player);
             }
         }
         WirelessSystem.unlinkUser(level, (IWirelessUser) level.getBlockEntity(origin));

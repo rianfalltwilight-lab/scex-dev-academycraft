@@ -3,17 +3,16 @@ package com.mohistmc.academy.world.block.entity;
 import com.mohistmc.academy.capability.EnergyItemHelper;
 import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.crafting.AcademyRecipeTypes;
+import com.mohistmc.academy.crafting.MetalFormerRecipes.Mode;
 import com.mohistmc.academy.crafting.MetalFormingRecipe;
 import com.mohistmc.academy.crafting.MetalFormingRecipeInput;
-import com.mohistmc.academy.crafting.MetalFormerRecipes.Mode;
 import com.mohistmc.academy.energy.api.block.IWirelessReceiver;
 import com.mohistmc.academy.world.AcademyBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.Containers;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -21,12 +20,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.IItemHandler;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * 金属成型机方块实体 —— 实现 IWirelessReceiver 从无线能源网络获取能量,支持 PLATE/INCISE/ETCH/REFINE 四种模式。
  */
-public class MetalFomerBlockEntity extends AcademyContainerBlockEntity implements IWirelessReceiver {
+public class MetalFomerBlockEntity extends ProcessorBlockEntity {
 
     public static final int SLOT_IN = 0;
     public static final int SLOT_OUT = 1;
@@ -39,24 +37,35 @@ public class MetalFomerBlockEntity extends AcademyContainerBlockEntity implement
     public static final int WORK_TICKS = 60;
     public static final double CONSUME_PER_TICK = 13.3;
 
-    private static double maxEnergy() { return MachineConfig.FORMER_BUFFER.get(); }
-
     private static final int SEARCH_TICKS = 5;
 
-    private double energy = 0;
     private Mode mode = Mode.PLATE;
     private MetalFormingRecipe current;
     private final RecipeManager.CachedCheck<MetalFormingRecipeInput, MetalFormingRecipe> recipeCheck =
             RecipeManager.createCheck(AcademyRecipeTypes.METAL_FORMING.get());
-    private net.minecraft.resources.ResourceLocation currentRecipeId;
+    private ResourceLocation currentRecipeId;
     private int workCounter;
 
     private boolean clientWorking = false;
     private boolean lastWorking = false;
 
+    /** 上面放原料，侧面放电池，下面取成品和电池。 */
+    private final SidedItems items = new SidedItems(
+            itemView(new int[]{SLOT_IN}, false), itemView(new int[]{SLOT_BATTERY}, false),
+            itemView(new int[]{SLOT_OUT, SLOT_BATTERY}, true), itemView(new int[]{SLOT_IN, SLOT_OUT, SLOT_BATTERY}, true));
+
     public MetalFomerBlockEntity(BlockPos pos, BlockState state) {
         super(AcademyBlockEntities.METAL_FORMER.get(), pos, state);
-        setItems(NonNullList.withSize(getContainerSize(), ItemStack.EMPTY));
+    }
+
+    private IItemHandler itemView(int[] slots, boolean extract) {
+        return new MachineAutomationItems(this, slots, (slot, stack) -> isSlotValid(level, slot, stack),
+                (slot, stack) -> extract, () -> true);
+    }
+
+    /** 供 RegisterCapabilitiesEvent 按朝向返回物品栏能力 */
+    public IItemHandler getHandlerForSide(Direction side) {
+        return items.get(side);
     }
 
     @Override
@@ -81,8 +90,6 @@ public class MetalFomerBlockEntity extends AcademyContainerBlockEntity implement
         return false;
     }
 
-    // ==================== 状态访问 ====================
-
     public Mode getMode() { return mode; }
 
     public MetalFormingRecipe getCurrentRecipe() { return current; }
@@ -95,43 +102,17 @@ public class MetalFomerBlockEntity extends AcademyContainerBlockEntity implement
         return isWorkInProgress() ? Math.min(1.0, (double) workCounter / current.processTime()) : 0;
     }
 
-    public double getEnergy() { return energy; }
-
-    public double getMaxEnergy() { return maxEnergy(); }
-
     public boolean isClientWorking() { return clientWorking; }
 
-    // ==================== IWirelessReceiver ====================
-
     @Override
-    public double getRequiredEnergy() {
-        return Math.max(0, maxEnergy() - energy);
-    }
-
-    @Override
-    public double injectEnergy(double amt) {
-        if (!Double.isFinite(amt) || amt <= 0) return amt;
-        double give = Math.max(0, Math.min(amt, maxEnergy() - energy));
-        energy += give;
-        if (give > 0) markMachineChanged();
-        return amt - give;
-    }
-
-    @Override
-    public double pullEnergy(double amt) {
-        if (!Double.isFinite(amt) || amt <= 0) return 0;
-        double a = Math.min(amt, energy);
-        energy -= a;
-        if (a > 0) markMachineChanged();
-        return a;
+    public double getMaxEnergy() {
+        return MachineConfig.FORMER_BUFFER.get();
     }
 
     @Override
     public double getBandwidth() {
         return MachineConfig.FORMER_BANDWIDTH.get();
     }
-
-    // ==================== 模式切换 ====================
 
     public void cycleMode(int delta) {
         int next = mode.ordinal() + delta;
@@ -144,14 +125,9 @@ public class MetalFomerBlockEntity extends AcademyContainerBlockEntity implement
         markMachineChanged();
     }
 
-    // ==================== Tick ====================
-
     public void serverTick() {
         if (level == null || level.isClientSide) return;
-        if (energy > maxEnergy()) {
-            energy = maxEnergy();
-            markMachineChanged();
-        }
+        clampEnergy();
 
         // A datapack reload can replace the manager's recipe object while a
         // job is in progress. Re-resolve before debiting or producing output.
@@ -182,7 +158,7 @@ public class MetalFomerBlockEntity extends AcademyContainerBlockEntity implement
             }
         }
 
-        chargeFromSlot();
+        chargeFromBattery(SLOT_BATTERY);
 
         boolean w = isWorkInProgress();
         if (w != lastWorking) {
@@ -223,128 +199,9 @@ public class MetalFomerBlockEntity extends AcademyContainerBlockEntity implement
         return !ImagFusorBlockEntity.canAcceptOutput(out, result);
     }
 
-    private void chargeFromSlot() {
-        ItemStack stack = getItems().get(SLOT_BATTERY);
-        if (!EnergyItemHelper.isEnergyItem(stack)) return;
-        double want = Math.min(getMaxEnergy() - energy, getBandwidth());
-        if (want <= 0) return;
-        int gain = EnergyItemHelper.extractEnergy(stack, (int) want, false);
-        if (gain > 0) injectEnergy(gain);
-    }
-
-    // ==================== 侧面自动输入输出 (hopper 等) ====================
-
-    private final IItemHandler handlerDown = new SidedItems(new int[]{SLOT_OUT, SLOT_BATTERY}, true);
-    private final IItemHandler handlerUp = new SidedItems(new int[]{SLOT_IN}, false);
-    private final IItemHandler handlerSide = new SidedItems(new int[]{SLOT_BATTERY}, false);
-    private final IItemHandler handlerNull = new SidedItems(new int[]{SLOT_IN, SLOT_OUT, SLOT_BATTERY}, true);
-
-    private final class SidedItems implements IItemHandler {
-        private final int[] slots;
-        private final boolean canExtract;
-
-        SidedItems(int[] slots, boolean canExtract) {
-            this.slots = slots;
-            this.canExtract = canExtract;
-        }
-
-        @Override
-        public int getSlots() {
-            return slots.length;
-        }
-
-        @NotNull
-        @Override
-        public ItemStack getStackInSlot(int slot) {
-            return validIndex(slot) ? getItems().get(slots[slot]) : ItemStack.EMPTY;
-        }
-
-        @NotNull
-        @Override
-        public ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-            if (!validIndex(slot) || stack.isEmpty() || !isItemValid(slot, stack)) return stack;
-            ItemStack existing = getItems().get(slots[slot]);
-            if (existing.isEmpty()) {
-                int moved = Math.min(stack.getCount(), Math.min(stack.getMaxStackSize(), getSlotLimit(slot)));
-                if (!simulate && moved > 0) {
-                    getItems().set(slots[slot], stack.copyWithCount(moved));
-                    markMachineChanged();
-                }
-                return stack.copyWithCount(stack.getCount() - moved);
-            }
-            if (ItemStack.isSameItemSameComponents(existing, stack)) {
-                int canAdd = Math.min(stack.getCount(), existing.getMaxStackSize() - existing.getCount());
-                if (canAdd <= 0) return stack;
-                if (!simulate) {
-                    existing.grow(canAdd);
-                    markMachineChanged();
-                }
-                ItemStack left = stack.copy();
-                left.shrink(canAdd);
-                return left;
-            }
-            return stack;
-        }
-
-        @NotNull
-        @Override
-        public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            if (!validIndex(slot) || !canExtract || amount <= 0) return ItemStack.EMPTY;
-            ItemStack existing = getItems().get(slots[slot]);
-            if (existing.isEmpty()) return ItemStack.EMPTY;
-            int n = Math.min(amount, existing.getCount());
-            ItemStack out = existing.copy();
-            out.setCount(n);
-            if (!simulate) {
-                existing.shrink(n);
-                if (existing.isEmpty()) getItems().set(slots[slot], ItemStack.EMPTY);
-                markMachineChanged();
-            }
-            return out;
-        }
-
-        @Override
-        public int getSlotLimit(int slot) {
-            return validIndex(slot) ? 64 : 0;
-        }
-
-        @Override
-        public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-            return validIndex(slot) && MetalFomerBlockEntity.isSlotValid(MetalFomerBlockEntity.this.level, slots[slot], stack);
-        }
-
-        private boolean validIndex(int slot) { return !isRemoved() && slot >= 0 && slot < slots.length; }
-    }
-
-    /** 供 RegisterCapabilitiesEvent 按朝向返回物品栏能力 */
-    public IItemHandler getHandlerForSide(Direction side) {
-        if (side == null) return handlerNull;
-        return switch (side) {
-            case DOWN -> handlerDown;
-            case UP -> handlerUp;
-            default -> handlerSide;
-        };
-    }
-
-    // ==================== 掉落 ====================
-
-    public void dropContents() {
-        if (level == null) return;
-        BlockPos p = getBlockPos();
-        for (ItemStack s : getItems()) {
-            if (!s.isEmpty()) {
-                Containers.dropItemStack(level, p.getX(), p.getY(), p.getZ(), s);
-            }
-        }
-    }
-
-    // ==================== NBT ====================
-
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.loadAdditional(tag, provider);
-        if (tag.contains("energy")) energy = MachineStateSanitizer.clampFinite(
-                (float) tag.getDouble("energy"), (float) maxEnergy());
         if (tag.contains("mode")) mode = Mode.byOrdinal(tag.getInt("mode"));
         if (tag.contains("workCounter")) workCounter = tag.getInt("workCounter");
         if (tag.contains("working")) clientWorking = tag.getBoolean("working");
@@ -355,7 +212,6 @@ public class MetalFomerBlockEntity extends AcademyContainerBlockEntity implement
     @Override
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.saveAdditional(tag, provider);
-        tag.putDouble("energy", energy);
         tag.putInt("mode", mode.ordinal());
         tag.putInt("workCounter", workCounter);
         tag.putBoolean("working", lastWorking);

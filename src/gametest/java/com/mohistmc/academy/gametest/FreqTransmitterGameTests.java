@@ -8,7 +8,7 @@ import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.terminal.AppRegistry;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -49,7 +49,7 @@ public final class FreqTransmitterGameTests {
         level.setBlock(matrixPos, AcademyBlocks.MATRIX.get().defaultBlockState(), 3);
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         if (!(level.getBlockEntity(matrixPos) instanceof MatrixBlockEntity matrix)
-                || !(level.getBlockEntity(nodePos) instanceof BaseNodeBlockEntity node)) {
+                || !(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)) {
             helper.fail("frequency transmitter fixtures failed to place");
             return;
         }
@@ -91,7 +91,7 @@ public final class FreqTransmitterGameTests {
         level.setBlock(matrixPos, AcademyBlocks.MATRIX.get().defaultBlockState(), 3);
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         MatrixBlockEntity matrix = (MatrixBlockEntity) level.getBlockEntity(matrixPos);
-        BaseNodeBlockEntity node = (BaseNodeBlockEntity) level.getBlockEntity(nodePos);
+        NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodePos);
         if (matrix == null || node == null) {
             helper.fail("foreign-node authorization fixtures failed to place");
             return;
@@ -130,7 +130,7 @@ public final class FreqTransmitterGameTests {
         BlockPos generatorPos = nodePos.east(2);
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(generatorPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        if (!(level.getBlockEntity(nodePos) instanceof BaseNodeBlockEntity node)
+        if (!(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)
                 || !(level.getBlockEntity(generatorPos)
                     instanceof com.mohistmc.academy.energy.api.block.IWirelessGenerator generator)) {
             helper.fail("node/generator fixtures failed to place");
@@ -169,7 +169,7 @@ public final class FreqTransmitterGameTests {
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(stonePos, Blocks.STONE.defaultBlockState(), 3);
         level.setBlock(generatorPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        BaseNodeBlockEntity node = (BaseNodeBlockEntity) level.getBlockEntity(nodePos);
+        NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodePos);
         node.setPassword("first");
         ServerPlayer player = transmitterPlayer(helper, nodePos);
 

@@ -173,7 +173,7 @@ public class CoinEntity extends Entity {
 
     private void returnCoinToPlayer(Player player) {
         if (settleCoin(player) && player instanceof ServerPlayer serverPlayer) {
-            com.mohistmc.academy.network.SafePayloadSender.send(serverPlayer,
+            com.mohistmc.academy.utils.SafePayloadSender.send(serverPlayer,
                     new com.mohistmc.academy.network.CoinTossResultPacket(
                             (byte) level().random.nextInt(2)));
         }

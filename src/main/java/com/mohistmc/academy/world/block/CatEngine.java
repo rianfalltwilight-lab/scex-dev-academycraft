@@ -1,22 +1,21 @@
 package com.mohistmc.academy.world.block;
 
-import com.mohistmc.academy.world.AcademyBlockEntities;
-import com.mohistmc.academy.world.block.entity.CatEngineBlockEntity;
 import com.mohistmc.academy.energy.api.block.IWirelessNode;
 import com.mohistmc.academy.energy.impl.NodeConn;
 import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
+import com.mohistmc.academy.world.AcademyBlockEntities;
+import com.mohistmc.academy.world.block.entity.CatEngineBlockEntity;
 import com.mojang.serialization.MapCodec;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -24,21 +23,29 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class CatEngine extends BaseEntityBlock {
+/** 没有界面的发电机：右键直接连上或断开附近的节点。 */
+public class CatEngine extends MachineBlock {
 
     public static final MapCodec<CatEngine> CODEC = simpleCodec(CatEngine::new);
+
     public CatEngine(Properties properties) {
-        super(properties);
+        super(properties, "block.academy.cat_engine", NO_MENU);
+    }
+
+    /** 模型由方块实体渲染器画。 */
+    @Override
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.INVISIBLE;
+    }
+
+    @Override
+    public boolean hasAnalogOutputSignal(BlockState state) {
+        return false;
     }
 
     @Override
     protected MapCodec<CatEngine> codec() {
         return CODEC;
-    }
-
-    @Override
-    public void animateTick(BlockState p_220827_, Level p_220828_, BlockPos p_220829_, RandomSource p_220830_) {
-
     }
 
     @Nullable
@@ -118,30 +125,8 @@ public class CatEngine extends BaseEntityBlock {
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide()) {
-            return createTickerHelper(type, AcademyBlockEntities.CAT_ENGINE.get(), CatEngineBlockEntity::tickAnim);
-        }
-        return (l, p, s, be) -> {
-            if (be instanceof CatEngineBlockEntity e) {
-                e.tick(l, p, s);
-            }
-        };
+        return createTickerHelper(type, AcademyBlockEntities.CAT_ENGINE.get(),
+                level.isClientSide() ? CatEngineBlockEntity::tickAnim
+                        : (tickLevel, pos, tickState, engine) -> engine.tick(tickLevel, pos, tickState));
     }
-
-    @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos,
-                            BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock())) {
-            // Revoke the exact generator link before the block entity leaves the
-            // level. Waiting for the periodic stale-node sweep leaves a window in
-            // which a replacement at the same position can inherit the old edge.
-            if (level instanceof ServerLevel server
-                    && level.getBlockEntity(pos) instanceof CatEngineBlockEntity engine) {
-                WirelessSystem.unlinkUser(server, engine);
-                engine.setLinkedForSync(false);
-            }
-            super.onRemove(state, level, pos, newState, isMoving);
-        }
-    }
-
 }

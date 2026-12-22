@@ -1,19 +1,19 @@
 package com.mohistmc.academy.gametest;
 
 import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.data.ProgressionData;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
 import com.mohistmc.academy.network.DevLearningSessionManager;
 import com.mohistmc.academy.network.LearnSkillPacket;
-import com.mohistmc.academy.network.PayloadRateLimiter;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillRegistry;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.DevMachineType;
-import com.mohistmc.academy.world.block.entity.DevAdvancedBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
 import java.lang.reflect.Proxy;
 import java.util.Optional;
 import java.util.UUID;
@@ -128,7 +128,7 @@ public final class DeveloperTransactionGameTests {
         final ServerPlayer player;
         final PlayerAbilityData data;
         final Optional<BlockPos> pos;
-        final DevAdvancedBlockEntity block;
+        final DevMachineBlockEntity block;
 
         Machine(GameTestHelper helper) {
             session = RecheckPlayers.connect(helper);
@@ -137,7 +137,7 @@ public final class DeveloperTransactionGameTests {
             data = player.getData(AcademyAttachments.PLAYER_ABILITY);
             BlockPos at = helper.absolutePos(new BlockPos(3, 2, 3));
             helper.getLevel().setBlock(at, AcademyBlocks.DEV_ADVANCED.get().defaultBlockState(), 2);
-            block = (DevAdvancedBlockEntity) helper.getLevel().getBlockEntity(at);
+            block = (DevMachineBlockEntity) helper.getLevel().getBlockEntity(at);
             player.setPos(at.getX() + 2, at.getY(), at.getZ());
             pos = Optional.of(at);
         }
@@ -145,7 +145,7 @@ public final class DeveloperTransactionGameTests {
         int ticks(int stimulations) { return stimulations * DevMachineType.ADVANCED.developmentTicksPerStimulation(); }
 
         void start(String action) {
-            block.setEnergy(DevAdvancedBlockEntity.maxEnergy());
+            block.setEnergy(DevMachineBlockEntity.maxEnergy(DevMachineType.ADVANCED));
             PayloadRateLimiter.forget(player.getUUID());
             UUID nonce = DevLearningSessionManager.issue(player, DevMachineType.ADVANCED, pos);
             LearnSkillPacket.handle(new LearnSkillPacket(action, DevMachineType.ADVANCED.ordinal(), pos, nonce), context());
@@ -153,7 +153,7 @@ public final class DeveloperTransactionGameTests {
 
         void tick(int count) {
             for (int i = 0; i < count; i++) {
-                block.setEnergy(DevAdvancedBlockEntity.maxEnergy());
+                block.setEnergy(DevMachineBlockEntity.maxEnergy(DevMachineType.ADVANCED));
                 DevLearningSessionManager.tick(player);
             }
         }

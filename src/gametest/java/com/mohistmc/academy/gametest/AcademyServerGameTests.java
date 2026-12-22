@@ -1,7 +1,8 @@
 package com.mohistmc.academy.gametest;
 
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.entity.PlasmaOrbEntity;
+import com.mohistmc.academy.world.entity.PlasmaOrbEntity;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
 import com.mohistmc.academy.network.BarrageEffectPacket;
 import com.mohistmc.academy.network.BeamEffectPacket;
@@ -9,7 +10,7 @@ import com.mohistmc.academy.network.FlashingStatePacket;
 import com.mohistmc.academy.network.MineDetectResultPacket;
 import com.mohistmc.academy.network.LocationConsentResponsePacket;
 import com.mohistmc.academy.network.LocationTeleportSyncPacket;
-import com.mohistmc.academy.network.SafePayloadSender;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.network.SyncChargingStatePacket;
 import com.mohistmc.academy.network.SettingsConfigPacket;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -31,9 +32,8 @@ import com.mohistmc.academy.world.effect.BeamStyle;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
 import com.mohistmc.academy.world.block.entity.ImagFusorBlockEntity;
-import com.mohistmc.academy.world.block.entity.DevAdvancedBlockEntity;
-import com.mohistmc.academy.world.block.entity.NodeBasicBlockEntity;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.AcademyContainerBlockEntity;
 import com.mohistmc.academy.world.block.entity.SolarGenBlockEntity;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
@@ -41,7 +41,7 @@ import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.world.menu.MatrixMenu;
 import com.mohistmc.academy.world.menu.PhaseGenMenu;
 import com.mohistmc.academy.world.menu.ImagFusorMenu;
-import com.mohistmc.academy.world.menu.DevAdvancedMenu;
+import com.mohistmc.academy.world.menu.DevMachineMenu;
 import com.mohistmc.academy.crafting.AcademyRecipeTypes;
 import com.mohistmc.academy.crafting.ImagFusorRecipe;
 import com.mohistmc.academy.crafting.ImagFusorRecipeInput;
@@ -243,7 +243,7 @@ public final class AcademyServerGameTests {
         BlockPos generatorPos = helper.absolutePos(new BlockPos(5, 2, 3));
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(generatorPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        var node = (NodeBasicBlockEntity) level.getBlockEntity(nodePos);
+        var node = (NodeBlockEntity) level.getBlockEntity(nodePos);
         var generator = (PhaseGenBlockEntity) level.getBlockEntity(generatorPos);
         if (!WirelessSystem.linkGenerator(level, node, generator, false, "")) {
             helper.fail("Initial Phase Generator link failed"); return;
@@ -264,7 +264,7 @@ public final class AcademyServerGameTests {
     public static void nodeClientUpdateDoesNotExposePassword(GameTestHelper helper) {
         BlockPos nodePos = helper.absolutePos(new BlockPos(4, 2, 4));
         helper.getLevel().setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        if (!(helper.getLevel().getBlockEntity(nodePos) instanceof NodeBasicBlockEntity node)) {
+        if (!(helper.getLevel().getBlockEntity(nodePos) instanceof NodeBlockEntity node)) {
             helper.fail("Node block entity was not created"); return;
         }
         node.setNodeName("public-name");
@@ -284,7 +284,7 @@ public final class AcademyServerGameTests {
     public static void nodeLoadsFinal112IdentityKeysAndRewritesCurrentSchema(GameTestHelper helper) {
         BlockPos nodePos = helper.absolutePos(new BlockPos(4, 2, 4));
         helper.getLevel().setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        if (!(helper.getLevel().getBlockEntity(nodePos) instanceof NodeBasicBlockEntity node)) {
+        if (!(helper.getLevel().getBlockEntity(nodePos) instanceof NodeBlockEntity node)) {
             helper.fail("Node block entity was not created"); return;
         }
 
@@ -419,12 +419,12 @@ public final class AcademyServerGameTests {
         BlockPos devPos = helper.absolutePos(new BlockPos(8, 1, 8));
         var devState = AcademyBlocks.DEV_NORMAL.get().defaultBlockState();
         level.setBlock(devPos, devState, 3);
-        var dev = (com.mohistmc.academy.world.block.DevMachineBase) AcademyBlocks.DEV_NORMAL.get();
-        var devTargets = dev.getRotatedSubBlocks(devState.getValue(com.mohistmc.academy.world.block.DevMachineBase.FACING).getOpposite()).stream()
+        var dev = (com.mohistmc.academy.world.block.DevMachineBlock) AcademyBlocks.DEV_NORMAL.get();
+        var devTargets = dev.getRotatedSubBlocks(devState.getValue(com.mohistmc.academy.world.block.DevMachineBlock.FACING).getOpposite()).stream()
                 .map(s -> devPos.offset(s.dx(), s.dy(), s.dz())).toList();
         for (BlockPos target : devTargets) level.setBlock(target, dev.getStructureSubBlock().defaultBlockState(), 19);
         dev.initializeStructure(level, devPos, devTargets);
-        var offset = dev.getRotatedSubBlocks(devState.getValue(com.mohistmc.academy.world.block.DevMachineBase.FACING).getOpposite()).getFirst();
+        var offset = dev.getRotatedSubBlocks(devState.getValue(com.mohistmc.academy.world.block.DevMachineBlock.FACING).getOpposite()).getFirst();
         BlockPos devPart = devPos.offset(offset.dx(), offset.dy(), offset.dz());
         player.gameMode.destroyBlock(devPart);
         long devDrops = level.getEntitiesOfClass(ItemEntity.class, new AABB(devPos).inflate(5),
@@ -453,9 +453,9 @@ public final class AcademyServerGameTests {
         BlockPos devMain=helper.absolutePos(new BlockPos(5,1,5));
         level.setBlock(devMain.below(),Blocks.STONE.defaultBlockState(),3);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(AcademyItems.DEV_NORMAL.get()));
-        var dev=(com.mohistmc.academy.world.block.DevMachineBase)AcademyBlocks.DEV_NORMAL.get();
+        var dev=(com.mohistmc.academy.world.block.DevMachineBlock)AcademyBlocks.DEV_NORMAL.get();
         var predicted=dev.defaultBlockState();
-        var targets=dev.getRotatedSubBlocks(predicted.getValue(com.mohistmc.academy.world.block.DevMachineBase.FACING).getOpposite()).stream().map(s->devMain.offset(s.dx(),s.dy(),s.dz())).toList();
+        var targets=dev.getRotatedSubBlocks(predicted.getValue(com.mohistmc.academy.world.block.DevMachineBlock.FACING).getOpposite()).stream().map(s->devMain.offset(s.dx(),s.dy(),s.dz())).toList();
         int[] seen={0}; Consumer<BlockEvent.EntityPlaceEvent> denyThird=e->{if(e.getPlacedBlock().is(AcademyBlocks.DEV_NORMAL_SUB.get())&&++seen[0]==3)e.setCanceled(true);};
         NeoForge.EVENT_BUS.addListener(BlockEvent.EntityPlaceEvent.class,denyThird);
         try { var hit=new BlockHitResult(Vec3.atCenterOf(devMain.below()),net.minecraft.core.Direction.UP,devMain.below(),false);AcademyItems.DEV_NORMAL.get().useOn(new net.minecraft.world.item.context.UseOnContext(player,net.minecraft.world.InteractionHand.MAIN_HAND,hit)); }
@@ -851,7 +851,7 @@ public final class AcademyServerGameTests {
         for (int tier = 0; tier < blocks.size(); tier++) {
             BlockPos pos = helper.absolutePos(new BlockPos(2 + tier * 3, 1, 2));
             level.setBlock(pos, blocks.get(tier).defaultBlockState(), 3);
-            if (!(level.getBlockEntity(pos) instanceof com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity node)) {
+            if (!(level.getBlockEntity(pos) instanceof com.mohistmc.academy.world.block.entity.NodeBlockEntity node)) {
                 helper.fail("Node transfer fixture missing tier " + tier); return;
             }
 
@@ -1029,7 +1029,7 @@ public final class AcademyServerGameTests {
     public static void nodeWorldModelTracksFinal112EnergyQuarters(GameTestHelper helper) {
         BlockPos pos = helper.absolutePos(new BlockPos(6, 1, 6));
         helper.getLevel().setBlock(pos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        if (!(helper.getLevel().getBlockEntity(pos) instanceof BaseNodeBlockEntity node)) {
+        if (!(helper.getLevel().getBlockEntity(pos) instanceof NodeBlockEntity node)) {
             helper.fail("basic node block entity missing"); return;
         }
         node.setEnergy(node.getMaxEnergy() * .5);
@@ -1133,7 +1133,7 @@ public final class AcademyServerGameTests {
                 .createStructure(level, main, state);
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         MatrixBlockEntity matrix = (MatrixBlockEntity) level.getBlockEntity(main);
-        NodeBasicBlockEntity node = (NodeBasicBlockEntity) level.getBlockEntity(nodePos);
+        NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodePos);
         matrix.getItems().set(MatrixBlockEntity.CORE_SLOT, new ItemStack(AcademyItems.MAT_CORE_1.get()));
         for (int slot = MatrixBlockEntity.PLATE_SLOT_0; slot <= MatrixBlockEntity.PLATE_SLOT_2; slot++) {
             matrix.getItems().set(slot, new ItemStack(AcademyItems.CONSTRAINT_PLATE.get()));
@@ -1200,13 +1200,13 @@ public final class AcademyServerGameTests {
         BlockPos main = helper.absolutePos(new BlockPos(6, 2, 6));
         var state = AcademyBlocks.DEV_ADVANCED.get().defaultBlockState();
         level.setBlock(main, state, 3);
-        var dev = (com.mohistmc.academy.world.block.DevMachineBase) AcademyBlocks.DEV_ADVANCED.get();
-        var parts = dev.getRotatedSubBlocks(state.getValue(com.mohistmc.academy.world.block.DevMachineBase.FACING)
+        var dev = (com.mohistmc.academy.world.block.DevMachineBlock) AcademyBlocks.DEV_ADVANCED.get();
+        var parts = dev.getRotatedSubBlocks(state.getValue(com.mohistmc.academy.world.block.DevMachineBlock.FACING)
                         .getOpposite()).stream()
                 .map(sub -> main.offset(sub.dx(), sub.dy(), sub.dz())).toList();
         for (BlockPos part : parts) level.setBlock(part, dev.getStructureSubBlock().defaultBlockState(), 19);
         if (!dev.initializeStructure(level, main, parts)
-                || !(level.getBlockEntity(main) instanceof DevAdvancedBlockEntity advanced)) {
+                || !(level.getBlockEntity(main) instanceof DevMachineBlockEntity advanced)) {
             helper.fail("Advanced developer fixture did not initialize"); return;
         }
         advanced.getItems().set(0, new ItemStack(AcademyItems.MAGNETIC_COIL.get()));
@@ -1237,13 +1237,13 @@ public final class AcademyServerGameTests {
         BlockPos main = helper.absolutePos(new BlockPos(6, 2, 6));
         var state = AcademyBlocks.DEV_ADVANCED.get().defaultBlockState();
         level.setBlock(main, state, 3);
-        var dev = (com.mohistmc.academy.world.block.DevMachineBase) AcademyBlocks.DEV_ADVANCED.get();
-        var parts = dev.getRotatedSubBlocks(state.getValue(com.mohistmc.academy.world.block.DevMachineBase.FACING)
+        var dev = (com.mohistmc.academy.world.block.DevMachineBlock) AcademyBlocks.DEV_ADVANCED.get();
+        var parts = dev.getRotatedSubBlocks(state.getValue(com.mohistmc.academy.world.block.DevMachineBlock.FACING)
                         .getOpposite()).stream()
                 .map(sub -> main.offset(sub.dx(), sub.dy(), sub.dz())).toList();
         for (BlockPos part : parts) level.setBlock(part, dev.getStructureSubBlock().defaultBlockState(), 19);
         if (!dev.initializeStructure(level, main, parts)
-                || !(level.getBlockEntity(main) instanceof DevAdvancedBlockEntity advanced)) {
+                || !(level.getBlockEntity(main) instanceof DevMachineBlockEntity advanced)) {
             helper.fail("Advanced developer fixture did not initialize"); return;
         }
         advanced.getItems().set(0, new ItemStack(AcademyItems.MAGNETIC_COIL.get()));
@@ -1442,7 +1442,7 @@ public final class AcademyServerGameTests {
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(generatorPos, AcademyBlocks.SOLAR_GEN.get().defaultBlockState(), 3);
         if (!(level.getBlockEntity(matrixPos) instanceof MatrixBlockEntity matrix)
-                || !(level.getBlockEntity(nodePos) instanceof NodeBasicBlockEntity node)
+                || !(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)
                 || !(level.getBlockEntity(generatorPos) instanceof SolarGenBlockEntity generator)) {
             helper.fail("wireless end-to-end fixtures failed to place"); return;
         }
@@ -1481,7 +1481,7 @@ public final class AcademyServerGameTests {
         BlockPos farPos = matrixPos.offset(30, 0, 0);
         level.setBlock(farPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         if (WirelessSystem.linkNode(level, matrix,
-                (NodeBasicBlockEntity) level.getBlockEntity(farPos), "matrix-pass")) {
+                (NodeBlockEntity) level.getBlockEntity(farPos), "matrix-pass")) {
             helper.fail("out-of-range node joined Matrix network"); return;
         }
 
@@ -1489,7 +1489,7 @@ public final class AcademyServerGameTests {
         for (int i = 0; i < 7; i++) {
             BlockPos extraPos = matrixPos.offset(0, 0, 2 + i);
             level.setBlock(extraPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-            var extra = (NodeBasicBlockEntity) level.getBlockEntity(extraPos);
+            var extra = (NodeBlockEntity) level.getBlockEntity(extraPos);
             if (!WirelessSystem.linkNode(level, matrix, extra, "matrix-pass")) {
                 helper.fail("Matrix rejected node before reaching capacity"); return;
             }
@@ -1497,7 +1497,7 @@ public final class AcademyServerGameTests {
         BlockPos overflowPos = matrixPos.offset(0, 0, 12);
         level.setBlock(overflowPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         if (WirelessSystem.linkNode(level, matrix,
-                (NodeBasicBlockEntity) level.getBlockEntity(overflowPos), "matrix-pass")) {
+                (NodeBlockEntity) level.getBlockEntity(overflowPos), "matrix-pass")) {
             helper.fail("Matrix exceeded node capacity"); return;
         }
         ItemStack installedPlate = matrix.getItems().get(2);
@@ -1505,7 +1505,7 @@ public final class AcademyServerGameTests {
         if (matrix.getCapacity() != 0 || matrix.getBandwidth() != 0 || matrix.getRange() != 0
                 || WirelessSystem.getNetwork(level, node) == null
                 || WirelessSystem.linkNode(level, matrix,
-                (NodeBasicBlockEntity) level.getBlockEntity(overflowPos), "matrix-pass")) {
+                (NodeBlockEntity) level.getBlockEntity(overflowPos), "matrix-pass")) {
             helper.fail("Missing Matrix component did not pause its existing network safely"); return;
         }
         matrix.getItems().set(2, installedPlate);
@@ -1528,7 +1528,7 @@ public final class AcademyServerGameTests {
         helper.getLevel().setBlock(phasePos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
         player.setPos(phasePos.getX() + 1.5, phasePos.getY(), phasePos.getZ() + 0.5);
         PhaseGenMenu phase = new PhaseGenMenu(3, player.getInventory(), menuPos(phasePos));
-        if (phase.getProgress() < 0 || phase.getProcessTicks() < 1) { helper.fail("Phase data bounds invalid"); return; }
+        if (phase.getFluidAmount() < 0 || phase.getTankSize() < 1) { helper.fail("Phase data bounds invalid"); return; }
 
         BlockPos fusorPos = helper.absolutePos(new BlockPos(2, 1, 1));
         helper.getLevel().setBlock(fusorPos, AcademyBlocks.IMAG_FUSOR.get().defaultBlockState(), 3);
@@ -1537,12 +1537,12 @@ public final class AcademyServerGameTests {
 
         BlockPos devPos = helper.absolutePos(new BlockPos(3, 1, 1));
         helper.getLevel().setBlock(devPos, AcademyBlocks.DEV_ADVANCED.get().defaultBlockState(), 3);
-        if (!(helper.getLevel().getBlockEntity(devPos) instanceof DevAdvancedBlockEntity dev)) {
+        if (!(helper.getLevel().getBlockEntity(devPos) instanceof DevMachineBlockEntity dev)) {
             helper.fail("Advanced developer BE missing"); return;
         }
         dev.setEnergy(143_210);
-        DevAdvancedMenu devMenu = new DevAdvancedMenu(5, player.getInventory(), menuPos(devPos));
-        if (devMenu.getEnergy() != 143_210 || devMenu.getMaxEnergy() != DevAdvancedBlockEntity.MAX_ENERGY) {
+        DevMachineMenu devMenu = new DevMachineMenu(DevMachineType.ADVANCED, 5, player.getInventory(), menuPos(devPos));
+        if (devMenu.getEnergy() != 143_210 || devMenu.getMaxEnergy() != DevMachineBlockEntity.ADVANCED_MAX_ENERGY) {
             helper.fail("Developer ContainerData did not expose authoritative energy bounds"); return;
         }
         if (new ItemStack(AcademyItems.MAGNETIC_COIL.get()).getMaxStackSize() != 1
@@ -1726,7 +1726,7 @@ public final class AcademyServerGameTests {
         for (int i = 0; i < 1200; i++) gen.tick();
         float before = gen.getStoredEnergy();
         double invalid = gen.getProvidedEnergy(-100);
-        if (before != gen.getMaxEnergy() || invalid != 0 || gen.getStoredEnergy() != before) {
+        if (before != gen.getMaxEnergyStored() || invalid != 0 || gen.getStoredEnergy() != before) {
             helper.fail("Phase generator exceeded storage or minted energy through negative extraction"); return;
         }
         helper.succeed();
@@ -1796,7 +1796,7 @@ public final class AcademyServerGameTests {
         nodeTag.putDouble("node_energy", Double.NaN);
         nodeTag.putDouble("node_maxEnergy", Double.NEGATIVE_INFINITY);
         nodeTag.putDouble("node_bandwidth", -50);
-        var corruptNode = new com.mohistmc.academy.world.block.entity.NodeBasicBlockEntity(
+        var corruptNode = new com.mohistmc.academy.world.block.entity.NodeBlockEntity(
                 helper.absolutePos(new BlockPos(12, 2, 10)), AcademyBlocks.NODE_BASIC.get().defaultBlockState());
         corruptNode.loadAdditional(nodeTag, helper.getLevel().registryAccess());
         if (corruptNode.getOwnerUUID() != null || corruptNode.getEnergy() != 0
@@ -2876,7 +2876,7 @@ public final class AcademyServerGameTests {
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(outputPos, AcademyBlocks.RF_OUTPUT.get().defaultBlockState(), 3);
         if (!(level.getBlockEntity(inputPos) instanceof com.mohistmc.academy.world.block.entity.EnergyBridgeInputBlockEntity input)
-                || !(level.getBlockEntity(nodePos) instanceof NodeBasicBlockEntity node)
+                || !(level.getBlockEntity(nodePos) instanceof NodeBlockEntity node)
                 || !(level.getBlockEntity(outputPos) instanceof com.mohistmc.academy.world.block.entity.EnergyBridgeOutputBlockEntity output)) {
             helper.fail("RF bridge or node block entity was not constructed");
             return;

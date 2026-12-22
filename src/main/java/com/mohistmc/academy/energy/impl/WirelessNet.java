@@ -1,39 +1,38 @@
 package com.mohistmc.academy.energy.impl;
 
+import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.energy.api.block.IWirelessMatrix;
 import com.mohistmc.academy.energy.api.block.IWirelessNode;
 import com.mohistmc.academy.energy.impl.VBlocks.VWMatrix;
 import com.mohistmc.academy.energy.impl.VBlocks.VWNode;
 import com.mohistmc.academy.utils.MathUtils;
-import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedList;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.level.Level;
-import org.slf4j.Logger;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
- * 无线网络 —— 一个矩阵 + N 个节点，在节点间均衡能量。
+ * 无线网络 —— 一个矩阵 + N 个节点，在节点间均衡能量；各节点已经均衡时休眠，直到某个节点变化。
  */
-public class WirelessNet {
+public class WirelessNet implements Sleeper {
 
-    private static final Logger LOGGER = LogUtils.getLogger();
+    /** 和目标差这么点就算已经均衡，否则舍入误差会让网络永远停不下来。 */
+    private static final double BALANCED = 1e-6;
 
     /** Legacy 1.0.7 network buffer; live value is {@code machines.wireless.networkBuffer}. */
     public static final double LEGACY_BUFFER_MAX = 2000;
 
     private static double bufferMax() {
-        return com.mohistmc.academy.config.MachineConfig.WIRELESS_NETWORK_BUFFER.get();
+        return MachineConfig.WIRELESS_NETWORK_BUFFER.get();
     }
 
     private final WiWorldData data;
     Level level;
 
     private final List<VWNode> nodes = new ArrayList<>();
-    private final List<VWNode> toRemoveNodes = new ArrayList<>();
     private VWMatrix matrix;
 
     private String ssid;
@@ -141,10 +140,7 @@ public class WirelessNet {
         // model can remain in its connected state until a later tick (or until
         // its chunk is loaded again) after the matrix is removed.
         for (VWNode n : nodes) {
-            IWirelessNode node = n.get(level);
-            if (node instanceof com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity be) {
-                be.refreshConnectionState();
-            }
+            if (n.get(level) instanceof ShowsConnection node) node.refreshConnectionState();
         }
     }
 
@@ -168,13 +164,6 @@ public class WirelessNet {
         // before the next tick) therefore created duplicate virtual nodes,
         // consumed capacity twice, and could make a matrix appear broken.
         if (nodes.contains(node)) {
-            toRemoveNodes.remove(node);
-            data.netLookup.put(node, this);
-            return true;
-        }
-        if (toRemoveNodes.remove(node)) {
-            // The node was queued for unlink but has been linked again before
-            // the cleanup tick.  Keep the existing entry and restore lookup.
             data.netLookup.put(node, this);
             return true;
         }
@@ -194,6 +183,7 @@ public class WirelessNet {
 
         doAddNode(node);
         data.setDirty();
+        wake();
         return true;
     }
 
@@ -202,16 +192,12 @@ public class WirelessNet {
         data.netLookup.put(node, this);
     }
 
-    void removeNode(VWNode node) {
-        if (node != null && !toRemoveNodes.contains(node)) {
-            toRemoveNodes.add(node);
-        }
-    }
-
     void removeNodeImmediately(VWNode node) {
         data.netLookup.remove(node, this);
-        if (nodes.remove(node)) data.setDirty();
-        toRemoveNodes.remove(node);
+        if (nodes.remove(node)) {
+            data.setDirty();
+            wake();
+        }
     }
 
     // ==================== 验证 ====================
@@ -246,14 +232,14 @@ public class WirelessNet {
         double rangeSquared = boundedRange * boundedRange;
 
         IWirelessMatrix matrixEndpoint = matrix.get(level);
-        if (matrixEndpoint instanceof net.minecraft.world.level.block.entity.BlockEntity matrixEntity
-                && matrixEntity.getBlockPos().distSqr(new net.minecraft.core.BlockPos(x, y, z)) <= rangeSquared) {
+        if (matrixEndpoint instanceof BlockEntity matrixEntity
+                && matrixEntity.getBlockPos().distSqr(new BlockPos(x, y, z)) <= rangeSquared) {
             return true;
         }
-        net.minecraft.core.BlockPos center = new net.minecraft.core.BlockPos(x, y, z);
+        BlockPos center = new BlockPos(x, y, z);
         for (VWNode virtualNode : nodes) {
             IWirelessNode nodeEndpoint = virtualNode.get(level);
-            if (nodeEndpoint instanceof net.minecraft.world.level.block.entity.BlockEntity nodeEntity
+            if (nodeEndpoint instanceof BlockEntity nodeEntity
                     && nodeEntity.getBlockPos().distSqr(center) <= rangeSquared) {
                 return true;
             }
@@ -263,44 +249,51 @@ public class WirelessNet {
 
     // ==================== Tick ====================
 
-    void tick() {
-        if (disposed || !matrix.isLoaded(level)) return;
+    @Override
+    public void wake() { data.wake(this); }
 
+    void tick() {
+        if (disposed) return;
         IWirelessMatrix imat = matrix.get(level);
         if (imat == null) {
-            dispose();
+            if (matrix.isLoaded(level)) dispose();
             return;
         }
-        if (nodes.isEmpty()) return;
+        // 每 tick 换一个顺序，避免总对同一个节点均衡
+        boolean idle = nodes.isEmpty() || balance(imat, data.shuffled(nodes, matrix.hashCode()));
+        if (idle && watchEndpoints(imat)) data.sleep(this);
+    }
 
-        // 随机打乱节点列表，避免总对同一个节点均衡
-        if (nodes.size() > 1) Collections.shuffle(nodes);
+    private boolean watchEndpoints(IWirelessMatrix imat) {
+        if (!SleepAware.watch(imat, this)) return false;
+        for (VWNode node : nodes) if (!SleepAware.watch(node.get(level), this)) return false;
+        return true;
+    }
 
+    /**
+     * 在节点之间均衡能量。返回 true 表示每个节点都已加载，而且已经均衡；
+     * 节点不变的话下一 tick 也不会移动能量。
+     */
+    private boolean balance(IWirelessMatrix imat, List<VWNode> order) {
+        boolean idle = true;
         double sum = 0, maxSum = 0;
-        List<IWirelessNode> loadedNodes = new ArrayList<>(nodes.size());
-        for (VWNode vn : nodes) {
-            if (vn.isLoaded(level)) {
-                IWirelessNode node = vn.get(level);
-                if (node == null) {
-                    removeNode(vn);
-                } else {
-                    loadedNodes.add(node);
-                    double max = EnergyBoundary.energy(node.getMaxEnergy());
-                    sum = EnergyBoundary.saturatedAdd(sum, EnergyBoundary.bounded(node.getEnergy(), max), EnergyBoundary.MAX_NETWORK_ENERGY);
-                    maxSum = EnergyBoundary.saturatedAdd(maxSum, max, EnergyBoundary.MAX_NETWORK_ENERGY);
-                }
+        List<IWirelessNode> loadedNodes = new ArrayList<>(order.size());
+        double[] maximum = new double[order.size()];
+        for (VWNode vn : order) {
+            IWirelessNode node = vn.get(level);
+            if (node == null) {
+                idle = false;
+                // 方块已经不在了；没加载的节点留着，以后还会回来。
+                if (vn.isLoaded(level)) removeNodeImmediately(vn);
+                continue;
             }
+            double max = EnergyBoundary.energy(node.getMaxEnergy());
+            maximum[loadedNodes.size()] = max;
+            loadedNodes.add(node);
+            sum = EnergyBoundary.saturatedAdd(sum, EnergyBoundary.bounded(node.getEnergy(), max), EnergyBoundary.MAX_NETWORK_ENERGY);
+            maxSum = EnergyBoundary.saturatedAdd(maxSum, max, EnergyBoundary.MAX_NETWORK_ENERGY);
         }
-
-        // 清理待删除节点
-        if (!toRemoveNodes.isEmpty()) {
-            for (VWNode node : toRemoveNodes) {
-                data.netLookup.remove(node, this);
-            }
-            if (nodes.removeAll(toRemoveNodes)) data.setDirty();
-            toRemoveNodes.clear();
-        }
-        if (loadedNodes.isEmpty()) return;
+        if (loadedNodes.isEmpty()) return idle;
 
         // Buffered energy remains available even when every node has drained.
         double percent = EnergyBoundary.finiteRatio(
@@ -308,11 +301,12 @@ public class WirelessNet {
         double transferLeft = EnergyBoundary.transfer(imat.getBandwidth());
         double bufferMax = bufferMax();
 
-        for (IWirelessNode node : loadedNodes) {
-            double max = EnergyBoundary.energy(node.getMaxEnergy());
-            double cur = EnergyBoundary.bounded(node.getEnergy(), max);
-            double targ = max * percent;
-            double delta = targ - cur;
+        for (int i = 0; i < loadedNodes.size(); i++) {
+            IWirelessNode node = loadedNodes.get(i);
+            double cur = EnergyBoundary.bounded(node.getEnergy(), maximum[i]);
+            double delta = maximum[i] * percent - cur;
+            if (Math.abs(delta) < BALANCED && buffer <= bufferMax) continue;
+            idle = false;
             delta = Math.signum(delta) * Math.min(Math.abs(delta),
                     Math.min(transferLeft, EnergyBoundary.transfer(node.getBandwidth())));
             if (!Double.isFinite(delta)) delta = 0;
@@ -330,9 +324,6 @@ public class WirelessNet {
 
             if (transferLeft == 0) break;
         }
-    }
-
-    private void debug(Object msg) {
-        LOGGER.debug("WN:{}", msg);
+        return idle;
     }
 }

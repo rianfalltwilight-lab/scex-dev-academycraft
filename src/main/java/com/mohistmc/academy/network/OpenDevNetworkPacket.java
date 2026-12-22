@@ -1,9 +1,10 @@
 package com.mohistmc.academy.network;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.world.block.DevMachineType;
-import com.mohistmc.academy.world.block.DevNormal;
-import com.mohistmc.academy.world.block.DevAdvanced;
+import com.mohistmc.academy.utils.LoadedRaycast;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
+import com.mohistmc.academy.utils.SafePayloadSender;
+import com.mohistmc.academy.world.block.DevMachineBlock;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,31 +29,20 @@ public record OpenDevNetworkPacket(BlockPos pos, UUID nonce) implements CustomPa
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
             if (!PayloadRateLimiter.allow(player.getUUID(), "dev_network", player.serverLevel().getGameTime(), 20, 4)) return;
-            Optional<BlockPos> sessionPos = Optional.of(packet.pos());
-            boolean normalSession = DevLearningSessionManager.validate(player, packet.nonce(),
-                    DevMachineType.NORMAL, sessionPos);
-            boolean advancedSession = DevLearningSessionManager.validate(player, packet.nonce(),
-                    DevMachineType.ADVANCED, sessionPos);
-            if ((!normalSession && !advancedSession)
-                    || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(player.serverLevel(), packet.pos())
-                    || player.distanceToSqr(packet.pos().getX() + .5, packet.pos().getY() + .5,
-                    packet.pos().getZ() + .5) > 64
-                    || !player.serverLevel().mayInteract(player, packet.pos())) return;
-            var state = player.serverLevel().getBlockState(packet.pos());
-            net.minecraft.world.MenuProvider provider;
-            if (normalSession && state.getBlock() instanceof DevNormal dev) {
-                provider = dev.getMenuProvider(state, player.serverLevel(), packet.pos());
-            } else if (advancedSession && state.getBlock() instanceof DevAdvanced dev) {
-                provider = dev.getMenuProvider(state, player.serverLevel(), packet.pos());
-            } else {
-                return;
-            }
-            player.openMenu(provider, packet.pos())
+            var level = player.serverLevel();
+            BlockPos pos = packet.pos();
+            if (!LoadedRaycast.isLoaded(level, pos)
+                    || player.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) > 64
+                    || !level.mayInteract(player, pos)) return;
+            var state = level.getBlockState(pos);
+            if (!(state.getBlock() instanceof DevMachineBlock developer)
+                    || !DevLearningSessionManager.validate(player, packet.nonce(), developer.type(), Optional.of(pos))) return;
+            player.openMenu(developer.getMenuProvider(state, level, pos), pos)
                     .ifPresent(containerId -> {
-                        SafePayloadSender.send(player, new OpenDevNetworkPagePacket(packet.pos(), containerId));
+                        SafePayloadSender.send(player, new OpenDevNetworkPagePacket(pos, containerId));
                         // Legacy showed the wireless page as a cover of the developer UI;
                         // closing it returns to the developer instead of the world.
-                        DevNetworkReturn.expect(player, packet.pos(), containerId);
+                        DevNetworkReturn.expect(player, pos, containerId);
                     });
         });
     }

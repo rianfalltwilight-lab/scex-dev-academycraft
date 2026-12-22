@@ -1,7 +1,7 @@
 package com.mohistmc.academy.skill;
 
 import com.mohistmc.academy.config.ACConfig;
-import com.mohistmc.academy.network.PayloadRateLimiter;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import com.mohistmc.academy.world.AcademySounds;
 import java.util.Locale;
 import net.minecraft.ChatFormatting;

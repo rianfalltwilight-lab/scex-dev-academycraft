@@ -6,7 +6,7 @@ import com.mohistmc.academy.client.SkillInputClientState;
 import com.mohistmc.academy.gametest.recheck.RecheckSessionState;
 import com.mohistmc.academy.network.*;
 import com.mohistmc.academy.skill.AcademyAttachments;
-import com.mohistmc.academy.world.menu.BaseNodeMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -75,7 +75,7 @@ public final class RecheckSessionClientGate {
             if (!acted) {
                 switch (stage) {
                     case 1 -> {
-                        if (!(mc.player.containerMenu instanceof BaseNodeMenu menu) || !menu.actionSessionReady()) return;
+                        if (!(mc.player.containerMenu instanceof NodeMenu menu) || !menu.actionSessionReady()) return;
                         oldMenuPacket = new NodeConfigPacket(menu.nextActionToken(), menu.pos, Optional.of("Recheck-old-login"), Optional.empty());
                         log(role, "captured first-login menu session=" + oldMenuPacket.actionToken().session()); acted = true;
                     }
@@ -144,7 +144,7 @@ public final class RecheckSessionClientGate {
                         acted = true;
                     }
                     case 12 -> {
-                        if (!(mc.player.containerMenu instanceof BaseNodeMenu menu) || !menu.actionSessionReady()) return;
+                        if (!(mc.player.containerMenu instanceof NodeMenu menu) || !menu.actionSessionReady()) return;
                         if (role.equals("a")) {
                             var low = menu.nextActionToken(); var high = menu.nextActionToken();
                             PacketDistributor.sendToServer(new NodeConfigPacket(high, menu.pos, Optional.of("Recheck-high"), Optional.empty()));

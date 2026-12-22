@@ -1,10 +1,10 @@
 package com.mohistmc.academy.skill.ability.electromaster;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
 import com.mohistmc.academy.network.MineDetectResultPacket;
-import com.mohistmc.academy.network.SafePayloadSender;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.skill.cast.EndReason;
 import com.mohistmc.academy.skill.cast.LiveSkill;
 import com.mohistmc.academy.skill.cast.LiveSkills;

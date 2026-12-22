@@ -1,11 +1,13 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.NetworkInputLimits;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
-import com.mohistmc.academy.world.menu.BaseNodeMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -40,15 +42,15 @@ public record ConnectNodeToMatrixPacket(MenuActionToken actionToken, BlockPos no
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
             ServerLevel level = player.serverLevel();
-            if (!(player.containerMenu instanceof BaseNodeMenu menu)
+            if (!(player.containerMenu instanceof NodeMenu menu)
                     || !packet.nodePos().equals(menu.pos) || !menu.stillValid(player) || !menu.acceptAction(packet.actionToken(), player)
                     || packet.password().filter(value -> value.length() > MAX_PASSWORD_LENGTH).isPresent()
                     || !PayloadRateLimiter.allow(player.getUUID(), "node_matrix_connect",
                     level.getGameTime(), 20, 4)
-                    || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, packet.nodePos()) || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, packet.matrixPos())
+                    || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, packet.nodePos()) || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, packet.matrixPos())
                     || !level.mayInteract(player, packet.nodePos())
                     || !level.mayInteract(player, packet.matrixPos())
-                    || !(level.getBlockEntity(packet.nodePos()) instanceof BaseNodeBlockEntity node)
+                    || !(level.getBlockEntity(packet.nodePos()) instanceof NodeBlockEntity node)
                     || !(level.getBlockEntity(packet.matrixPos()) instanceof MatrixBlockEntity matrix)) {
                 return;
             }

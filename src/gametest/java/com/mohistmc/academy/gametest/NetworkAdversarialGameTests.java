@@ -1,5 +1,6 @@
 package com.mohistmc.academy.gametest;
 
+import com.mohistmc.academy.world.block.NodeType;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
@@ -7,13 +8,13 @@ import com.mohistmc.academy.network.NodeConfigPacket;
 import com.mohistmc.academy.network.MenuActionToken;
 import com.mohistmc.academy.network.ConnectToNodePacket;
 import com.mohistmc.academy.network.DisconnectFromNodePacket;
-import com.mohistmc.academy.world.block.entity.DevNormalBlockEntity;
+import com.mohistmc.academy.world.block.entity.DevMachineBlockEntity;
 import com.mohistmc.academy.world.menu.PhaseGenMenu;
 import java.util.UUID;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.entity.NodeBasicBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
-import com.mohistmc.academy.world.menu.NodeBasicMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Proxy;
 import java.util.Optional;
@@ -43,8 +44,8 @@ public final class NetworkAdversarialGameTests {
         level.setBlock(aPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(bPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(gPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        var a = (NodeBasicBlockEntity) level.getBlockEntity(aPos);
-        var b = (NodeBasicBlockEntity) level.getBlockEntity(bPos);
+        var a = (NodeBlockEntity) level.getBlockEntity(aPos);
+        var b = (NodeBlockEntity) level.getBlockEntity(bPos);
         var generator = (PhaseGenBlockEntity) level.getBlockEntity(gPos);
         CompoundTag charge = new CompoundTag();
         charge.putFloat("storedEnergy", 1000);
@@ -70,8 +71,8 @@ public final class NetworkAdversarialGameTests {
         level.setBlock(aPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(bPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(gPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        var a = (NodeBasicBlockEntity) level.getBlockEntity(aPos);
-        var b = (NodeBasicBlockEntity) level.getBlockEntity(bPos);
+        var a = (NodeBlockEntity) level.getBlockEntity(aPos);
+        var b = (NodeBlockEntity) level.getBlockEntity(bPos);
         var generator = (PhaseGenBlockEntity) level.getBlockEntity(gPos);
         WirelessSystem.linkGenerator(level, a, generator, false, "");
         WirelessSystem.linkGenerator(level, b, generator, false, "");
@@ -95,11 +96,11 @@ public final class NetworkAdversarialGameTests {
         var level = helper.getLevel();
         BlockPos pos = helper.absolutePos(new BlockPos(2, 1, 2));
         level.setBlock(pos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        var node = (NodeBasicBlockEntity) level.getBlockEntity(pos);
+        var node = (NodeBlockEntity) level.getBlockEntity(pos);
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.setPos(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
         node.setOwnerUUID(player.getUUID());
-        NodeBasicMenu oldMenu = menu(player, pos, 31);
+        NodeMenu oldMenu = menu(player, pos, 31);
         player.containerMenu = oldMenu;
         NodeConfigPacket delayed = new NodeConfigPacket(oldMenu.nextActionToken(), pos, Optional.of("old-session"), Optional.empty());
         player.containerMenu = player.inventoryMenu;
@@ -191,7 +192,7 @@ public final class NetworkAdversarialGameTests {
         var level = helper.getLevel();
         level.removeBlock(fixture.pos(), false);
         level.setBlock(fixture.pos(), AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        var replacement = (NodeBasicBlockEntity) level.getBlockEntity(fixture.pos());
+        var replacement = (NodeBlockEntity) level.getBlockEntity(fixture.pos());
         replacement.setOwnerUUID(fixture.player().getUUID());
         replacement.setNodeName("replacement");
         NodeConfigPacket.handle(delayed, immediateContext(fixture.player()));
@@ -207,7 +208,7 @@ public final class NetworkAdversarialGameTests {
         BlockPos bPos = fixture.pos().east(4), gPos = fixture.pos().east(2);
         level.setBlock(bPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(gPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        var b = (NodeBasicBlockEntity) level.getBlockEntity(bPos);
+        var b = (NodeBlockEntity) level.getBlockEntity(bPos);
         var generator = (PhaseGenBlockEntity) level.getBlockEntity(gPos);
         require(helper, WirelessSystem.linkGenerator(level, a, generator, false, ""), "initial generator binding failed");
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer()).writeBlockPos(gPos);
@@ -258,9 +259,9 @@ public final class NetworkAdversarialGameTests {
         level.setBlock(aPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(bPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(rPos, AcademyBlocks.DEV_NORMAL.get().defaultBlockState(), 3);
-        var a = (NodeBasicBlockEntity) level.getBlockEntity(aPos);
-        var b = (NodeBasicBlockEntity) level.getBlockEntity(bPos);
-        var receiver = (DevNormalBlockEntity) level.getBlockEntity(rPos);
+        var a = (NodeBlockEntity) level.getBlockEntity(aPos);
+        var b = (NodeBlockEntity) level.getBlockEntity(bPos);
+        var receiver = (DevMachineBlockEntity) level.getBlockEntity(rPos);
         a.setEnergy(1000); b.setEnergy(1000);
         require(helper, WirelessSystem.linkReceiver(level, a, receiver, false, "")
                 && WirelessSystem.linkReceiver(level, b, receiver, false, ""), "receiver rebind fixture failed");
@@ -279,8 +280,8 @@ public final class NetworkAdversarialGameTests {
         level.setBlock(bPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(gPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
         level.setBlock(anchorPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        var a = (NodeBasicBlockEntity) level.getBlockEntity(aPos);
-        var b = (NodeBasicBlockEntity) level.getBlockEntity(bPos);
+        var a = (NodeBlockEntity) level.getBlockEntity(aPos);
+        var b = (NodeBlockEntity) level.getBlockEntity(bPos);
         var generator = new ReentrantGenerator(gPos);
         level.setBlockEntity(generator);
         CompoundTag charge = new CompoundTag(); charge.putFloat("storedEnergy", 1000);
@@ -313,8 +314,8 @@ public final class NetworkAdversarialGameTests {
         level.setBlock(bPos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(rPos, AcademyBlocks.DEV_NORMAL.get().defaultBlockState(), 3);
         level.setBlock(anchorPos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        var a = (NodeBasicBlockEntity) level.getBlockEntity(aPos);
-        var b = (NodeBasicBlockEntity) level.getBlockEntity(bPos);
+        var a = (NodeBlockEntity) level.getBlockEntity(aPos);
+        var b = (NodeBlockEntity) level.getBlockEntity(bPos);
         a.setEnergy(1000); b.setEnergy(1000);
         var receiver = new ReentrantReceiver(rPos);
         level.setBlockEntity(receiver);
@@ -341,7 +342,7 @@ public final class NetworkAdversarialGameTests {
         BlockPos nodePos = helper.absolutePos(new BlockPos(2, 1, 2)), sourcePos = nodePos.east(2);
         level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
         level.setBlock(sourcePos, AcademyBlocks.PHASE_GEN.get().defaultBlockState(), 3);
-        var node = (NodeBasicBlockEntity) level.getBlockEntity(nodePos);
+        var node = (NodeBlockEntity) level.getBlockEntity(nodePos);
         var source = new InvalidReturnGenerator(sourcePos);
         level.setBlockEntity(source);
         require(helper, WirelessSystem.linkGenerator(level, node, source, false, ""), "invalid provider fixture failed");
@@ -351,6 +352,7 @@ public final class NetworkAdversarialGameTests {
             require(helper, node.getEnergy() == 0, "invalid provider return created energy: " + invalid + " -> " + node.getEnergy());
         }
         source.returnValue = 25;
+        source.setChanged(); // 休眠的节点靠这个知道机器变了
         WiWorldData.get(level).tick();
         require(helper, node.getEnergy() == 25, "valid provider return did not recover after invalid samples");
         helper.succeed();
@@ -456,11 +458,11 @@ public final class NetworkAdversarialGameTests {
         try { client.next(31); } catch (IllegalStateException expected) { blocked = true; }
         require(helper, blocked, "partial nonce emitted a mutation token");
     }
-    private record NodeFixture(BlockPos pos, NodeBasicBlockEntity node, ServerPlayer player, NodeBasicMenu menu) {}
+    private record NodeFixture(BlockPos pos, NodeBlockEntity node, ServerPlayer player, NodeMenu menu) {}
     private static NodeFixture nodeFixture(GameTestHelper helper) {
         BlockPos pos = helper.absolutePos(new BlockPos(2, 1, 2));
         helper.getLevel().setBlock(pos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        var node = (NodeBasicBlockEntity) helper.getLevel().getBlockEntity(pos);
+        var node = (NodeBlockEntity) helper.getLevel().getBlockEntity(pos);
         var player = helper.makeMockServerPlayerInLevel();
         player.setPos(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
         node.setOwnerUUID(player.getUUID());
@@ -495,7 +497,7 @@ public final class NetworkAdversarialGameTests {
             return super.getProvidedEnergy(required);
         }
     }
-    private static final class ReentrantReceiver extends DevNormalBlockEntity {
+    private static final class ReentrantReceiver extends DevMachineBlockEntity {
         private Runnable callback;
         private int calls;
         ReentrantReceiver(BlockPos pos) { super(pos, AcademyBlocks.DEV_NORMAL.get().defaultBlockState()); }
@@ -506,9 +508,9 @@ public final class NetworkAdversarialGameTests {
             return super.injectEnergy(amount);
         }
     }
-    private static NodeBasicMenu menu(ServerPlayer player, BlockPos pos, int id) {
+    private static NodeMenu menu(ServerPlayer player, BlockPos pos, int id) {
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer()).writeBlockPos(pos);
-        try { return new NodeBasicMenu(id, player.getInventory(), buffer); }
+        try { return new NodeMenu(NodeType.BASIC, id, player.getInventory(), buffer); }
         finally { buffer.release(); }
     }
 

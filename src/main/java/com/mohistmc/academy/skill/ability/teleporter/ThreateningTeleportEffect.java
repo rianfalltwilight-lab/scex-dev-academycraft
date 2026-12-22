@@ -1,8 +1,8 @@
 package com.mohistmc.academy.skill.ability.teleporter;
 
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -80,7 +80,7 @@ public final class ThreateningTeleportEffect implements ChargingSkillEffect<Void
             }
         }
 
-        com.mohistmc.academy.network.SafePayloadSender.send(player,
+        com.mohistmc.academy.utils.SafePayloadSender.send(player,
                 new com.mohistmc.academy.network.TeleporterTrailPacket(player.getX(),player.getY()-.5,player.getZ(),
                         target.dropPosition.x+.5,target.dropPosition.y+.5,target.dropPosition.z+.5,
                         com.mohistmc.academy.network.TeleporterTrailPacket.THREATENING));

@@ -1,6 +1,6 @@
 package com.mohistmc.academy.skill.ability;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
 import net.minecraft.server.level.ServerPlayer;

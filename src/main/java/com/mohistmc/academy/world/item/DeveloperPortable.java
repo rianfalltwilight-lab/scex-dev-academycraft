@@ -4,7 +4,7 @@ import com.mohistmc.academy.capability.IEnergyItem;
 import com.mohistmc.academy.network.LearnSkillPacket;
 import com.mohistmc.academy.network.OpenDevGuiPacket;
 import com.mohistmc.academy.network.DevLearningSessionManager;
-import com.mohistmc.academy.world.block.DevMachineType;
+import com.mohistmc.academy.data.DevMachineType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -74,7 +74,7 @@ public class DeveloperPortable extends AcademyItem implements IEnergyItem {
             LearnSkillPacket.syncToClient(serverPlayer);
             int energy = getEnergyStored(stack);
             UUID nonce = DevLearningSessionManager.issue(serverPlayer, DevMachineType.PORTABLE, Optional.empty());
-            com.mohistmc.academy.network.SafePayloadSender.send(serverPlayer,
+            com.mohistmc.academy.utils.SafePayloadSender.send(serverPlayer,
                     new OpenDevGuiPacket(0, energy, maxEnergy(), Optional.empty(), nonce, ""));
         }
         return InteractionResultHolder.consume(stack);

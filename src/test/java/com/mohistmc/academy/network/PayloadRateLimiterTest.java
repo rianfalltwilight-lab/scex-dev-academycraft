@@ -1,5 +1,6 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

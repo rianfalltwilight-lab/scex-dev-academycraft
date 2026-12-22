@@ -68,7 +68,7 @@ public final class ModernUxGameTests {
 
         // Every active skill settles its CP dynamically; a failed canPay records the shortfall it saw.
         data.setCurrentCp(10);
-        check(!com.mohistmc.academy.config.DynamicSkillRules.canPay(data, "arc_gen", 30, 18), "fixture could pay");
+        check(!com.mohistmc.academy.skill.DynamicSkillRules.canPay(data, "arc_gen", 30, 18), "fixture could pay");
         Component cp = SkillRejectFeedback.reason(data, arcGen);
         check(key(cp).equals("message.academy.skill.insufficient_cp_amount") && "10".equals(arg(cp, 0))
                 && "30".equals(arg(cp, 1)), "cp reason: " + cp.getString());

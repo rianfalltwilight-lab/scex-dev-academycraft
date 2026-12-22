@@ -3,7 +3,7 @@ package com.mohistmc.academy.skill.ability.teleporter;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.network.FlashingStatePacket;
 import com.mohistmc.academy.network.FlashingHeldInput;
-import com.mohistmc.academy.network.SafePayloadSender;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.Skill;
@@ -130,8 +130,8 @@ public final class FlashingSessionManager {
         // Legacy getDest traced from the feet toward eye+dir*dist; this port traces from the eye. Kept as is.
         GravityCancel.start(player);
         player.serverLevel().playSound(null, player.blockPosition(), AcademySounds.TP_TP_FLASHING.value(), SoundSource.PLAYERS, 1, 1);
-        com.mohistmc.academy.config.DynamicSkillRules.addExp(player,data,"flashing", .002f);
-        com.mohistmc.academy.advancement.LegacyAdvancementBridge.award(player,"teleporter/flashing");
+        com.mohistmc.academy.skill.DynamicSkillRules.addExp(player,data,"flashing", .002f);
+        com.mohistmc.academy.skill.LegacyAdvancementBridge.award(player,"teleporter/flashing");
         return true;
     }
 

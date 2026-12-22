@@ -7,7 +7,7 @@ import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.passive.PassiveSkillEventHandler;
 import com.mohistmc.academy.skill.passive.VecDefense;
 import net.minecraft.server.level.ServerPlayer;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 /** Key-controlled server-side lifetime for vector deviation. */
 public final class VecDeviationEffect implements ChargingSkillEffect<VecDefense> {

@@ -1,7 +1,7 @@
 package com.mohistmc.academy.network;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.world.block.DevMachineBase;
+import com.mohistmc.academy.world.block.DevMachineBlock;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -53,10 +53,10 @@ public final class DevNetworkReturn {
         PENDING.remove(player.getUUID());
         BlockPos pos = pending.pos();
         if (!player.isAlive() || player.containerMenu != player.inventoryMenu
-                || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(player.serverLevel(), pos)
+                || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(player.serverLevel(), pos)
                 || player.distanceToSqr(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5) > 64
                 || !player.serverLevel().mayInteract(player, pos)) return;
-        DevMachineBase.openDeveloper(player, pos, false);
+        DevMachineBlock.openDeveloper(player, pos, false);
     }
 
     @SubscribeEvent

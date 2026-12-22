@@ -1,6 +1,8 @@
 package com.mohistmc.academy.network;
 
 import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.utils.NetworkInputLimits;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import io.netty.buffer.ByteBuf;
 import java.util.UUID;
 import net.minecraft.network.codec.ByteBufCodecs;

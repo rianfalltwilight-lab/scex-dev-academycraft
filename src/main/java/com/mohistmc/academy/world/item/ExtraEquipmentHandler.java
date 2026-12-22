@@ -1,7 +1,7 @@
 package com.mohistmc.academy.world.item;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.AbilityMutationService;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.AcademyDamageHelper;

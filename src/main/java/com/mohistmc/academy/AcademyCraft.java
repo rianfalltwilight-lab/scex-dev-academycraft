@@ -4,42 +4,39 @@ import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.crafting.AcademyRecipeSerializers;
 import com.mohistmc.academy.crafting.AcademyRecipeTypes;
 import com.mohistmc.academy.listener.ServerListener;
+import com.mohistmc.academy.network.AbilityInterfererConfigPacket;
+import com.mohistmc.academy.network.AbilityInterfererStatePacket;
 import com.mohistmc.academy.network.ArcEffectPacket;
 import com.mohistmc.academy.network.AttachedEffectEndPacket;
 import com.mohistmc.academy.network.AttachedEffectPacket;
 import com.mohistmc.academy.network.BarrageEffectPacket;
 import com.mohistmc.academy.network.BeamEffectPacket;
 import com.mohistmc.academy.network.BloodEffectPacket;
-import com.mohistmc.academy.network.FieldEffectPacket;
-import com.mohistmc.academy.network.WaveRingsPacket;
-import com.mohistmc.academy.network.ConnectToNodePacket;
-import com.mohistmc.academy.network.ConnectNodeToMatrixPacket;
-import com.mohistmc.academy.network.AbilityInterfererConfigPacket;
-import com.mohistmc.academy.network.AbilityInterfererStatePacket;
 import com.mohistmc.academy.network.ChargingAckPacket;
+import com.mohistmc.academy.network.ChargingCancelPacket;
 import com.mohistmc.academy.network.ClientPayloads;
-import com.mohistmc.academy.network.SyncSkillInputSessionPacket;
-import com.mohistmc.academy.network.RequestSkillInputSessionPacket;
-import com.mohistmc.academy.network.CoinTossResultPacket;
-import com.mohistmc.academy.network.TeleporterCriticalPacket;
-import com.mohistmc.academy.network.TeleporterTrailPacket;
 import com.mohistmc.academy.network.CloseDevLearningSessionPacket;
+import com.mohistmc.academy.network.CoinTossResultPacket;
+import com.mohistmc.academy.network.ConnectNodeToMatrixPacket;
+import com.mohistmc.academy.network.ConnectToNodePacket;
 import com.mohistmc.academy.network.ConsoleCommandPacket;
+import com.mohistmc.academy.network.DevLearningResultPacket;
 import com.mohistmc.academy.network.DisconnectFromNodePacket;
 import com.mohistmc.academy.network.DisconnectNodeFromMatrixPacket;
-import com.mohistmc.academy.network.InitMatrixPacket;
-import com.mohistmc.academy.network.MatrixNodesPacket;
-import com.mohistmc.academy.network.MatrixNetworkListSyncPacket;
-import com.mohistmc.academy.network.MatrixConfigPacket;
-import com.mohistmc.academy.network.LearnSkillPacket;
-import com.mohistmc.academy.network.LocationTeleportActionPacket;
-import com.mohistmc.academy.network.LocationTeleportSyncPacket;
-import com.mohistmc.academy.network.LocationConsentRequestPacket;
-import com.mohistmc.academy.network.LocationConsentResponsePacket;
+import com.mohistmc.academy.network.FieldEffectPacket;
 import com.mohistmc.academy.network.FlashingActionPacket;
 import com.mohistmc.academy.network.FlashingStatePacket;
 import com.mohistmc.academy.network.FreqTransmitterActionPacket;
 import com.mohistmc.academy.network.FreqTransmitterStatePacket;
+import com.mohistmc.academy.network.InitMatrixPacket;
+import com.mohistmc.academy.network.LearnSkillPacket;
+import com.mohistmc.academy.network.LocationConsentRequestPacket;
+import com.mohistmc.academy.network.LocationConsentResponsePacket;
+import com.mohistmc.academy.network.LocationTeleportActionPacket;
+import com.mohistmc.academy.network.LocationTeleportSyncPacket;
+import com.mohistmc.academy.network.MatrixConfigPacket;
+import com.mohistmc.academy.network.MatrixNetworkListSyncPacket;
+import com.mohistmc.academy.network.MatrixNodesPacket;
 import com.mohistmc.academy.network.MetalFormerActionMessage;
 import com.mohistmc.academy.network.MineDetectResultPacket;
 import com.mohistmc.academy.network.NodeConfigPacket;
@@ -47,22 +44,25 @@ import com.mohistmc.academy.network.NodeListSyncPacket;
 import com.mohistmc.academy.network.OpenDevGuiPacket;
 import com.mohistmc.academy.network.OpenDevNetworkPacket;
 import com.mohistmc.academy.network.OpenDevNetworkPagePacket;
-import com.mohistmc.academy.network.DevLearningResultPacket;
-import com.mohistmc.academy.network.RequestNodesPacket;
-import com.mohistmc.academy.network.RequestMatrixNetworksPacket;
 import com.mohistmc.academy.network.OpenTutorialGuiPacket;
+import com.mohistmc.academy.network.RequestMatrixNetworksPacket;
+import com.mohistmc.academy.network.RequestNodesPacket;
+import com.mohistmc.academy.network.RequestSkillInputSessionPacket;
 import com.mohistmc.academy.network.SetSkillSlotPacket;
+import com.mohistmc.academy.network.SettingsConfigPacket;
 import com.mohistmc.academy.network.SkillKeyDownPacket;
 import com.mohistmc.academy.network.SkillKeyUpPacket;
-import com.mohistmc.academy.network.ChargingCancelPacket;
-import com.mohistmc.academy.network.SwitchPresetPacket;
 import com.mohistmc.academy.network.StartTerminalInstallPacket;
+import com.mohistmc.academy.network.SwitchPresetPacket;
 import com.mohistmc.academy.network.SyncAbilityPacket;
 import com.mohistmc.academy.network.SyncChargingStatePacket;
-import com.mohistmc.academy.network.SettingsConfigPacket;
+import com.mohistmc.academy.network.SyncSkillInputSessionPacket;
+import com.mohistmc.academy.network.TeleporterCriticalPacket;
+import com.mohistmc.academy.network.TeleporterTrailPacket;
 import com.mohistmc.academy.network.ToggleAbilityPacket;
 import com.mohistmc.academy.network.TutorialActivatedPacket;
 import com.mohistmc.academy.network.UseSkillPacket;
+import com.mohistmc.academy.network.WaveRingsPacket;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.AcademySkills;
 import com.mohistmc.academy.skill.SkillRegistry;
@@ -76,6 +76,7 @@ import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.AcademyMenus;
 import com.mohistmc.academy.world.AcademyParticles;
 import com.mohistmc.academy.world.AcademySounds;
+import com.mohistmc.academy.world.MachineCapabilities;
 import com.mohistmc.academy.worldgen.AcademyPlacementModifiers;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
@@ -83,8 +84,6 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -95,7 +94,7 @@ public class AcademyCraft {
     public static final String MODID = "academy";
     /** Strict and mandatory on both peers: NeoForge rejects any unequal protocol before play payloads. */
     /** Payload layout generation; bump whenever any play payload or synced data schema changes. */
-    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v30-data-v4";
+    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v31-data-v4";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public AcademyCraft(IEventBus modEventBus, ModContainer modContainer) {
@@ -124,125 +123,9 @@ public class AcademyCraft {
 
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::registerPayloads);
-        modEventBus.addListener(this::registerCapabilities);
+        modEventBus.addListener(MachineCapabilities::register);
 
         NeoForge.EVENT_BUS.register(new ServerListener());
-    }
-
-    private void registerCapabilities(final RegisterCapabilitiesEvent event) {
-        // 金属成型机：侧面自动输入输出
-        event.registerBlockEntity(
-                Capabilities.ItemHandler.BLOCK,
-                AcademyBlockEntities.METAL_FORMER.get(),
-                (be, side) -> be.getHandlerForSide(side)
-        );
-        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK,
-                AcademyBlockEntities.PHASE_GEN.get(), (be, side) -> be.getFluidTank());
-        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK,
-                AcademyBlockEntities.IMAG_FUSOR.get(), (be, side) -> be.getFluidTank());
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
-                AcademyBlockEntities.IMAG_FUSOR.get(), (be, side) -> be.getHandlerForSide(side));
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
-                AcademyBlockEntities.PHASE_GEN.get(), (be, side) -> be.getHandlerForSide(side));
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
-                AcademyBlockEntities.SOLAR_GEN.get(), (be, side) -> be.getHandlerForSide(side));
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
-                AcademyBlockEntities.WINDGEN_BASE.get(), (be, side) -> be.getHandlerForSide(side));
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,
-                AcademyBlockEntities.WIND_GEN_BASE_SUB.get(), (be, side) -> itemViewOfWindBase(be, side));
-        event.registerItem(Capabilities.EnergyStorage.ITEM,
-                (stack, context) -> new com.mohistmc.academy.capability.AcademyEnergyItemStorage(stack),
-                AcademyItems.ENERGY_UNIT.get(), AcademyItems.DEVELOPER_PORTABLE.get(),
-                AcademyItems.RAY_TWISTER.get(), AcademyItems.ENERGY_UNIT_GROUP.get(),
-                AcademyItems.ELECTRICALIBUR.get(), AcademyItems.AVALON.get(),
-                AcademyItems.LASOR_GUN.get(), AcademyItems.AIR_JET.get(),
-                AcademyItems.TELEPORTER_DEVICE.get(), AcademyItems.DROP_ITEM_MAGNET.get(),
-                AcademyItems.IMAG_HELMET.get(), AcademyItems.IMAG_CHESTPLATE.get(),
-                AcademyItems.IMAG_LEGGINGS.get(), AcademyItems.IMAG_BOOTS.get());
-        // Expose IF through the standard NeoForge energy capability so Jade and
-        // automation mods see the same authoritative value as our machine GUI.
-        // Each face is limited to the machine's IF bandwidth per tick; consumers only receive and
-        // generators only give (the old unlimited two-way view let pipes drain developers).
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.DEV_NORMAL.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.consumer(be, be, be::getBandwidth));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.DEV_ADVANCED.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.consumer(be, be, be::getBandwidth));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.DEV_NORMAL_SUB.get(),
-                (be,side) -> energyViewOfMain(be));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.DEV_ADVANCED_SUB.get(),
-                (be,side) -> energyViewOfMain(be));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.SOLAR_GEN.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.generator(be, be, be::getBandwidth, () -> true));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.ABILITY_INTERFERER.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.consumer(be, be, be::getBandwidth));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.WINDGEN_BASE.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.generator(be, be, be::getBandwidth, () -> true));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.IMAG_FUSOR.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.receiver(be, be::getEnergy, be::getMaxEnergy));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.METAL_FORMER.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.receiver(be, be::getEnergy, be::getMaxEnergy));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.PHASE_GEN.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.source(be, be::getStoredEnergy,
-                        () -> com.mohistmc.academy.config.MachineConfig.PHASE_BUFFER.get()));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.NODE_BASIC.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.node(be));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.NODE_STANDARD.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.node(be));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.NODE_ADVANCED.get(),
-                (be,side) -> com.mohistmc.academy.capability.MachineEnergyViews.node(be));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.WIND_GEN_BASE_SUB.get(),
-                (be, side) -> energyViewOfWindBase(be));
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.RF_INPUT.get(),
-                (be, side) -> be.externalEnergy());
-        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, AcademyBlockEntities.RF_OUTPUT.get(),
-                (be, side) -> be.externalEnergy());
-    }
-
-    private static net.neoforged.neoforge.energy.IEnergyStorage energyViewOfMain(
-            net.minecraft.world.level.block.entity.BlockEntity subEntity) {
-        if (!(subEntity instanceof com.mohistmc.academy.world.block.IDevSubStructure sub)
-                || subEntity.getLevel() == null) return null;
-        var mainEntity = com.mohistmc.academy.world.block.DevMachineSubBase.validatedMainForProxy(
-                subEntity.getLevel(), subEntity.getBlockPos(), subEntity.getBlockState().getBlock(), sub);
-        if (!(mainEntity instanceof com.mohistmc.academy.capability.IFEnergyStorage energy)
-                || !(mainEntity instanceof com.mohistmc.academy.energy.api.block.IWirelessReceiver receiver)) return null;
-        return com.mohistmc.academy.capability.MachineEnergyViews.consumer(mainEntity, energy, receiver::getBandwidth, () ->
-                !subEntity.isRemoved() && subEntity.getLevel() != null
-                && com.mohistmc.academy.world.block.DevMachineSubBase.validatedMainForProxy(
-                        subEntity.getLevel(), subEntity.getBlockPos(), subEntity.getBlockState().getBlock(), sub) == mainEntity);
-    }
-
-    /**
-     * A wind base is two blocks tall in 1.0.7.  Expose the lower block's one
-     * authoritative store when Jade or automation queries the visible upper
-     * proxy, instead of presenting two unrelated machines (or no energy at
-     * all) depending on the face being looked at.
-     */
-    private static net.neoforged.neoforge.energy.IEnergyStorage energyViewOfWindBase(
-            net.minecraft.world.level.block.entity.BlockEntity subEntity) {
-        if (!(subEntity instanceof com.mohistmc.academy.world.block.entity.WindGenBaseSubBlockEntity)
-                || subEntity.getLevel() == null) return null;
-        if (!com.mohistmc.academy.world.block.LoadedMachineChunks.contains(subEntity.getLevel(), subEntity.getBlockPos().below())) return null;
-        var main = subEntity.getLevel().getBlockEntity(subEntity.getBlockPos().below());
-        if (!(main instanceof com.mohistmc.academy.world.block.entity.WindGenBaseBlockEntity energy)) {
-            return null;
-        }
-        return com.mohistmc.academy.capability.MachineEnergyViews.generator(energy, energy, energy::getBandwidth, () ->
-                !subEntity.isRemoved() && subEntity.getLevel() != null
-                && com.mohistmc.academy.world.block.LoadedMachineChunks.contains(subEntity.getLevel(), subEntity.getBlockPos().below())
-                && subEntity.getLevel().getBlockEntity(subEntity.getBlockPos().below()) == main);
-    }
-
-    private static net.neoforged.neoforge.items.IItemHandler itemViewOfWindBase(
-            com.mohistmc.academy.world.block.entity.WindGenBaseSubBlockEntity sub,
-            net.minecraft.core.Direction side) {
-        if (sub.isRemoved() || sub.getLevel() == null
-                || !com.mohistmc.academy.world.block.LoadedMachineChunks.contains(sub.getLevel(), sub.getBlockPos().below())) return null;
-        var main = sub.getLevel().getBlockEntity(sub.getBlockPos().below());
-        if (!(main instanceof com.mohistmc.academy.world.block.entity.WindGenBaseBlockEntity base)) return null;
-        return base.getProxyHandler(side, () -> !sub.isRemoved() && sub.getLevel() != null
-                && com.mohistmc.academy.world.block.LoadedMachineChunks.contains(sub.getLevel(), sub.getBlockPos().below())
-                && sub.getLevel().getBlockEntity(sub.getBlockPos().below()) == base);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

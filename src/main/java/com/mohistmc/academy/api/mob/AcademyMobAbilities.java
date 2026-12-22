@@ -1,9 +1,9 @@
 package com.mohistmc.academy.api.mob;
 
 import com.mohistmc.academy.api.event.AbilityEvents;
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.config.MobCastConfig;
 import com.mohistmc.academy.skill.AcademyAttachments;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.Skill;
 import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.skill.cast.MobCast;

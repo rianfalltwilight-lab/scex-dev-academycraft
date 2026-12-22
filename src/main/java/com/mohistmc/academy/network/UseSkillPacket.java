@@ -1,5 +1,6 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -85,7 +86,7 @@ public record UseSkillPacket(int slotIndex, SkillInputToken actionToken) impleme
                         0.002f * com.mohistmc.academy.config.ACConfig.Server.legacyRules().proficiencyGrowth()
                                 * com.mohistmc.academy.config.ACConfig.Server.skill(skill.getId()).exp());
             }
-            com.mohistmc.academy.advancement.LegacyAdvancementBridge.used(player,skill);
+            com.mohistmc.academy.skill.LegacyAdvancementBridge.used(player,skill);
 
             data.syncTo(player);
         });

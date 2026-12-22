@@ -1,6 +1,5 @@
 package com.mohistmc.academy.regression;
 
-import com.mohistmc.academy.entity.PlasmaOrbEntity;
 import com.mohistmc.academy.gametest.recheck.RecheckPlayers;
 import com.mohistmc.academy.network.BeamEffectPacket;
 import com.mohistmc.academy.skill.*;
@@ -10,6 +9,7 @@ import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyEntities;
 import com.mohistmc.academy.world.effect.AttachedEffects;
+import com.mohistmc.academy.world.entity.PlasmaOrbEntity;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;

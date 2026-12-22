@@ -2,11 +2,13 @@ package com.mohistmc.academy.world.block.entity;
 
 import com.mohistmc.academy.capability.EnergyItemHelper;
 import com.mohistmc.academy.capability.IFEnergyStorage;
+import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.energy.api.block.IWirelessReceiver;
 import com.mohistmc.academy.skill.AbilityInterferenceRules;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
 import com.mohistmc.academy.world.AcademyBlockEntities;
 import com.mohistmc.academy.world.block.AbilityInterferer;
+import com.mohistmc.academy.world.block.MachineComparator;
 import com.mojang.authlib.GameProfile;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,7 +22,6 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -28,7 +29,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Server-authoritative Ability Interferer machine rebuilt from the 1.0.7 tile. */
 public final class AbilityInterfererBlockEntity extends AcademyContainerBlockEntity
-        implements IWirelessReceiver, IFEnergyStorage {
+        implements IWirelessReceiver, IFEnergyStorage, OwnedMachine {
     public static final int BATTERY_SLOT = 0;
     public static final int MAX_WHITELIST = 32;
     public static final int MAX_PLAYER_NAME = 16;
@@ -80,7 +81,7 @@ public final class AbilityInterfererBlockEntity extends AcademyContainerBlockEnt
 
         if (nextPaymentTick == Long.MIN_VALUE) nextPaymentTick = now;
         if (now >= nextPaymentTick) {
-            int cost = com.mohistmc.academy.config.MachineConfig.interfererCost(
+            int cost = MachineConfig.interfererCost(
                     AbilityInterferenceRules.pulseCost(range));
             if (energy < cost) {
                 setEnabled(false);
@@ -100,7 +101,7 @@ public final class AbilityInterfererBlockEntity extends AcademyContainerBlockEnt
         ItemStack battery = getItems().get(BATTERY_SLOT);
         if (!EnergyItemHelper.isEnergyItem(battery) || energy >= getMaxEnergyStored()) return false;
         int accepted = EnergyItemHelper.extractEnergy(battery,
-                Math.min(com.mohistmc.academy.config.MachineConfig.INTERFERER_BANDWIDTH.get(),
+                Math.min(MachineConfig.INTERFERER_BANDWIDTH.get(),
                         getMaxEnergyStored() - energy), false);
         if (accepted <= 0) return false;
         energy += accepted;
@@ -162,37 +163,19 @@ public final class AbilityInterfererBlockEntity extends AcademyContainerBlockEnt
         }
     }
 
-    /** Called only from the successful player placement path. */
-    public void assignOwnerOnPlacement(Player player) {
+    /** 主人自动进白名单。已经有主人时不变：带数据的物品放下后仍归原来的人。 */
+    @Override
+    public void assignOwner(Player player) {
         if (owner != null || player == null) return;
-        assignOwner(player);
-    }
-
-    /** Command-placed and pre-owner saves require an administrator migration. */
-    public boolean claimLegacyOwnerIfAbsent(ServerPlayer player) {
-        if (!MachineOwnership.canClaimLegacy(owner, player)) return false;
-        assignOwner(player);
-        return true;
-    }
-
-    /** Package-private seam used only after an administrator authorizes a migration command. */
-    void assignOwnerForMigration(ServerPlayer player) {
-        if (owner == null && player != null) assignOwner(player);
-    }
-
-    private void assignOwner(Player player) {
         owner = player.getUUID();
         ownerName = sanitizeName(player.getGameProfile().getName());
         whitelist.put(owner, ownerName);
         syncConfig();
     }
 
-    public UUID getOwner() {
+    @Override
+    public UUID getOwnerUUID() {
         return owner;
-    }
-
-    public boolean canManage(ServerPlayer player) {
-        return MachineOwnership.canManage(owner, player);
     }
 
     public boolean isWhitelisted(UUID player) {
@@ -227,6 +210,11 @@ public final class AbilityInterfererBlockEntity extends AcademyContainerBlockEnt
     }
 
     @Override
+    public int comparatorSignal() {
+        return MachineComparator.signal(energy, getMaxEnergyStored());
+    }
+
+    @Override
     public int getEnergyStored() {
         return energy;
     }
@@ -234,7 +222,7 @@ public final class AbilityInterfererBlockEntity extends AcademyContainerBlockEnt
     @Override
     public int getMaxEnergyStored() {
         // 1.0.7 AbilityInterferenceRules.MAX_ENERGY; machines.abilityInterferer.buffer.
-        return com.mohistmc.academy.config.MachineConfig.INTERFERER_BUFFER.get();
+        return MachineConfig.INTERFERER_BUFFER.get();
     }
 
     @Override
@@ -268,7 +256,7 @@ public final class AbilityInterfererBlockEntity extends AcademyContainerBlockEnt
 
     @Override
     public double getBandwidth() {
-        return com.mohistmc.academy.config.MachineConfig.INTERFERER_BANDWIDTH.get();
+        return MachineConfig.INTERFERER_BANDWIDTH.get();
     }
 
     @Override

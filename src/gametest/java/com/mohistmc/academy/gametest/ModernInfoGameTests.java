@@ -9,8 +9,7 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.skill.SkillStats;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.MachineComparator;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -68,11 +67,11 @@ public final class ModernInfoGameTests {
     public static void machinesDriveComparators(GameTestHelper helper) {
         BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
         helper.getLevel().setBlock(pos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
-        var node = (BaseNodeBlockEntity) helper.getLevel().getBlockEntity(pos);
+        var node = (NodeBlockEntity) helper.getLevel().getBlockEntity(pos);
         var state = helper.getLevel().getBlockState(pos);
         check(state.hasAnalogOutputSignal(), "node has no comparator output");
         node.setEnergy(0);
-        check(MachineComparator.signal(helper.getLevel(), pos) == 0, "empty node signal");
+        check(state.getAnalogOutputSignal(helper.getLevel(), pos) == 0, "empty node signal");
         node.setEnergy(node.getMaxEnergy() / 2);
         int half = state.getAnalogOutputSignal(helper.getLevel(), pos);
         check(half == 8, "half-full node signal: " + half);

@@ -38,7 +38,7 @@ public final class EnergyBridgeOutputBlockEntity extends EnergyBridgeBlockEntity
         if (!(level instanceof ServerLevel server) || isRemoved() || getStoredFe() <= 0) return;
         for (Direction direction : Direction.values()) {
             if (getStoredFe() <= 0) break;
-            if (!com.mohistmc.academy.world.block.LoadedMachineChunks.contains(server, worldPosition.relative(direction))) continue;
+            if (!com.mohistmc.academy.utils.LoadedChunks.contains(server, worldPosition.relative(direction))) continue;
             IEnergyStorage target = neighbors.computeIfAbsent(direction, side ->
                     BlockCapabilityCache.create(Capabilities.EnergyStorage.BLOCK, server,
                             worldPosition.relative(side), side.getOpposite(),

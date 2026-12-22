@@ -1,10 +1,10 @@
 package com.mohistmc.academy.command;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.advancement.LegacyAdvancementBridge;
 import com.mohistmc.academy.api.event.AbilityEvents;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AcademyAttachments;
+import com.mohistmc.academy.skill.LegacyAdvancementBridge;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.Skill;
 import com.mohistmc.academy.skill.SkillDamageMath;

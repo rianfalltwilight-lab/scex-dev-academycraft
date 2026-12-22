@@ -3,7 +3,7 @@ package com.mohistmc.academy.gametest;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.PhaseGenBlockEntity;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -36,7 +36,7 @@ public final class ConcurrentMenuServerGate {
             ServerLevel level = server.overworld();
             if (Boolean.getBoolean("academy.concurrentRestart")) {
                 level.getChunkAt(NODE); level.getChunkAt(PHASE);
-                BaseNodeBlockEntity node = node(level);
+                NodeBlockEntity node = node(level);
                 if (!node.getNodeName().equals("OrderHigh") || !node.getPassword().equals("safe-pass"))
                     throw new IllegalStateException("restart lost node name/password");
                 if (WirelessSystem.getUserConnection(level, (PhaseGenBlockEntity) level.getBlockEntity(PHASE)) == null)
@@ -104,8 +104,8 @@ public final class ConcurrentMenuServerGate {
         ConcurrentGateState.write("server-result.txt","status=PASS\nstages=9\n");
         finished=true; server.halt(false);
     }
-    private static BaseNodeBlockEntity node(ServerLevel level) {
-        if (!(level.getBlockEntity(NODE) instanceof BaseNodeBlockEntity node)) throw new IllegalStateException("node missing");
+    private static NodeBlockEntity node(ServerLevel level) {
+        if (!(level.getBlockEntity(NODE) instanceof NodeBlockEntity node)) throw new IllegalStateException("node missing");
         return node;
     }
     private static void require(boolean condition,String message) { if(!condition) throw new IllegalStateException(message); }

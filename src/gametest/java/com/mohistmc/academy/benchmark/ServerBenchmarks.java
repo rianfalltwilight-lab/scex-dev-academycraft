@@ -11,9 +11,11 @@ import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.skill.ability.electromaster.OreScanner;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyItems;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.ComparatorUpdates;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.block.entity.MetalFomerBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.SolarGenBlockEntity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -91,8 +93,9 @@ public final class ServerBenchmarks {
         int chunkX = origin.getX() >> 4, chunkZ = origin.getZ() >> 4;
         forceChunks(level, chunkX, chunkZ, true);
         helper.runAfterDelay(60, () -> {
-            List<BaseNodeBlockEntity> nodes = new ArrayList<>();
-            int receivers = 0;
+            List<NodeBlockEntity> nodes = new ArrayList<>();
+            List<MetalFomerBlockEntity> formers = new ArrayList<>();
+            List<SolarGenBlockEntity> solars = new ArrayList<>();
             for (int m = 0; m < 40; m++) {
                 BlockPos at = new BlockPos((chunkX << 4) + 12 + m % 8 * 14, 60, (chunkZ << 4) + 12 + m / 8 * 18);
                 level.setBlock(at, AcademyBlocks.MATRIX.get().defaultBlockState(), 2);
@@ -106,29 +109,57 @@ public final class ServerBenchmarks {
                 for (int n = 0; n < 8; n++) {
                     BlockPos nodeAt = at.offset(n % 4 * 3 - 4, 3 + n / 4 * 4, n % 2 * 3);
                     level.setBlock(nodeAt, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 2);
-                    BaseNodeBlockEntity node = (BaseNodeBlockEntity) level.getBlockEntity(nodeAt);
+                    NodeBlockEntity node = (NodeBlockEntity) level.getBlockEntity(nodeAt);
                     if (WirelessSystem.linkNode(level, matrix, node, "")) nodes.add(node);
                     for (int r = 0; r < 4; r++) {
                         BlockPos receiverAt = nodeAt.offset(r % 2, 1 + r / 2, 0);
                         level.setBlock(receiverAt, AcademyBlocks.METAL_FORMER.get().defaultBlockState(), 2);
                         MetalFomerBlockEntity receiver = (MetalFomerBlockEntity) level.getBlockEntity(receiverAt);
-                        if (WirelessSystem.linkReceiver(level, node, receiver, false, "")) receivers++;
+                        if (WirelessSystem.linkReceiver(level, node, receiver, false, "")) formers.add(receiver);
                     }
                 }
             }
-            if (nodes.size() != 320 || receivers != 1280) {
-                helper.fail("benchmark fixture linked " + nodes.size() + " nodes, " + receivers + " receivers");
+            if (nodes.size() != 320 || formers.size() != 1280) {
+                helper.fail("benchmark fixture linked " + nodes.size() + " nodes, " + formers.size() + " receivers");
                 return;
             }
             WiWorldData wireless = WiWorldData.get(level);
             nodes.forEach(node -> node.setEnergy(0));
             Bench.report("wireless tick, 320 nodes / 1280 receivers, idle", Bench.measure(1500, 400, wireless::tick));
             Bench.report("node block entity ticks, 320 nodes, idle",
-                    Bench.measure(1500, 400, () -> nodes.forEach(BaseNodeBlockEntity::serverTick)));
+                    Bench.measure(1500, 400, () -> nodes.forEach(NodeBlockEntity::serverTick)));
             Random random = new Random(1);
             Bench.report("wireless tick, 320 nodes / 1280 receivers, charging", Bench.measure(600, 200, () -> {
                 nodes.get(random.nextInt(nodes.size())).setEnergy(random.nextInt(15_000));
                 wireless.tick();
+                ComparatorUpdates.flush();
+            }));
+            Bench.report("machine ticks, 1280 metal formers, no input",
+                    Bench.measure(600, 200, () -> formers.forEach(MetalFomerBlockEntity::serverTick)));
+            // 全部充满之后的稳定状态：大基地绝大多数时间都是这样。
+            for (int i = 0; i < 200; i++) {
+                nodes.forEach(node -> node.setEnergy(node.getMaxEnergy()));
+                formers.forEach(former -> former.injectEnergy(former.getRequiredEnergy()));
+                wireless.tick();
+            }
+            Bench.report("wireless tick, 320 nodes / 1280 receivers, all full", Bench.measure(1500, 400, wireless::tick));
+            // 每个节点一台太阳能，1280 台机器都在用电。
+            for (NodeBlockEntity node : nodes) {
+                node.setEnergy(node.getMaxEnergy() / 2);
+                BlockPos solarAt = node.getBlockPos().offset(0, 0, 1);
+                level.setBlock(solarAt, AcademyBlocks.SOLAR_GEN.get().defaultBlockState(), 2);
+                SolarGenBlockEntity solar = (SolarGenBlockEntity) level.getBlockEntity(solarAt);
+                if (WirelessSystem.linkGenerator(level, node, solar, false, "")) solars.add(solar);
+            }
+            if (solars.size() != 320) {
+                helper.fail("benchmark fixture linked " + solars.size() + " generators");
+                return;
+            }
+            Bench.report("wireless tick, 320 nodes / 320 generators / 1280 receivers, all working", Bench.measure(600, 200, () -> {
+                solars.forEach(solar -> solar.setEnergy(50));
+                formers.forEach(former -> former.pullEnergy(10));
+                wireless.tick();
+                ComparatorUpdates.flush();
             }));
             forceChunks(level, chunkX, chunkZ, false);
             helper.succeed();

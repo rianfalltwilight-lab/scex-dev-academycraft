@@ -1,5 +1,6 @@
 package com.mohistmc.academy.network;
 import com.mohistmc.academy.AcademyCraft;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;

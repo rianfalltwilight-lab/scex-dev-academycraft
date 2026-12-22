@@ -1,7 +1,7 @@
 package com.mohistmc.academy.skill.ability.vecmanip;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillInput;
 import com.mohistmc.academy.skill.cast.SkillCast;

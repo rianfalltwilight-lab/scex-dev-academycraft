@@ -1,7 +1,6 @@
 package com.mohistmc.academy.skill;
 
 import com.mohistmc.academy.config.ACConfig;
-import com.mohistmc.academy.config.DynamicSkillRules;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;

@@ -2,7 +2,7 @@ package com.mohistmc.academy.skill.passive;
 
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -26,7 +26,7 @@ public final class PassiveDamageHelper {
 
     public static CritResult teleporter(ServerPlayer player, PlayerAbilityData data, Entity target,
                                         String skillId, float damage) {
-        damage=com.mohistmc.academy.config.DynamicSkillRules.damage(skillId,damage);
+        damage=com.mohistmc.academy.skill.DynamicSkillRules.damage(skillId,damage);
         // TPSkillHelper rolled the Dim Folding / Space Fluctuation crit for any learned passive.
         float dim = data.hasLearnedSkill("dim_folding_theorem") ? data.getProficiency("dim_folding_theorem") : -1;
         float fluct = data.hasLearnedSkill("space_fluct") ? data.getProficiency("space_fluct") : -1;
@@ -36,7 +36,7 @@ public final class PassiveDamageHelper {
                     if (dim >= 0) com.mohistmc.academy.skill.AbilityMutationService.addSkillExp(player,data,"dim_folding_theorem", (tier + 1) * 0.005f);
                     if (fluct >= 0) com.mohistmc.academy.skill.AbilityMutationService.addSkillExp(player,data,"space_fluct", 0.0001f);
                 }
-                com.mohistmc.academy.advancement.LegacyAdvancementBridge.teleporterCritical(player);
+                com.mohistmc.academy.skill.LegacyAdvancementBridge.teleporterCritical(player);
                 float multiplier = PassiveSkillMath.teleportCritMultiplier(tier);
                 player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
                         "item.academy.factor_teleporter.crithit", multiplier));

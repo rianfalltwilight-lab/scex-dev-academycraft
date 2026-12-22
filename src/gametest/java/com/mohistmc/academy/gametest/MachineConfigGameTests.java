@@ -11,7 +11,7 @@ import com.mohistmc.academy.crafting.MetalFormingRecipe;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.AcademyFluids;
 import com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.CatEngineBlockEntity;
 import com.mohistmc.academy.world.block.entity.EnergyBridgeBlockEntity;
 import com.mohistmc.academy.world.block.entity.EnergyBridgeInputBlockEntity;
@@ -84,12 +84,12 @@ public final class MachineConfigGameTests {
                 "wind generator defaults changed");
 
         var phase = place(h, 9, AcademyBlocks.PHASE_GEN.get(), PhaseGenBlockEntity.class);
-        check(phase.getMaxEnergy() == 6000 && phase.getBandwidth() == 50
+        check(phase.getMaxEnergyStored() == 6000 && phase.getBandwidth() == 50
                         && MachineConfig.PHASE_ENERGY_PER_MB.get() == 0.5 && MachineConfig.PHASE_MAX_DRAIN.get() == 100,
                 "phase generator defaults changed");
 
         var cat = place(h, 11, AcademyBlocks.CAT_ENGINE.get(), CatEngineBlockEntity.class);
-        check(cat.getMaxStorage() == 2000 && cat.getBandwidth() == 200 && MachineConfig.CAT_GENERATION.get() == 500,
+        check(cat.getMaxEnergyStored() == 2000 && cat.getBandwidth() == 200 && MachineConfig.CAT_GENERATION.get() == 500,
                 "cat engine defaults changed");
 
         var fusor = place(h, 13, AcademyBlocks.IMAG_FUSOR.get(), ImagFusorBlockEntity.class);
@@ -216,7 +216,7 @@ public final class MachineConfigGameTests {
 
     @GameTest(template = EMPTY, batch = BATCH)
     public static void loweredCapacityClampsStoredEnergy(GameTestHelper h) {
-        var node = place(h, 2, AcademyBlocks.NODE_BASIC.get(), BaseNodeBlockEntity.class);
+        var node = place(h, 2, AcademyBlocks.NODE_BASIC.get(), NodeBlockEntity.class);
         var solar = place(h, 4, AcademyBlocks.SOLAR_GEN.get(), SolarGenBlockEntity.class);
         node.setEnergy(15000);
         solar.setEnergy(1000);
@@ -228,7 +228,7 @@ public final class MachineConfigGameTests {
             MachineConfig.SOLAR_BUFFER.set(100);
             check(node.getMaxEnergy() == 1000 && solar.getMaxEnergyStored() == 100, "capacity not read at use time");
             node.serverTick();
-            solar.tick(h.getLevel(), solar.getBlockPos(), solar.getBlockState());
+            solar.serverTick();
             check(node.getEnergy() == 1000 && solar.getEnergyStored() <= 100,
                     "stored energy was not clamped to the lowered capacity");
         } finally {
@@ -242,7 +242,7 @@ public final class MachineConfigGameTests {
 
     private static void node(GameTestHelper h, int x, Block block, double max, double bandwidth, double range,
                              int connections) {
-        var node = place(h, x, block, BaseNodeBlockEntity.class);
+        var node = place(h, x, block, NodeBlockEntity.class);
         check(node.getMaxEnergy() == max && node.getBandwidth() == bandwidth && node.getRange() == range
                         && node.getCapacity() == connections,
                 block + " node defaults changed: " + node.getMaxEnergy() + "/" + node.getBandwidth()

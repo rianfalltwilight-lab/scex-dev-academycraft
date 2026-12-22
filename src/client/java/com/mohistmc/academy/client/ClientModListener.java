@@ -1,14 +1,16 @@
 package com.mohistmc.academy.client;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.client.gui.*;
 import com.mohistmc.academy.client.block.entity.model.CatEngineModel;
 import com.mohistmc.academy.client.block.entity.render.CatEngineRender;
 import com.mohistmc.academy.client.block.entity.render.MatrixRender;
 import com.mohistmc.academy.client.block.entity.render.PhaseLiquidRender;
 import com.mohistmc.academy.client.block.entity.render.WindGenFanRender;
 import com.mohistmc.academy.client.block.gui.*;
+import com.mohistmc.academy.client.block.gui.DevMachineGui;
+import com.mohistmc.academy.client.block.gui.NodeGui;
 import com.mohistmc.academy.client.entity.CoinRenderer;
+import com.mohistmc.academy.client.gui.*;
 import com.mohistmc.academy.client.particle.AcademyTextureParticle;
 import com.mohistmc.academy.client.particle.SilbarnFragmentParticle;
 import com.mohistmc.academy.client.render.MagManipBlockRenderer;
@@ -16,13 +18,13 @@ import com.mohistmc.academy.client.renderer.PlasmaOrbRenderer;
 import com.mohistmc.academy.client.renderer.SilbarnRenderer;
 import com.mohistmc.academy.world.AcademyBlockEntities;
 import com.mohistmc.academy.world.AcademyEntities;
+import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.AcademyMenus;
 import com.mohistmc.academy.world.AcademyParticles;
-import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.item.EnergyUnitGroup;
 import com.mohistmc.academy.world.item.ExtraItemData;
-import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
+import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.api.distmarker.Dist;
@@ -32,11 +34,11 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 /** Client registration events belong to the mod bus, not the runtime game bus. */
 @EventBusSubscriber(modid = AcademyCraft.MODID, value = Dist.CLIENT)
@@ -131,17 +133,17 @@ public final class ClientModListener {
         event.register(AcademyMenus.ABILITY_INTERFERER_MENU.get(), AbilityInterfererGui::new);
         event.register(AcademyMenus.WIND_BASE_MENU.get(), WindBaseGui::new);
         event.register(AcademyMenus.WIND_MAIN_MENU.get(), WindMainGui::new);
-        event.register(AcademyMenus.NODE_BASIC.get(), NodeBasicGui::new);
-        event.register(AcademyMenus.NODE_STANDARD_MENU.get(), NodeStandardGui::new);
-        event.register(AcademyMenus.NODE_ADVANCED_MENU.get(), NodeAdvancedGui::new);
+        event.register(AcademyMenus.NODE_BASIC.get(), NodeGui::new);
+        event.register(AcademyMenus.NODE_STANDARD_MENU.get(), NodeGui::new);
+        event.register(AcademyMenus.NODE_ADVANCED_MENU.get(), NodeGui::new);
         event.register(AcademyMenus.IMAG_FUSOR_MENU.get(), ImagFusorGui::new);
         event.register(AcademyMenus.SOLAR_GEN_MENU.get(), SolarGenGui::new);
         event.register(AcademyMenus.ENERGY_BRIDGE_MENU.get(), EnergyBridgeGui::new);
         event.register(AcademyMenus.PHASE_GEN_MENU.get(), PhaseGenGui::new);
         event.register(AcademyMenus.MATRIX_MENU.get(), MatrixGui::new);
         event.register(AcademyMenus.METAL_FORMER_MENU.get(), MetalFomerGui::new);
-        event.register(AcademyMenus.DEV_NORMAL_MENU.get(), DevNormalGui::new);
-        event.register(AcademyMenus.DEV_ADVANCED_MENU.get(), DevAdvancedGui::new);
+        event.register(AcademyMenus.DEV_NORMAL_MENU.get(), DevMachineGui::new);
+        event.register(AcademyMenus.DEV_ADVANCED_MENU.get(), DevMachineGui::new);
     }
 
     @SubscribeEvent

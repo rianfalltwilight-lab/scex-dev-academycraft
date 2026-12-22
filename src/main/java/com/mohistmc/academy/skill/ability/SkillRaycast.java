@@ -1,5 +1,6 @@
 package com.mohistmc.academy.skill.ability;
 
+import com.mohistmc.academy.utils.LoadedRaycast;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import java.util.ArrayList;
 import java.util.Comparator;

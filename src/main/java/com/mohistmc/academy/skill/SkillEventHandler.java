@@ -1,10 +1,7 @@
 package com.mohistmc.academy.skill;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.network.LearnSkillPacket;
-import com.mohistmc.academy.network.RequestNodesPacket;
 import com.mohistmc.academy.network.DevLearningSessionManager;
-import com.mohistmc.academy.network.ConnectToNodePacket;
 import com.mohistmc.academy.network.LocationTeleportActionPacket;
 import com.mohistmc.academy.skill.cast.EndReason;
 import com.mohistmc.academy.skill.cast.LiveSkills;
@@ -50,25 +47,14 @@ public class SkillEventHandler {
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp) {
             sp.getData(AcademyAttachments.PLAYER_ABILITY).setCreativeExempt(sp.isCreative());
-            LearnSkillPacket.syncToClient(sp);
+            sp.getData(AcademyAttachments.PLAYER_ABILITY).syncFullTo(sp);
         }
     }
 
     @SubscribeEvent
-    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        com.mohistmc.academy.network.SwitchPresetPacket.forget(event.getEntity().getUUID());
-        RequestNodesPacket.forgetPlayer(event.getEntity().getUUID());
-        ConnectToNodePacket.forgetPlayer(event.getEntity().getUUID());
-        DevLearningSessionManager.clear(event.getEntity().getUUID());
-        LocationTeleportActionPacket.forgetPlayer(event.getEntity().getUUID());
-        com.mohistmc.academy.network.PayloadRateLimiter.forget(event.getEntity().getUUID());
-    }
-
-    @SubscribeEvent
     public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) LearnSkillPacket.syncToClient(player);
-        LocationTeleportActionPacket.forgetPlayer(event.getEntity().getUUID());
-        DevLearningSessionManager.clear(event.getEntity().getUUID());
+        if (event.getEntity() instanceof ServerPlayer player)
+            player.getData(AcademyAttachments.PLAYER_ABILITY).syncFullTo(player);
     }
 
     static void onConfirmedDeath(ServerPlayer player) {
@@ -130,7 +116,7 @@ public class SkillEventHandler {
             sp.getData(AcademyAttachments.PLAYER_ABILITY).setCreativeExempt(sp.isCreative());
             // The dead entity keeps ticking until respawn; drop any cooldown a cleanup set then.
             if (!event.isEndConquered()) sp.getData(AcademyAttachments.PLAYER_ABILITY).clearCooldowns();
-            LearnSkillPacket.syncToClient(sp);
+            sp.getData(AcademyAttachments.PLAYER_ABILITY).syncFullTo(sp);
         }
     }
 }

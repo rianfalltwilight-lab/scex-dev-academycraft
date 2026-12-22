@@ -116,7 +116,7 @@ public final class LiquidShadowEntity extends TamableAnimal {
     @Override public void tryToTeleportToOwner() {
         LivingEntity owner = getOwner();
         if (owner != null && level() instanceof ServerLevel server
-                && com.mohistmc.academy.world.block.LoadedMachineChunks.containsArea(server,
+                && com.mohistmc.academy.utils.LoadedChunks.containsArea(server,
                         owner.blockPosition().offset(-3, 0, -3), owner.blockPosition().offset(3, 0, 3))) {
             super.tryToTeleportToOwner();
         }

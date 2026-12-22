@@ -13,6 +13,17 @@ public final class MachineConfig {
 
     private MachineConfig() {}
 
+    private static volatile int revision;
+
+    /** 机器数值每次可能变化（配置重载、切换平衡档、数据包重载）后都不同；休眠的无线网络靠它知道该重新检查。 */
+    public static int revision() {
+        return revision * 2 + BalanceProfile.current().ordinal();
+    }
+
+    public static synchronized void markChanged() {
+        revision++;
+    }
+
     /** A double setting with its legacy default. */
     public static final class Num {
         private final String key;
@@ -57,7 +68,10 @@ public final class MachineConfig {
         public double legacyDefault() { return fallback; }
 
         /** In-memory change only (tests); never saved here. */
-        public void set(double wanted) { if (value != null) value.set(wanted); }
+        public void set(double wanted) {
+            if (value != null) value.set(wanted);
+            markChanged();
+        }
     }
 
     /** An int setting with its legacy default. */
@@ -106,7 +120,10 @@ public final class MachineConfig {
         public int legacyDefault() { return fallback; }
 
         /** In-memory change only (tests); never saved here. */
-        public void set(int wanted) { if (value != null) value.set(wanted); }
+        public void set(int wanted) {
+            if (value != null) value.set(wanted);
+            markChanged();
+        }
     }
 
     /** A fixed legacy number times the balance profile's multiplier for {@code scale} (saturating). */

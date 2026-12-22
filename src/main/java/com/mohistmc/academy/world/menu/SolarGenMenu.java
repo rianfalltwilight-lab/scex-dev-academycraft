@@ -1,54 +1,31 @@
 package com.mohistmc.academy.world.menu;
 
-import com.mohistmc.academy.capability.EnergyItemHelper;
 import com.mohistmc.academy.world.AcademyMenus;
 import com.mohistmc.academy.world.block.entity.SolarGenBlockEntity;
+import java.util.function.IntSupplier;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.inventory.ContainerData;
-import net.minecraft.world.inventory.SimpleContainerData;
-import net.minecraft.world.item.ItemStack;
 
 public class SolarGenMenu extends AcademyMenu {
-    private final ContainerData machineData;
+    private final IntSupplier energy;
+    private final IntSupplier maxEnergy;
+    /** 天气由服务端判断，不读客户端的方块实体。 */
+    private final IntSupplier status;
 
     public SolarGenMenu(int windowId, Inventory inv, FriendlyByteBuf data) {
         super(AcademyMenus.SOLAR_GEN_MENU.get(), windowId, inv, data, true);
-        if (!inv.player.level().isClientSide()
-                && inv.player.level().getBlockEntity(pos) instanceof SolarGenBlockEntity be) {
-            machineData = new ContainerData() {
-                @Override public int get(int index) {
-                    return switch (index) {
-                        // Both values are bounded to 1000 today and therefore
-                        // fit the signed-short menu transport without word
-                        // splitting. Keep the status in the same authoritative
-                        // channel instead of reading weather from a client BE.
-                        case 0 -> be.getEnergyStored();
-                        case 1 -> be.getMaxEnergyStored();
-                        case 2 -> be.getStatus().ordinal();
-                        default -> 0;
-                    };
-                }
-                @Override public void set(int index, int value) {}
-                @Override public int getCount() { return 3; }
-            };
-        } else {
-            machineData = new SimpleContainerData(3);
-        }
-        addDataSlots(machineData);
-        addAcademySlot(new Slot(container, 0, 44, 80) {
-            @Override
-            public boolean mayPlace(ItemStack item) {
-                return EnergyItemHelper.isEnergyItem(item);
-            }
-        });
+        var machine = machine(SolarGenBlockEntity.class);
+        energy = synced(machine, SolarGenBlockEntity::getEnergyStored);
+        maxEnergy = synced(machine, SolarGenBlockEntity::getMaxEnergyStored);
+        status = synced(machine, be -> be.getStatus().ordinal());
+
+        addBatterySlot(0, 44, 80);
     }
 
-    public int getEnergy() { return Math.max(0, machineData.get(0)); }
-    public int getMaxEnergy() { return Math.max(1, machineData.get(1)); }
+    public int getEnergy() { return Math.max(0, energy.getAsInt()); }
+    public int getMaxEnergy() { return Math.max(1, maxEnergy.getAsInt()); }
     public SolarGenBlockEntity.SolarStatus getStatus() {
         var values = SolarGenBlockEntity.SolarStatus.values();
-        return values[Math.clamp(machineData.get(2), 0, values.length - 1)];
+        return values[Math.clamp(status.getAsInt(), 0, values.length - 1)];
     }
 }

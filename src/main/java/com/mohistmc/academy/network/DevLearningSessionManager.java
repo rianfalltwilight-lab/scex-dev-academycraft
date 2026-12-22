@@ -1,8 +1,9 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.data.ProgressionData;
 import com.mohistmc.academy.skill.AbilityCategory;
-import com.mohistmc.academy.world.block.DevMachineType;
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.item.BaseFactor;
 import com.mohistmc.academy.world.item.DeveloperPortable;

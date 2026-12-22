@@ -2,6 +2,7 @@ package com.mohistmc.academy.regression;
 
 import com.mohistmc.academy.network.*;
 import com.mohistmc.academy.skill.*;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import io.netty.channel.embedded.EmbeddedChannel;

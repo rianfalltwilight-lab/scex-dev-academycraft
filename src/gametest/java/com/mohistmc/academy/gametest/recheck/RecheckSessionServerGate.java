@@ -7,7 +7,7 @@ import com.mohistmc.academy.skill.cast.CastFixture;
 import com.mohistmc.academy.skill.cast.SkillCast;
 import com.mohistmc.academy.skill.cast.SkillCasting;
 import com.mohistmc.academy.world.AcademyBlocks;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -170,7 +170,7 @@ public final class RecheckSessionServerGate {
         require(!d.isOnCooldown("paper_drill"), "fixture cooldown must be cleared before press");
         p.getInventory().setItem(1, new ItemStack(Items.PAPER, 64)); d.syncTo(p); p.inventoryMenu.broadcastChanges();
     }
-    private static BaseNodeBlockEntity node(MinecraftServer server) { return (BaseNodeBlockEntity) server.overworld().getBlockEntity(NODE); }
+    private static NodeBlockEntity node(MinecraftServer server) { return (NodeBlockEntity) server.overworld().getBlockEntity(NODE); }
     private static void open(ServerPlayer p) { p.serverLevel().getBlockState(NODE).useWithoutItem(p.serverLevel(), p, new BlockHitResult(Vec3.atCenterOf(NODE), Direction.NORTH, NODE, false)); }
     private static void platform(ServerLevel level) {
         for (int x = -3; x <= 4; x++) for (int z = -3; z <= 4; z++) {

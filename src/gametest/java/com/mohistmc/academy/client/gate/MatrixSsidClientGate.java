@@ -1,7 +1,7 @@
 package com.mohistmc.academy.client.gate;
 
 import com.mohistmc.academy.client.block.gui.MatrixGui;
-import com.mohistmc.academy.client.block.gui.NodeBasicGui;
+import com.mohistmc.academy.client.block.gui.NodeGui;
 import com.mohistmc.academy.client.gui.AcademyBaseUI;
 import com.mohistmc.academy.energy.impl.*;
 import com.mohistmc.academy.world.*;
@@ -60,7 +60,7 @@ public final class MatrixSsidClientGate {
                         level.setBlock(NODE,AcademyBlocks.NODE_BASIC.get().defaultBlockState(),3);
                         var matrix=(MatrixBlockEntity)level.getBlockEntity(MATRIX);
                         matrix.setOwnerUUID(player.getUUID());
-                        ((BaseNodeBlockEntity)level.getBlockEntity(NODE)).setOwnerUUID(player.getUUID());
+                        ((NodeBlockEntity)level.getBlockEntity(NODE)).setOwnerUUID(player.getUUID());
                         matrix.getItems().set(MatrixBlockEntity.CORE_SLOT,new ItemStack(AcademyItems.MAT_CORE_0.get()));
                         for(int i=0;i<3;i++)matrix.getItems().set(i,new ItemStack(AcademyItems.CONSTRAINT_PLATE.get()));
                         matrix.setSSID("Unnamed");matrix.applyCoreLevel(0);
@@ -90,12 +90,12 @@ public final class MatrixSsidClientGate {
                 capture(mc,stage==3?"01-combined-save.png":"03-name-only-save.png");
                 if(stage==3){next();open(mc,NODE);}else{next();open(mc,MATRIX);}
             } else if(stage==4) {
-                if(!(mc.screen instanceof NodeBasicGui gui)||age<20)return;
+                if(!(mc.screen instanceof NodeGui gui)||age<20)return;
                 var left=number(gui,"leftPos");var top=number(gui,"topPos");
                 gui.mouseClicked(left-11,top+29,0);next();
             } else if(stage==5) {
                 if(age<40)return;
-                require(mc.screen instanceof NodeBasicGui,"node menu closed");
+                require(mc.screen instanceof NodeGui,"node menu closed");
                 var rows=(List<?>)field(mc.screen,"serverMatrixNetworks");
                 boolean found=false;
                 for(var row:rows){var m=row.getClass().getDeclaredMethod("name");m.setAccessible(true);if(m.invoke(row).equals("123"))found=true;}
@@ -122,7 +122,7 @@ public final class MatrixSsidClientGate {
         player.teleportTo(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+2.5,180,0);
         var state=level.getBlockState(pos);var hit=new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false);
         if(state.getBlock() instanceof Matrix m)m.useWithoutItem(state,level,pos,player,hit);
-        else ((NodeBasic)state.getBlock()).useWithoutItem(state,level,pos,player,hit);
+        else ((NodeBlock)state.getBlock()).useWithoutItem(state,level,pos,player,hit);
     });}
     private static void edit(MatrixGui gui,boolean ssid,String value)throws Exception{
         int x=number(gui,"leftPos")+190,y=number(gui,"topPos")+(ssid?28:42);

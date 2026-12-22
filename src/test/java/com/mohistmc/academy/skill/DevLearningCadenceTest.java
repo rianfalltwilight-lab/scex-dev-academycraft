@@ -2,8 +2,8 @@ package com.mohistmc.academy.skill;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.data.ProgressionData;
-import com.mohistmc.academy.world.block.DevMachineType;
 import org.junit.jupiter.api.Test;
 
 class DevLearningCadenceTest {

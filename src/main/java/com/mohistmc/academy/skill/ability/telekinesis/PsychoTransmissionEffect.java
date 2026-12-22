@@ -1,9 +1,9 @@
 package com.mohistmc.academy.skill.ability.telekinesis;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
 import com.mohistmc.academy.skill.AcademyAttachments;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.SkillEffect;
 import com.mohistmc.academy.skill.cast.EndReason;
@@ -115,7 +115,7 @@ public final class PsychoTransmissionEffect implements SkillEffect {
         Vec3 intended = from.add(player.getLookAngle().normalize()
                 .scale(TelekinesisRules.psychoTransmissionRange(proficiency)));
         UUID playerId = player.getUUID();
-        var block=com.mohistmc.academy.skill.ability.LoadedRaycast.clip(player.level(),new net.minecraft.world.level.ClipContext(
+        var block=com.mohistmc.academy.utils.LoadedRaycast.clip(player.level(),new net.minecraft.world.level.ClipContext(
                 from,intended,net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,player));
         Vec3 end=block.getType()==net.minecraft.world.phys.HitResult.Type.MISS?intended:block.getLocation();
         // 1.12 AxisAlignedBB.expand(1,1,1) expands the positive sides, unlike grow/inflate.
@@ -123,7 +123,7 @@ public final class PsychoTransmissionEffect implements SkillEffect {
         return player.serverLevel().getEntitiesOfClass(ItemEntity.class,area,item->
                 !item.getItem().isEmpty()&&!item.hasPickUpDelay()&&item.distanceToSqr(player)>=1
                         &&(item.getTarget()==null||playerId.equals(item.getTarget()))
-                        &&com.mohistmc.academy.skill.ability.LoadedRaycast.clip(player.level(),new net.minecraft.world.level.ClipContext(
+                        &&com.mohistmc.academy.utils.LoadedRaycast.clip(player.level(),new net.minecraft.world.level.ClipContext(
                                 from,item.getBoundingBox().getCenter(),net.minecraft.world.level.ClipContext.Block.COLLIDER,
                                 net.minecraft.world.level.ClipContext.Fluid.NONE,player)).getType()==net.minecraft.world.phys.HitResult.Type.MISS)
                 .stream().min(java.util.Comparator.comparingDouble(player::distanceToSqr)).orElse(null);

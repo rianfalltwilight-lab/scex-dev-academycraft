@@ -1,7 +1,10 @@
 package com.mohistmc.academy.network;
 
+import com.mohistmc.academy.utils.NetworkInputLimits;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -13,7 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import com.mohistmc.academy.world.menu.BaseNodeMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 
 /**
  * 客户端→服务端：更新节点名称和密码。
@@ -43,7 +46,7 @@ public record NodeConfigPacket(MenuActionToken actionToken, BlockPos pos, Option
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
                 if (!PayloadRateLimiter.allow(player.getUUID(), "node_config", player.serverLevel().getGameTime(), 20, 4)) return;
-                if (!(player.containerMenu instanceof BaseNodeMenu menu)
+                if (!(player.containerMenu instanceof NodeMenu menu)
                         || !packet.pos().equals(menu.pos) || !menu.stillValid(player) || !menu.acceptAction(packet.actionToken(), player)) {
                     player.sendSystemMessage(Component.translatable("message.academy.node.screen_stale").withStyle(net.minecraft.ChatFormatting.RED));
                     reply(player, packet, false);
@@ -55,7 +58,7 @@ public record NodeConfigPacket(MenuActionToken actionToken, BlockPos pos, Option
                     reply(player, packet, false);
                     return;
                 }
-                if (!com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(player.level(), packet.pos())
+                if (!com.mohistmc.academy.utils.LoadedRaycast.isLoaded(player.level(), packet.pos())
                         || player.distanceToSqr(packet.pos().getX() + 0.5, packet.pos().getY() + 0.5,
                         packet.pos().getZ() + 0.5) > 64.0
                         || !player.level().mayInteract(player, packet.pos())) {
@@ -63,7 +66,7 @@ public record NodeConfigPacket(MenuActionToken actionToken, BlockPos pos, Option
                     return;
                 }
                 BlockEntity be = player.level().getBlockEntity(packet.pos());
-                if (be instanceof BaseNodeBlockEntity node) {
+                if (be instanceof NodeBlockEntity node) {
                     if (!node.canManage(player)) {
                         player.sendSystemMessage(Component.translatable("message.academy.node.owner_only"));
                         reply(player, packet, false);
@@ -79,9 +82,9 @@ public record NodeConfigPacket(MenuActionToken actionToken, BlockPos pos, Option
         });
     }
     private static void reply(ServerPlayer player, NodeConfigPacket request, boolean accepted) {
-        if (request.actionToken() == null || !(player.containerMenu instanceof BaseNodeMenu menu)
+        if (request.actionToken() == null || !(player.containerMenu instanceof NodeMenu menu)
                 || !request.pos().equals(menu.pos) || !menu.stillValid(player)
-                || !(player.level().getBlockEntity(request.pos()) instanceof BaseNodeBlockEntity node)) return;
+                || !(player.level().getBlockEntity(request.pos()) instanceof NodeBlockEntity node)) return;
         SafePayloadSender.send(player, new NodeConfigResultPacket(request.actionToken(), request.pos(),
                 accepted, node.getNodeName(), node.hasPasswordConfigured(), node.getConfigRevision()));
     }

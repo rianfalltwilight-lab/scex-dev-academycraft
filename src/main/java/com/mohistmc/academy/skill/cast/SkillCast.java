@@ -1,8 +1,8 @@
 package com.mohistmc.academy.skill.cast;
 
-import com.mohistmc.academy.advancement.LegacyAdvancementBridge;
+import com.mohistmc.academy.skill.LegacyAdvancementBridge;
 import com.mohistmc.academy.network.ChargingHandshake;
-import com.mohistmc.academy.network.SafePayloadSender;
+import com.mohistmc.academy.utils.SafePayloadSender;
 import com.mohistmc.academy.network.SyncChargingStatePacket;
 import com.mohistmc.academy.skill.AbilityMutationService;
 import com.mohistmc.academy.skill.AcademyAttachments;

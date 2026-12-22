@@ -1,8 +1,8 @@
 package com.mohistmc.academy.world.entity;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -130,7 +130,7 @@ public final class AeroProjectileEntity extends Projectile {
         if (!Double.isFinite(movement.lengthSqr()) || to.y < level().getMinBuildHeight()
                 || to.y >= level().getMaxBuildHeight()
                 || !level().getWorldBorder().isWithinBounds(BlockPos.containing(to))
-                || !com.mohistmc.academy.skill.ability.LoadedRaycast.isAreaLoaded(level(), swept)) {
+                || !com.mohistmc.academy.utils.LoadedRaycast.isAreaLoaded(level(), swept)) {
             if (!level().isClientSide) discard();
             return;
         }

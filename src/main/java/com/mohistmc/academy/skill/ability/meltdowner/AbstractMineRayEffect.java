@@ -5,9 +5,9 @@ import com.mohistmc.academy.skill.cast.SkillCast;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.core.Holder;
 import com.mohistmc.academy.skill.ChargeSound;
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 import com.mohistmc.academy.world.effect.AttachedEffect;
 import com.mohistmc.academy.world.effect.AttachedEffects;

@@ -1,26 +1,23 @@
 package com.mohistmc.academy.client.gui;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.capability.AcademyNode;
 import com.mohistmc.academy.capability.IFEnergyStorage;
-import com.mohistmc.academy.network.ConnectToNodePacket;
+import com.mohistmc.academy.client.render.RenderUtils;
 import com.mohistmc.academy.network.ConnectNodeToMatrixPacket;
+import com.mohistmc.academy.network.ConnectToNodePacket;
 import com.mohistmc.academy.network.DisconnectFromNodePacket;
 import com.mohistmc.academy.network.DisconnectNodeFromMatrixPacket;
-import com.mohistmc.academy.network.MatrixNetworkListSyncPacket;
-import com.mohistmc.academy.network.NetworkInputLimits;
 import com.mohistmc.academy.network.NodeListSyncPacket;
 import com.mohistmc.academy.network.RequestMatrixNetworksPacket;
 import com.mohistmc.academy.network.RequestNodesPacket;
-import com.mohistmc.academy.client.render.RenderUtils;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.utils.NetworkInputLimits;
 import com.mohistmc.academy.world.block.entity.MetalFomerBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.SolarGenBlockEntity;
 import com.mohistmc.academy.world.block.entity.WindGenBaseBlockEntity;
 import com.mohistmc.academy.world.block.entity.WindGenMainBlockEntity;
 import com.mohistmc.academy.world.menu.AcademyMenu;
-import com.mohistmc.academy.world.menu.BaseNodeMenu;
-import com.mojang.blaze3d.platform.InputConstants;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +31,6 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -684,7 +680,7 @@ public abstract class AcademyBaseUI<T extends AcademyMenu> extends AbstractConta
     /**
      * Render the original nodePage variant: current Matrix network plus the
      * initialized networks discoverable by this node. Node identity editing
-     * lives in BaseNodeGui's persistent right-side InfoArea, as in 1.0.7.
+     * lives in NodeGui's persistent right-side InfoArea, as in 1.0.7.
      */
     private void renderNodePanel(GuiGraphics stack, int mouseX, int mouseY) {
         RenderUtils.render(GUI_WIDTH, GUI_HEIGHT, this.leftPos, this.topPos, stack, PARENT_BACKGROUND);
@@ -799,7 +795,7 @@ public abstract class AcademyBaseUI<T extends AcademyMenu> extends AbstractConta
         } else if (be instanceof MetalFomerBlockEntity former) {
             info.histogram(InfoArea.histEnergy(former.getEnergy(), Math.max(1, former.getMaxEnergy())));
             info.property(Component.translatable("ac.ui.info.mode").getString(), former.getMode().name());
-        } else if (be instanceof BaseNodeBlockEntity nodeBe) {
+        } else if (be instanceof NodeBlockEntity nodeBe) {
             info.histogram(InfoArea.histEnergy(nodeBe.getEnergy(), Math.max(1, nodeBe.getMaxEnergy())));
             info.property(Component.translatable("ac.gui.common.prop.bandwidth").getString(), (int) nodeBe.getBandwidth() + " IF/t");
             info.property(Component.translatable("ac.gui.common.prop.range").getString(),
@@ -1134,7 +1130,7 @@ public abstract class AcademyBaseUI<T extends AcademyMenu> extends AbstractConta
     }
 
     private boolean canManageNodeTopology() {
-        return !(menu instanceof BaseNodeMenu nodeMenu) || nodeMenu.canEditNode();
+        return !(menu instanceof NodeMenu nodeMenu) || nodeMenu.canEditNode();
     }
 
     /** Original server-list indices visible to the user, excluding the node

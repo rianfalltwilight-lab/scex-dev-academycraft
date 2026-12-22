@@ -1,9 +1,9 @@
 package com.mohistmc.academy.skill.ability.vecmanip;
 
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 import com.mohistmc.academy.api.mob.MobCastContext;
 import com.mohistmc.academy.api.mob.MobCastable;
@@ -100,7 +100,7 @@ public class BloodRetroEffect implements ChargingSkillEffect<Void>, MobCastable 
 
         DynamicSkillRules.addExp(player,data, getId(), 0.002f);
         if (data.getProficiency(getId()) >= 1.0f) {
-            com.mohistmc.academy.advancement.LegacyAdvancementBridge.award(player,"vecmanip/blood_retro");
+            com.mohistmc.academy.skill.LegacyAdvancementBridge.award(player,"vecmanip/blood_retro");
         }
         return true;
     }

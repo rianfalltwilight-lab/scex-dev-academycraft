@@ -1,18 +1,19 @@
 package com.mohistmc.academy.gametest;
 
+import com.mohistmc.academy.world.block.NodeType;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.config.ACConfig;
 import com.mohistmc.academy.config.BalanceProfile;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.config.MachineConfig;
 import com.mohistmc.academy.data.BalanceProfileData;
 import com.mohistmc.academy.data.SkillTuningData;
 import com.mohistmc.academy.world.AcademyBlocks;
 import com.mohistmc.academy.world.block.entity.AbilityInterfererBlockEntity;
 import com.mohistmc.academy.world.menu.AbilityInterfererMenu;
-import com.mohistmc.academy.world.menu.NodeBasicMenu;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import io.netty.buffer.Unpooled;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -105,8 +106,8 @@ public final class ModernFrameworkGameTests {
             level.setBlock(nodePos, AcademyBlocks.NODE_BASIC.get().defaultBlockState(), 3);
             player.setPos(nodePos.getX() + .5, nodePos.getY() + 1, nodePos.getZ() + .5);
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer()).writeBlockPos(nodePos);
-            NodeBasicMenu node;
-            try { node = new NodeBasicMenu(91, player.getInventory(), buf); } finally { buf.release(); }
+            NodeMenu node;
+            try { node = new NodeMenu(NodeType.BASIC, 91, player.getInventory(), buf); } finally { buf.release(); }
             check(node.getNodeBandwidth() == 100_000, "node bandwidth wrapped: " + node.getNodeBandwidth());
 
             BlockPos interfererPos = helper.absolutePos(new BlockPos(3, 1, 1));

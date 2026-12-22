@@ -13,7 +13,7 @@ import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.Skill;
 import com.mohistmc.academy.skill.SkillRegistry;
 import com.mohistmc.academy.skill.SkillType;
-import com.mohistmc.academy.world.block.DevMachineType;
+import com.mohistmc.academy.data.DevMachineType;
 import com.mohistmc.academy.world.AcademyItems;
 import com.mohistmc.academy.world.item.BaseFactor;
 import com.mohistmc.academy.client.render.RenderUtils;

@@ -56,7 +56,7 @@ public class ServerListener {
         ItemStack stack = event.getItemEntity().getItem();
         if (!stack.isEmpty()) { markObtained(event.getPlayer(), stack.getItem());
             if(event.getPlayer() instanceof net.minecraft.server.level.ServerPlayer sp)
-                com.mohistmc.academy.advancement.LegacyAdvancementBridge.obtained(sp,BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),false); }
+                com.mohistmc.academy.skill.LegacyAdvancementBridge.obtained(sp,BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),false); }
     }
 
     @SubscribeEvent
@@ -102,7 +102,7 @@ public class ServerListener {
     public void onItemCraft(PlayerEvent.ItemCraftedEvent event) {
         markObtained(event.getEntity(), event.getCrafting().getItem());
         if(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer sp)
-            com.mohistmc.academy.advancement.LegacyAdvancementBridge.obtained(sp,BuiltInRegistries.ITEM.getKey(event.getCrafting().getItem()).toString(),true);
+            com.mohistmc.academy.skill.LegacyAdvancementBridge.obtained(sp,BuiltInRegistries.ITEM.getKey(event.getCrafting().getItem()).toString(),true);
     }
 
     @SubscribeEvent
@@ -119,7 +119,7 @@ public class ServerListener {
             if (tutorialId != null && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                 NeoForge.EVENT_BUS.post(new com.mohistmc.academy.api.event.TutorialEvents.Activated(
                         serverPlayer, tutorialId));
-                com.mohistmc.academy.network.SafePayloadSender.send(serverPlayer,
+                com.mohistmc.academy.utils.SafePayloadSender.send(serverPlayer,
                         new com.mohistmc.academy.network.TutorialActivatedPacket(tutorialId));
             }
             data.syncTo(player);

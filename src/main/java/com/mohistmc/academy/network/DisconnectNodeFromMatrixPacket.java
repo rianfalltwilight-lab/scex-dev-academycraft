@@ -4,8 +4,9 @@ import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.impl.WiWorldData;
 import com.mohistmc.academy.energy.impl.WirelessNet;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
-import com.mohistmc.academy.world.menu.BaseNodeMenu;
+import com.mohistmc.academy.utils.PayloadRateLimiter;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
+import com.mohistmc.academy.world.menu.NodeMenu;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.StreamCodec;
@@ -33,13 +34,13 @@ public record DisconnectNodeFromMatrixPacket(MenuActionToken actionToken, BlockP
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
             ServerLevel level = player.serverLevel();
-            if (!(player.containerMenu instanceof BaseNodeMenu menu)
+            if (!(player.containerMenu instanceof NodeMenu menu)
                     || !packet.nodePos().equals(menu.pos) || !menu.stillValid(player) || !menu.acceptAction(packet.actionToken(), player)
                     || !PayloadRateLimiter.allow(player.getUUID(), "node_matrix_disconnect",
                     level.getGameTime(), 20, 4)
-                    || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(level, packet.nodePos())
+                    || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(level, packet.nodePos())
                     || !level.mayInteract(player, packet.nodePos())
-                    || !(level.getBlockEntity(packet.nodePos()) instanceof BaseNodeBlockEntity node)) {
+                    || !(level.getBlockEntity(packet.nodePos()) instanceof NodeBlockEntity node)) {
                 return;
             }
 

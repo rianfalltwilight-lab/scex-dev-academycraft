@@ -2,7 +2,7 @@ package com.mohistmc.academy.skill.ability.electromaster;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.network.MineDetectResultPacket;
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 import com.mohistmc.academy.world.AcademyBlocks;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import java.util.ArrayList;

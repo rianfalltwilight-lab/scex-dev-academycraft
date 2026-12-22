@@ -1,6 +1,7 @@
 package com.mohistmc.academy.skill.ability;
+import com.mohistmc.academy.utils.LoadedRaycast;
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 
 import com.mohistmc.academy.skill.*;
 import com.mohistmc.academy.config.ACConfig;

@@ -3,8 +3,8 @@ package com.mohistmc.academy.skill.ability.meltdowner;
 import static com.mohistmc.academy.utils.MathUtils.lerpf;
 
 import com.mohistmc.academy.skill.ChargeSound;
-import com.mohistmc.academy.config.DynamicSkillRules;
-import com.mohistmc.academy.entity.PlasmaOrbEntity;
+import com.mohistmc.academy.skill.DynamicSkillRules;
+import com.mohistmc.academy.world.entity.PlasmaOrbEntity;
 import com.mohistmc.academy.skill.AcademyAttachments;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;

@@ -1,7 +1,7 @@
 package com.mohistmc.academy.api.mob;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyAttachments;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;

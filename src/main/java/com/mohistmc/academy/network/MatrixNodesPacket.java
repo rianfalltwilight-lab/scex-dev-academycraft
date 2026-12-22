@@ -3,7 +3,7 @@ package com.mohistmc.academy.network;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.energy.api.block.IWirelessNode;
 import com.mohistmc.academy.energy.impl.WirelessSystem;
-import com.mohistmc.academy.world.block.entity.BaseNodeBlockEntity;
+import com.mohistmc.academy.world.block.entity.NodeBlockEntity;
 import com.mohistmc.academy.world.block.entity.MatrixBlockEntity;
 import com.mohistmc.academy.world.menu.MatrixMenu;
 import io.netty.buffer.ByteBuf;
@@ -35,7 +35,7 @@ public record MatrixNodesPacket(MenuActionToken actionToken, BlockPos matrixPos,
             if (!(context.player() instanceof ServerPlayer player)
                     || !(player.containerMenu instanceof MatrixMenu menu)
                     || !packet.matrixPos.equals(menu.pos) || !menu.stillValid(player) || !menu.acceptAction(packet.actionToken(), player)
-                    || !com.mohistmc.academy.skill.ability.LoadedRaycast.isLoaded(player.serverLevel(), packet.matrixPos)
+                    || !com.mohistmc.academy.utils.LoadedRaycast.isLoaded(player.serverLevel(), packet.matrixPos)
                     || !player.serverLevel().mayInteract(player, packet.matrixPos)
                     || !(player.serverLevel().getBlockEntity(packet.matrixPos) instanceof MatrixBlockEntity matrix)
                     || !matrix.canManage(player)) return;
@@ -60,7 +60,7 @@ public record MatrixNodesPacket(MenuActionToken actionToken, BlockPos matrixPos,
                 BlockPos pos = be.getBlockPos();
                 if (pos.distSqr(packet.matrixPos) > matrix.getRange() * matrix.getRange()) continue;
                 if (!(be instanceof IWirelessNode node)
-                        || (be instanceof BaseNodeBlockEntity owned && !owned.canManage(player))
+                        || (be instanceof NodeBlockEntity owned && !owned.canManage(player))
                         || !player.serverLevel().mayInteract(player, pos)) continue;
                 boolean ok = packet.connect
                         ? WirelessSystem.linkNode(player.serverLevel(), matrix, node, matrix.getPassword())

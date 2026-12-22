@@ -1,10 +1,10 @@
 package com.mohistmc.academy.skill.passive;
 
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
 import com.mohistmc.academy.AcademyCraft;
-import com.mohistmc.academy.advancement.LegacyAdvancementBridge;
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.LegacyAdvancementBridge;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.AbilityCategory;
 import com.mohistmc.academy.skill.AbilityInterferenceService;
 import com.mohistmc.academy.skill.AbilityMutationService;
@@ -92,7 +92,7 @@ public final class PassiveSkillEventHandler {
      */
     private static boolean vectorEntity(ServerPlayer player, Entity entity) {
         if (!entity.isAlive() || entity == player || marked(entity)) return false;
-        if (entity instanceof com.mohistmc.academy.entity.PlasmaOrbEntity) return false;
+        if (entity instanceof com.mohistmc.academy.world.entity.PlasmaOrbEntity) return false;
         if (entity.getType().is(VECTOR_IMMUNE)) return false;
         boolean legacyDefault = !(entity instanceof LivingEntity)
                 && !(entity instanceof ItemEntity)

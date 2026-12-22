@@ -1,8 +1,8 @@
 package com.mohistmc.academy.skill.ability.teleporter;
 
-import com.mohistmc.academy.skill.ability.LoadedRaycast;
+import com.mohistmc.academy.utils.LoadedRaycast;
 
-import com.mohistmc.academy.config.DynamicSkillRules;
+import com.mohistmc.academy.skill.DynamicSkillRules;
 import com.mohistmc.academy.skill.AcademyDamageHelper;
 import com.mohistmc.academy.skill.ChargingSkillEffect;
 import com.mohistmc.academy.skill.PlayerAbilityData;
@@ -116,7 +116,7 @@ public final class ShiftTpEffect implements ChargingSkillEffect<Void> {
             attacked++;
         }
 
-        com.mohistmc.academy.network.SafePayloadSender.send(player,
+        com.mohistmc.academy.utils.SafePayloadSender.send(player,
                 new com.mohistmc.academy.network.TeleporterTrailPacket(player.getX(),player.getY()-.5,player.getZ(),
                         placement.lineEnd.x,placement.lineEnd.y,placement.lineEnd.z,
                         com.mohistmc.academy.network.TeleporterTrailPacket.SHIFT));
