@@ -1025,6 +1025,11 @@
   "jei.academy.info.developer": "开发机用于觉醒能力、提升等级和学习技能。便携开发机使用自身电量；普通和高级开发机是多方块结构，由无线节点或 FE 线缆供电。越高级的开发机能学越高等级的技能，速度也越快。",
   "jei.academy.info.terminal": "使用终端安装器安装数据终端（用终端键打开）。终端里有设置、技能树、媒体等应用。",
   "academy.configuration.cpBarScale": "CP 条大小",
+  "academy.configuration.effects": "技能特效",
+  "academy.configuration.screenShake": "镜头震动强度",
+  "academy.configuration.impactFrames": "冲击定格画面",
+  "academy.configuration.effectDensity": "特效密度",
+  "ac.hud.blink_distance": "%s 格",
   "academy.configuration.keyHintScale": "按键提示大小",
   "academy.configuration.tutorialToInventory": "教程物品放入背包"
 }

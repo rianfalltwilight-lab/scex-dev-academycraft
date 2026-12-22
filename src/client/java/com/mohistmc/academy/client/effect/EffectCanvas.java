@@ -2,12 +2,15 @@ package com.mohistmc.academy.client.effect;
 
 import com.mohistmc.academy.AcademyCraft;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.LinkedHashMap;
 import java.util.SequencedMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
@@ -24,13 +27,20 @@ final class EffectCanvas {
     private static final SequencedMap<RenderType, ByteBufferBuilder> LAYERS = new LinkedHashMap<>();
     private static final MultiBufferSource.BufferSource BUFFERS =
             MultiBufferSource.immediateWithBuffers(LAYERS, new ByteBufferBuilder(256));
+    /** 纯色硬边图形。不透明的写深度，后画的水和云才不会盖上来；半透明的不写，排在所有不透明图形后面。 */
+    private static final RenderType SOLID = flat("academy_solid", RenderStateShard.COLOR_DEPTH_WRITE);
+    private static final RenderType GLASS = flat("academy_glass", RenderStateShard.COLOR_WRITE);
     /** 雾按顶点计算，所以长光带仍要每隔几格切一段。 */
     private static final double RIBBON_PIECE = 4;
 
-    private final Matrix4fc view;
-    private final Vec3 camera;
+    static {
+        for (RenderType type : new RenderType[] {SOLID, GLASS}) LAYERS.put(type, new ByteBufferBuilder(type.bufferSize()));
+    }
+
+    final Matrix4fc view;
+    final Vec3 camera;
     /** 屏幕的右方和上方。 */
-    private final Vec3 right, up;
+    final Vec3 right, up;
     private final Vector3f point = new Vector3f();
 
     EffectCanvas(Camera camera, Matrix4fc view) {
@@ -38,6 +48,16 @@ final class EffectCanvas {
         this.camera = camera.getPosition();
         right = new Vec3(camera.getLeftVector()).reverse();
         up = new Vec3(camera.getUpVector());
+    }
+
+    private static RenderType flat(String name, RenderStateShard.WriteMaskStateShard writes) {
+        return RenderType.create(name, DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 1 << 14, false, false,
+                RenderType.CompositeState.builder()
+                        .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
+                        .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                        .setCullState(RenderStateShard.NO_CULL)
+                        .setWriteMaskState(writes)
+                        .createCompositeState(false));
     }
 
     /** 自发光、不写深度的贴图。 */
@@ -49,6 +69,8 @@ final class EffectCanvas {
 
     /** {@code alpha} 和颜色的取整方式同原版。 */
     static int argb(float alpha, int rgb) { return FastColor.ARGB32.color((int) (Mth.clamp(alpha, 0, 1) * 255), rgb); }
+
+    VertexConsumer flat(int argb) { return layer(argb >>> 24 == 255 ? SOLID : GLASS); }
 
     VertexConsumer layer(RenderType type) {
         if (!LAYERS.containsKey(type)) LAYERS.put(type, new ByteBufferBuilder(type.bufferSize()));

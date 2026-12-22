@@ -4,6 +4,7 @@ import com.mohistmc.academy.client.ChargingHudOverlay;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -42,6 +43,9 @@ public abstract class ClientSkill {
 
     /** 画完一个玩家之后；{@code event} 里可能是别的玩家。 */
     public void renderPlayer(RenderPlayerEvent.Post event, Minecraft mc) {}
+
+    /** 自己画蓄力进度和松键提示 {@code hint}，返回 true；返回 false 就照常画通用的蓄力条。 */
+    public boolean renderDial(GuiGraphics graphics, Component hint, int screenWidth, int screenHeight) { return false; }
 
     /** 没有蓄力条的时候，在蓄力条的位置画。 */
     public void renderIdleHud(GuiGraphics graphics, Minecraft mc, PlayerAbilityData data) {}

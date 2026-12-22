@@ -50,6 +50,7 @@ import com.mohistmc.academy.network.RequestNodesPacket;
 import com.mohistmc.academy.network.RequestSkillInputSessionPacket;
 import com.mohistmc.academy.network.SetSkillSlotPacket;
 import com.mohistmc.academy.network.SettingsConfigPacket;
+import com.mohistmc.academy.network.SkillEffectPacket;
 import com.mohistmc.academy.network.SkillKeyDownPacket;
 import com.mohistmc.academy.network.SkillKeyUpPacket;
 import com.mohistmc.academy.network.StartTerminalInstallPacket;
@@ -94,7 +95,7 @@ public class AcademyCraft {
     public static final String MODID = "academy";
     /** Strict and mandatory on both peers: NeoForge rejects any unequal protocol before play payloads. */
     /** Payload layout generation; bump whenever any play payload or synced data schema changes. */
-    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v31-data-v4";
+    public static final String NETWORK_PROTOCOL = "academy-1.21.1-payload-v32-data-v4";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public AcademyCraft(IEventBus modEventBus, ModContainer modContainer) {
@@ -270,6 +271,7 @@ public class AcademyCraft {
         ClientPayloads.register(registrar, ArcEffectPacket.TYPE, ArcEffectPacket.STREAM_CODEC);
         ClientPayloads.register(registrar, FieldEffectPacket.TYPE, FieldEffectPacket.STREAM_CODEC);
         ClientPayloads.register(registrar, BeamEffectPacket.TYPE, BeamEffectPacket.STREAM_CODEC);
+        ClientPayloads.register(registrar, SkillEffectPacket.TYPE, SkillEffectPacket.STREAM_CODEC);
         ClientPayloads.register(registrar, BarrageEffectPacket.TYPE, BarrageEffectPacket.STREAM_CODEC);
         ClientPayloads.register(registrar, WaveRingsPacket.TYPE, WaveRingsPacket.STREAM_CODEC);
         ClientPayloads.register(registrar, BloodEffectPacket.TYPE, BloodEffectPacket.STREAM_CODEC);

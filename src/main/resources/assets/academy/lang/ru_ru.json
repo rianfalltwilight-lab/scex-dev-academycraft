@@ -1025,6 +1025,11 @@
     "jei.academy.info.developer": "Разработчики пробуждают способность, повышают её уровень и обучают навыкам. Портативный работает на собственном заряде; обычный и продвинутый — мультиблоки, питаемые от беспроводного узла или FE-кабелей. Чем лучше разработчик, тем выше уровень навыков и тем быстрее обучение.",
     "jei.academy.info.terminal": "Установщик терминала устанавливает терминал данных (открывается клавишей терминала). В нём есть приложения «Настройки», дерево навыков и медиа.",
     "academy.configuration.cpBarScale": "Размер полосы CP",
+    "academy.configuration.effects": "Эффекты навыков",
+    "academy.configuration.screenShake": "Сила тряски камеры",
+    "academy.configuration.impactFrames": "Кадры удара",
+    "academy.configuration.effectDensity": "Плотность эффектов",
+    "ac.hud.blink_distance": "%s бл.",
     "academy.configuration.keyHintScale": "Размер подсказок клавиш",
     "academy.configuration.tutorialToInventory": "Класть учебник в инвентарь"
 }

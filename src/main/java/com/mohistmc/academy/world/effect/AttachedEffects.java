@@ -61,6 +61,12 @@ public final class AttachedEffects {
         return handle;
     }
 
+    /** 停掉这个实体身上的一种特效。怪物施法没有地方存 {@link Handle}，用这个收尾。 */
+    public static void stop(Entity owner, Class<? extends AttachedEffect> kind) {
+        for (Handle handle : List.copyOf(LIVE))
+            if (handle.owner == owner && kind.isInstance(handle.effect)) handle.stop();
+    }
+
     /** 这个实体身上正在播放的特效。 */
     public static List<AttachedEffect> of(Entity owner) {
         return LIVE.stream().filter(handle -> handle.owner == owner).map(Handle::effect).toList();

@@ -1025,6 +1025,11 @@
   "jei.academy.info.developer": "Developers awaken your ability, raise its level and teach skills. The portable developer runs on its own charge; the normal and advanced developers are multiblocks fed by a wireless node or by FE cables. Better developers allow higher-level skills and work faster.",
   "jei.academy.info.terminal": "Use the terminal installer to install the data terminal (open it with the terminal key). Its apps include Settings, the skill tree and media.",
   "academy.configuration.cpBarScale": "CP bar size",
+  "academy.configuration.effects": "Skill effects",
+  "academy.configuration.screenShake": "Camera shake strength",
+  "academy.configuration.impactFrames": "Impact frames",
+  "academy.configuration.effectDensity": "Effect density",
+  "ac.hud.blink_distance": "%s blocks",
   "academy.configuration.keyHintScale": "Key hint size",
   "academy.configuration.tutorialToInventory": "Put the tutorial item in the inventory"
 }

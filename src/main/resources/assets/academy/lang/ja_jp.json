@@ -1025,6 +1025,11 @@
   "jei.academy.info.developer": "開発機は能力の覚醒、レベルアップ、スキルの習得に使います。携帯開発機は自身の電力で動き、通常・高度開発機はワイヤレスノードか FE ケーブルから給電するマルチブロックです。上位の開発機ほど高レベルのスキルを速く習得できます。",
   "jei.academy.info.terminal": "端末インストーラーを使うとデータ端末が入ります（端末キーで開きます）。設定、スキルツリー、メディアなどのアプリがあります。",
   "academy.configuration.cpBarScale": "CP バーの大きさ",
+  "academy.configuration.effects": "スキルエフェクト",
+  "academy.configuration.screenShake": "画面の揺れの強さ",
+  "academy.configuration.impactFrames": "インパクトフレーム",
+  "academy.configuration.effectDensity": "エフェクトの密度",
+  "ac.hud.blink_distance": "%s ブロック",
   "academy.configuration.keyHintScale": "キーヒントの大きさ",
   "academy.configuration.tutorialToInventory": "チュートリアルアイテムをインベントリに入れる"
 }

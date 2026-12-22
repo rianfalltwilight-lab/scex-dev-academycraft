@@ -5,6 +5,7 @@ import com.mohistmc.academy.world.effect.ArcEffects;
 import com.mohistmc.academy.world.effect.ArcStyle;
 import com.mohistmc.academy.world.effect.BeamStyle;
 import com.mohistmc.academy.world.effect.EffectHelper;
+import com.mohistmc.academy.world.effect.SkillEffect;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +60,31 @@ public final class VfxPreview {
                 EffectHelper.waveRings(viewer.serverLevel(), centre, viewer.getLookAngle(), 3, 1.5));
     }
 
+    static {
+        // 新一批特效：_cast 是自己放出来的样子，_side 是旁观的样子。
+        EFFECTS.put("cannon_cast", (viewer, centre, from, to) -> cannon(viewer, viewer.getEyePosition(), viewer.getLookAngle()));
+        EFFECTS.put("cannon_side", (viewer, centre, from, to) -> SkillEffect.play(viewer.serverLevel(), new SkillEffect.Cannon(
+                SkillEffect.NOBODY - 1, away(viewer, from, 5), away(viewer, from, 5).add(to.subtract(from).normalize().scale(50)), 2.5F, 1)));
+        EFFECTS.put("reflect_cast", (viewer, centre, from, to) -> {
+            Vec3 at = viewer.getEyePosition().add(viewer.getLookAngle().scale(1.3)).subtract(0, .5, 0);
+            Vec3 foe = away(viewer, centre, 5).subtract(to.subtract(from).scale(.3));
+            SkillEffect.play(viewer.serverLevel(), new SkillEffect.Reflection(at, at.subtract(foe), foe.subtract(at), true));
+        });
+        EFFECTS.put("reflect_side", (viewer, centre, from, to) -> SkillEffect.play(viewer.serverLevel(), new SkillEffect.Reflection(
+                centre, new Vec3(0, -1, 0).add(centre.subtract(from).normalize()), new Vec3(0, 3, 0).add(to.subtract(centre)), false)));
+        EFFECTS.put("blink_cast", (viewer, centre, from, to) -> SkillEffect.play(viewer.serverLevel(),
+                new SkillEffect.Blink(viewer.getId(), viewer.position().subtract(viewer.getLookAngle().scale(8)), viewer.position())));
+        EFFECTS.put("blink_side", (viewer, centre, from, to) -> SkillEffect.play(viewer.serverLevel(), new SkillEffect.Blink(viewer.getId(),
+                away(viewer, from, 1).subtract(0, 1.6, 0), away(viewer, to, 1).subtract(0, 1.6, 0))));
+    }
+
     private VfxPreview() {}
+
+    private static Vec3 away(ServerPlayer viewer, Vec3 at, double further) { return at.add(viewer.getLookAngle().scale(further)); }
+
+    private static void cannon(ServerPlayer viewer, Vec3 eye, Vec3 look) {
+        SkillEffect.play(viewer.serverLevel(), new SkillEffect.Cannon(viewer.getId(), eye.add(look.scale(.1)), eye.add(look.scale(50)), 2.5F, 1));
+    }
 
     public static List<String> names() {
         return List.copyOf(EFFECTS.keySet());

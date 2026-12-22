@@ -7,7 +7,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** 固定在世界里的一道光束：磁轨炮，或原子崩坏系的绿色光束。 */
+/** 固定在世界里的一道光束：磁轨炮，或原子崩坏系的细光束。 */
 final class BeamEffect extends WorldEffect.Fixed {
     private final BeamStyle style;
     private final BeamLook look;
@@ -30,7 +30,7 @@ final class BeamEffect extends WorldEffect.Fixed {
     @Override
     boolean tick(ClientLevel level) {
         if (style != BeamStyle.RAILGUN && style != BeamStyle.BARRAGE_PRE)
-            BeamLook.spark(level, style, start, direction, length, style == BeamStyle.MELTDOWN ? .8F : 1,
+            BeamLook.spark(level, style, start, direction, length, 1,
                     style == BeamStyle.SMALL ? .015 : .03);
         return super.tick(level);
     }

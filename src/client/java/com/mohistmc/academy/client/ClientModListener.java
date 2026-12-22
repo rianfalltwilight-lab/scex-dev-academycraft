@@ -86,6 +86,13 @@ public final class ClientModListener {
     }
 
     @SubscribeEvent
+    public static void registerShaders(net.neoforged.neoforge.client.event.RegisterShadersEvent event) throws java.io.IOException {
+        event.registerShader(new net.minecraft.client.renderer.ShaderInstance(event.getResourceProvider(),
+                ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "impact_frame"),
+                com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX), com.mohistmc.academy.client.effect.ScreenImpact::useShader);
+    }
+
+    @SubscribeEvent
     public static void registerFluidLooks(net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent event) {
         event.registerFluidType(new com.mohistmc.academy.client.render.PhaseLiquidLook(),
                 com.mohistmc.academy.world.AcademyFluids.PHASE_LIQUID_TYPE.get());

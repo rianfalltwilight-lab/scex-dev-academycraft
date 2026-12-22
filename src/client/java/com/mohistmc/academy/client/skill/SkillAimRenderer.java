@@ -3,6 +3,7 @@ package com.mohistmc.academy.client.skill;
 import com.mohistmc.academy.AcademyCraft;
 import com.mohistmc.academy.client.ChargingHudOverlay;
 import com.mohistmc.academy.client.KeyInputHandler;
+import com.mohistmc.academy.client.effect.BlinkMarker;
 import com.mohistmc.academy.skill.PlayerAbilityData;
 import com.mohistmc.academy.skill.ability.teleporter.FlashingTargeting;
 import com.mohistmc.academy.skill.ability.teleporter.PenetrateTargeting;
@@ -43,16 +44,18 @@ final class SkillAimRenderer {
             .toArray(ResourceLocation[]::new);
     private SkillAimRenderer() {}
 
-    static void teleportMark(RenderLevelStageEvent event, Minecraft mc, PlayerAbilityData data, float exp) {
+    /** 标记现在离玩家多远，算法同服务端。 */
+    static double markDistance(PlayerAbilityData data, float exp) {
         double cap = Math.min(25 + 35 * exp, data.isDevMode() ? Double.MAX_VALUE
                 : data.getCurrentCp() / Math.max(.0001, 12 - 8 * exp));
-        double distance = Math.max(2, Math.min(cap, (25 + 35 * exp) * ChargingHudOverlay.chargeProgress()));
+        return Math.max(2, Math.min(cap, (25 + 35 * exp) * ChargingHudOverlay.chargeProgress()));
+    }
+
+    static void teleportMark(RenderLevelStageEvent event, Minecraft mc, PlayerAbilityData data, float exp) {
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 mark = FlashingTargeting.destination(mc.player,mc.player.getEyePosition(partial),
-                mc.player.getViewVector(partial),distance);
-        if(mark==null)return;
-        playerMark(event, mc, mark, true);
-        emitTeleportMarkerParticle(mc,mark);
+                mc.player.getViewVector(partial),markDistance(data, exp));
+        if(mark!=null)BlinkMarker.draw(event,mc,mark);
     }
 
     static void penetrateMark(RenderLevelStageEvent event, Minecraft mc, PlayerAbilityData data, float exp) {

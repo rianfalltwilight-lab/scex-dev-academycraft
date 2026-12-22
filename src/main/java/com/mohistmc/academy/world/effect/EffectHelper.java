@@ -39,7 +39,11 @@ public final class EffectHelper {
     }
     public static void smokeBurst(Level l,double x,double y,double z,int n,double spread){burst(l,ParticleTypes.SMOKE,x,y,z,n,spread,.02);}
     private static void field(Level l,double x,double y,double z,int kind,double size,int color,Vec3 direction){field(l,x,y,z,kind,size,color,direction,12);}
-    private static void field(Level l,double x,double y,double z,int kind,double size,int color,Vec3 direction,int lifetime){if(l instanceof ServerLevel s)ArcEffects.field(s,new FieldEffectPacket(kind,new Vec3(x,y,z),direction.lengthSqr()<1e-6?new Vec3(0,0,1):direction.normalize(),(float)Math.clamp(size,.05,32),color,Math.clamp(lifetime,1,100)));}
+    private static void field(Level l,double x,double y,double z,int kind,double size,int color,Vec3 direction,int lifetime){
+        if(!(l instanceof ServerLevel s))return;
+        Vec3 at=new Vec3(x,y,z);
+        EffectViewers.near(s,new FieldEffectPacket(kind,at,direction.lengthSqr()<1e-6?new Vec3(0,0,1):direction.normalize(),(float)Math.clamp(size,.05,32),color,Math.clamp(lifetime,1,100)),at,at);
+    }
     public static void intensifyActivation(net.minecraft.world.entity.Entity target){if(target.level() instanceof ServerLevel s)ArcEffects.intensify(s,target.position(),target);}
     public static void meltdownBurst(Level l,double x,double y,double z,int n,double spread){burst(l,AcademyParticles.MELTDOWN.get(),x,y,z,n,spread,.04);}
     /** 固定在世界里的一道光束。 */

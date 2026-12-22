@@ -21,6 +21,7 @@ abstract class WorldEffect {
     abstract static class Fixed extends WorldEffect {
         final int life;
         private final AABB bounds;
+        private float born = Float.NaN;
 
         Fixed(int life, AABB bounds) {
             this.life = life;
@@ -32,6 +33,16 @@ abstract class WorldEffect {
 
         @Override
         final boolean visible(Frustum frustum, float partial) { return frustum.isVisible(bounds); }
+
+        /**
+         * 从第一次画出来那一帧算起的时间。消息可能在一 tick 里的任何时候到，直接用 {@code age} 会吃掉最多一 tick，
+         * 而定格总共不到两 tick。一开始不在画面里的按正常时间走。
+         */
+        final float clock(float partial) {
+            float now = age + partial;
+            if (Float.isNaN(born)) born = Math.min(now, 1);
+            return now - born;
+        }
     }
 
     /** 跟着一个实体的特效；主人死了或离开视野就结束，再看见时服务端会重新发来。 */

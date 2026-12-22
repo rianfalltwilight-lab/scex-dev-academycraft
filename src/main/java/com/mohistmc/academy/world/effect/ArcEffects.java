@@ -1,7 +1,6 @@
 package com.mohistmc.academy.world.effect;
 
 import com.mohistmc.academy.network.ArcEffectPacket;
-import com.mohistmc.academy.network.FieldEffectPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -44,10 +43,6 @@ public final class ArcEffects {
         send(level, new ArcEffectPacket(ArcStyle.INTENSIFY, feet, Vec3.ZERO,
                 owner == null ? ArcEffectPacket.NO_OWNER : owner.getId(), owner != null,
                 ArcStyle.INTENSIFY_LIFE));
-    }
-
-    public static void field(ServerLevel level, FieldEffectPacket packet) {
-        EffectViewers.near(level, packet, packet.position(), packet.position());
     }
 
     /** Right of, below and ahead of the eye. */

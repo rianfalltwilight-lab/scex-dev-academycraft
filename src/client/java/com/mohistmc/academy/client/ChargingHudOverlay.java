@@ -81,6 +81,13 @@ public class ChargingHudOverlay {
         String currentSkillId = STATE.skill();
         int progressWidth = (int) (barWidth * progress);
         int color = progress >= 1.0f ? 0xFF00FF00 : 0xFFFFFF00;
+        PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
+        Skill skill = data.hasAbility() && !currentSkillId.isEmpty()
+                ? SkillRegistry.getSkill(data.getCurrentAbility(), currentSkillId)
+                : null;
+        Component hint = skill != null && skill.getEffect() instanceof ChargingSkillEffect<?> effect
+                ? Component.translatable(effect.chargeHint(progress >= 1.0f)) : null;
+        if (hint != null && ClientSkills.get(currentSkillId).renderDial(graphics, hint, screenWidth, screenHeight)) return;
         graphics.drawManaged(() -> {
             graphics.fill(x, y, x + barWidth, y + barHeight, 0xFF333333);
             graphics.fill(x, y, x + progressWidth, y + barHeight, color);
@@ -91,31 +98,24 @@ public class ChargingHudOverlay {
         boolean showsScroll = Float.isFinite(scrolled);
         if (showsScroll) {
             // The wheel sets the distance; 1.12.2 gave no on-screen hint that it does.
-            Component hint = Component.translatable("ac.hud.penetrate_scroll",
+            Component wheel = Component.translatable("ac.hud.penetrate_scroll",
                     String.format(java.util.Locale.ROOT, "%.1f", scrolled));
-            graphics.drawString(mc.font, hint, (screenWidth - mc.font.width(hint)) / 2, y + barHeight + 3, 0xFFCCDDFF);
+            graphics.drawString(mc.font, wheel, (screenWidth - mc.font.width(wheel)) / 2, y + barHeight + 3, 0xFFCCDDFF);
         }
 
-        if (!currentSkillId.isEmpty()) {
-            PlayerAbilityData data = mc.player.getData(AcademyAttachments.PLAYER_ABILITY);
-            Skill skill = data.hasAbility()
-                    ? SkillRegistry.getSkill(data.getCurrentAbility(), currentSkillId)
-                    : null;
-            if (skill != null) {
-                Component name = Component.translatable(skill.getTranslationKey());
-                int textWidth = mc.font.width(name);
-                graphics.drawString(mc.font, name, (screenWidth - textWidth) / 2, y - 12, 0xFFFFFFFF);
-                RenderUtils.render(16, 16, x - 18, y - 3,
-                        graphics, skill.getIconLocation());
-                ResourceLocation chargeIcon = ClientSkills.get(currentSkillId).chargeIcon();
-                if (chargeIcon != null) RenderUtils.render(16, 16, x + barWidth + 3, y - 3, graphics, chargeIcon);
-                if (!(skill.getEffect() instanceof ChargingSkillEffect effect)) return;
-                Component hint = Component.translatable(effect.chargeHint(progress >= 1.0f));
-                int hintWidth = mc.font.width(hint);
-                int hintY = showsScroll ? y + barHeight + 14 : y + barHeight + 3;
-                graphics.drawString(mc.font, hint, (screenWidth - hintWidth) / 2,
-                        hintY, 0xFFB8D8FF);
-            }
+        if (skill != null) {
+            Component name = Component.translatable(skill.getTranslationKey());
+            int textWidth = mc.font.width(name);
+            graphics.drawString(mc.font, name, (screenWidth - textWidth) / 2, y - 12, 0xFFFFFFFF);
+            RenderUtils.render(16, 16, x - 18, y - 3,
+                    graphics, skill.getIconLocation());
+            ResourceLocation chargeIcon = ClientSkills.get(currentSkillId).chargeIcon();
+            if (chargeIcon != null) RenderUtils.render(16, 16, x + barWidth + 3, y - 3, graphics, chargeIcon);
+            if (hint == null) return;
+            int hintWidth = mc.font.width(hint);
+            int hintY = showsScroll ? y + barHeight + 14 : y + barHeight + 3;
+            graphics.drawString(mc.font, hint, (screenWidth - hintWidth) / 2,
+                    hintY, 0xFFB8D8FF);
         }
     }
 }

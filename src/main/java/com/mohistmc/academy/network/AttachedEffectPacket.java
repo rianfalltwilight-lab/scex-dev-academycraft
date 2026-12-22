@@ -11,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** 实体身上开始一个跟随特效；{@code age} 是它已经播放了多少 tick，中途才看见的人能接着播。 */
 public record AttachedEffectPacket(int ownerId, int effectId, int age, AttachedEffect effect) implements CustomPacketPayload {
-    private static final int SHIELD = 0, MINE_RAY = 1, STORM_WING = 2, ELECTRON_BALL = 3;
+    private static final int SHIELD = 0, MINE_RAY = 1, STORM_WING = 2, ELECTRON_BALL = 3, CANNON_CHARGE = 4;
 
     public static final Type<AttachedEffectPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "attach"));
@@ -37,6 +37,11 @@ public record AttachedEffectPacket(int ownerId, int effectId, int age, AttachedE
                 WireVec3.writeOffset(buffer, ball.offset());
                 VarInt.write(buffer, ball.life());
             }
+            case AttachedEffect.CannonCharge charge -> {
+                buffer.writeByte(CANNON_CHARGE).writeByte(charge.balls());
+                VarInt.write(buffer, charge.minTicks());
+                VarInt.write(buffer, charge.fullTicks());
+            }
         }
     }
 
@@ -50,6 +55,8 @@ public record AttachedEffectPacket(int ownerId, int effectId, int age, AttachedE
                 Vec3 offset = WireVec3.readOffset(buffer);
                 yield new AttachedEffect.ElectronBall(offset, Math.max(0, VarInt.read(buffer)));
             }
+            case CANNON_CHARGE -> new AttachedEffect.CannonCharge(Math.clamp(buffer.readUnsignedByte(), 1, 16),
+                    Math.max(0, VarInt.read(buffer)), Math.max(1, VarInt.read(buffer)));
             default -> throw new IllegalArgumentException("Unknown attached effect " + kind);
         };
     }

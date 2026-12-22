@@ -16,8 +16,6 @@ record BeamLook(RenderType texture, int fadeTicks, int shrinkTicks, Layer... lay
     /** 磁轨炮按进度淡入淡出，不用收尾时间。 */
     private static final BeamLook RAILGUN = new BeamLook(EffectCanvas.glow("railgun/tile"), 0, 0,
             new Layer(.3F, .8F, 0xF1F0DE), new Layer(.09F, .6F, 0xECAA5D));
-    private static final BeamLook MELTDOWN = new BeamLook(EffectCanvas.glow("mdray/tile"), 14, 6,
-            new Layer(1.5F, .8F, WHITE), new Layer(.22F, 50 / 255F, GREEN), new Layer(.17F, 230 / 255F, PALE_GREEN));
     private static final BeamLook LUCK = new BeamLook(EffectCanvas.glow("mdray_luck/tile"), 8, 6,
             new Layer(.45F, .6F, WHITE), new Layer(.05F, 50 / 255F, 0xCDA6E8), new Layer(.04F, 230 / 255F, 0xF1E5F7));
     private static final BeamLook EXPERT = new BeamLook(EffectCanvas.glow("mdray_expert/tile"), 8, 6,
@@ -30,7 +28,6 @@ record BeamLook(RenderType texture, int fadeTicks, int shrinkTicks, Layer... lay
     static BeamLook of(BeamStyle style) {
         return switch (style) {
             case RAILGUN -> RAILGUN;
-            case MELTDOWN -> MELTDOWN;
             case LUCK -> LUCK;
             case EXPERT -> EXPERT;
             case SMALL -> SMALL;

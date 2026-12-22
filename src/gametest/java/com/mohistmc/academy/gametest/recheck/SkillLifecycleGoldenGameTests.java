@@ -10,6 +10,7 @@ import com.mohistmc.academy.network.FlashingStatePacket;
 import com.mohistmc.academy.network.MineDetectResultPacket;
 import com.mohistmc.academy.network.SkillInputSessionManager;
 import com.mohistmc.academy.network.SkillInputToken;
+import com.mohistmc.academy.network.SkillEffectPacket;
 import com.mohistmc.academy.network.SkillKeyDownPacket;
 import com.mohistmc.academy.network.SkillKeyUpPacket;
 import com.mohistmc.academy.network.SyncChargingStatePacket;
@@ -150,7 +151,7 @@ public final class SkillLifecycleGoldenGameTests {
             session.listen(SyncChargingStatePacket.TYPE, FlashingStatePacket.TYPE, MineDetectResultPacket.TYPE,
                     new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(AcademyCraft.MODID, "teleporter_critical")),
                     BeamEffectPacket.TYPE, BarrageEffectPacket.TYPE, BloodEffectPacket.TYPE,
-                    WaveRingsPacket.TYPE);
+                    WaveRingsPacket.TYPE, SkillEffectPacket.TYPE);
             prepare(player, data, skill);
             if (needsMetal(skill.getId())) level.setBlock(front, Blocks.IRON_BLOCK.defaultBlockState(), 3);
             if (needsVictim(skill.getId())) victim = victim(level, player);
@@ -341,6 +342,7 @@ public final class SkillLifecycleGoldenGameTests {
                 case FlashingStatePacket p -> sent.add("flashing(" + p.active() + ")");
                 case BeamEffectPacket p -> sent.add("beam(" + p.style() + "," + p.life() + ")");
                 case BarrageEffectPacket p -> sent.add("barrage");
+                case SkillEffectPacket p -> sent.add(p.effect().getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT));
                 case BloodEffectPacket p -> sent.add("blood");
                 case WaveRingsPacket p -> sent.add("rings(" + p.rings() + ")");
                 case MineDetectResultPacket p -> sent.add("mineDetect(" + p.entries().size() + "," + p.range() + ")");

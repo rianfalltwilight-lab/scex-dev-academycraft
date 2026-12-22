@@ -71,7 +71,7 @@ public final class ArcVfxGate {
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
-        if (!Boolean.getBoolean("academy.vfxGate")) return;
+        if (!Boolean.getBoolean("academy.vfxGate") || Boolean.getBoolean("academy.vfxGate.scenes")) return;
         Minecraft mc = Minecraft.getInstance();
         if (!GateWorld.ready(mc)) return;
         var server = mc.getSingleplayerServer();

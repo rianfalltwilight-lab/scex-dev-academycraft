@@ -31,6 +31,7 @@ public final class ClientPacketBridge {
         ClientPayloads.handle(FieldEffectPacket.TYPE, (packet, context) ->
                 com.mohistmc.academy.client.effect.FieldEffectRenderer.accept(packet));
         ClientPayloads.handle(BeamEffectPacket.TYPE, (packet, context) -> WorldEffectRenderer.accept(packet));
+        ClientPayloads.handle(SkillEffectPacket.TYPE, (packet, context) -> WorldEffectRenderer.accept(packet));
         ClientPayloads.handle(BarrageEffectPacket.TYPE, (packet, context) -> WorldEffectRenderer.accept(packet));
         ClientPayloads.handle(WaveRingsPacket.TYPE, (packet, context) -> WorldEffectRenderer.accept(packet));
         ClientPayloads.handle(BloodEffectPacket.TYPE, (packet, context) -> WorldEffectRenderer.accept(packet));

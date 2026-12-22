@@ -1,0 +1,9 @@
+{
+  "vertex": "academy:impact_frame",
+  "fragment": "academy:impact_frame",
+  "attributes": ["Position", "UV0"],
+  "samplers": [{ "name": "Sampler0" }],
+  "uniforms": [
+    { "name": "InkColor", "type": "float", "count": 3, "values": [1.0, 0.0, 1.0] }
+  ]
+}
